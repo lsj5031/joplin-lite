@@ -1,0 +1,545 @@
+diff --git a/ui/markdown/copy.go b/ui/markdown/copy.go
+index d07eec0..64f1a8f 100644
+--- a/ui/markdown/copy.go
++++ b/ui/markdown/copy.go
+@@ -63,12 +63,12 @@ func (st *viewState) writeText(b *strings.Builder, inf elemInfo, p ui.SelectedTe
+ 	r := p.Start
+ 	for _, c := range text {
+ 		if c == linkIconJoiner {
+-			if k, found := slices.BinarySearchFunc(objects, r-1, func(o mathObject, r int) int { return o.rune - r }); found && objects[k].src == objects[k].end {
++			if k, found := slices.BinarySearchFunc(objects, r-1, func(o inlineObject, r int) int { return o.rune - r }); found && objects[k].src == objects[k].end {
+ 				r++
+ 				continue
+ 			}
+ 		}
+-		k, found := slices.BinarySearchFunc(objects, r, func(o mathObject, r int) int { return o.rune - r })
++		k, found := slices.BinarySearchFunc(objects, r, func(o inlineObject, r int) int { return o.rune - r })
+ 		if found && c == '\uFFFC' && objects[k].end <= len(src) {
+ 			b.WriteString(src[objects[k].src:objects[k].end])
+ 		} else {
+diff --git a/ui/markdown/image.go b/ui/markdown/image.go
+index 574237a..1abcef0 100644
+--- a/ui/markdown/image.go
++++ b/ui/markdown/image.go
+@@ -67,44 +67,85 @@ func (st *viewState) image(c *ui.Context, url string) ui.ImageSource {
+ }
+ 
+ // images builds a paragraph of images alone: each as large as it is, at
+-// most as wide as the view, its description showing until it loads.
++// most as wide as the view, its description showing until it loads. A
++// figure wrapped in a link keeps it, and opens it when clicked.
+ func (st *viewState) images(c *ui.Context, i int) ui.Element {
+ 	th := &st.th
+ 	in := st.doc.Inlines(i)
+ 	row := ui.Row(c).Wrap().Gap(th.em(0.5)).AlignSelf(ui.Stretch)
+ 	return row.Children(func() {
+ 		for k := 0; k < len(in); k = in[k].Next {
+-			n := &in[k]
+-			if n.Kind != parser.Image {
+-				continue
+-			}
+-			alt := parser.PlainText(in[k+1 : n.Next])
+-			src := st.image(c, n.Dest)
+-			if src == nil || n.Pending {
+-				label := alt
+-				if label == "" {
+-					label = l10n.In(c.Locale()).Image()
++			switch in[k].Kind {
++			case parser.Image:
++				st.imageElement(c, in, k)
++			case parser.Link:
++				image, ok := linkedImage(in, k)
++				if !ok {
++					continue
+ 				}
+-				ph := ui.Row(c).Padding(th.em(0.5), th.em(0.75)).Radius(th.em(0.3)).Background(th.CodeBackground)
+-				ph.Role(ui.RoleImage).Label(alt)
+-				ph.Children(func() { ui.Text(c, label).TextColor(th.Muted).FontSize(th.em(0.875)) })
+-				continue
+-			}
+-			img := ui.Image(c, src).Radius(th.em(0.3)).MaxWidthPercent(100).Label(alt)
+-			var w, h float32
+-			switch s := src.(type) {
+-			case *ui.Bitmap:
+-				iw, ih := s.Size()
+-				w, h = float32(iw), float32(ih)
+-			case *ui.SVG:
+-				w, h = s.Size()
+-			}
+-			if w > 0 && h > 0 {
+-				img.AspectRatio(w / h)
+-			}
+-			if n.Title != "" {
+-				img.Tooltip(n.Title)
++				st.linkImage(c, &in[k], st.imageElement(c, in, image))
+ 			}
+ 		}
+ 	})
+ }
++
++// linkImage gives a figure of a paragraph of images alone what the link
++// in holds offers: a click opens it, and it says and offers what a link's
++// text does. A figure is no text element, so it takes the click itself
++// rather than sitting inside a ui.Link.
++func (st *viewState) linkImage(c *ui.Context, in *parser.Inline, el ui.Element) {
++	if in.Dest != "" && !in.Pending {
++		el.OnClick(func() { st.openLink(c, in.Dest) })
++	}
++	if st.o.LinkMenu != nil && !in.Pending && in.Dest != "" && !strings.HasPrefix(in.Dest, "#") {
++		el.ContextMenu(func(m *ui.Menu) { st.o.LinkMenu(m, in.Dest) })
++	}
++	if tip := st.linkTip(in); tip != "" {
++		el.Tooltip(tip)
++	}
++}
++
++// imageElement builds the image of inline k, which shows as its
++// description until it loads.
++func (st *viewState) imageElement(c *ui.Context, in []parser.Inline, k int) ui.Element {
++	th := &st.th
++	n := &in[k]
++	alt := parser.PlainText(in[k+1 : n.Next])
++	src := st.image(c, n.Dest)
++	if src == nil || n.Pending {
++		label := alt
++		if label == "" {
++			label = l10n.In(c.Locale()).Image()
++		}
++		ph := ui.Row(c).Padding(th.em(0.5), th.em(0.75)).Radius(th.em(0.3)).Background(th.CodeBackground)
++		ph.Role(ui.RoleImage).Label(alt)
++		ph.Children(func() { ui.Text(c, label).TextColor(th.Muted).FontSize(th.em(0.875)) })
++		return ph
++	}
++	img := ui.Image(c, src).Radius(th.em(0.3)).MaxWidthPercent(100).Label(alt)
++	if w, h := imageDimensions(src); w > 0 && h > 0 {
++		img.AspectRatio(w / h)
++	}
++	if n.Title != "" {
++		img.Tooltip(n.Title)
++	}
++	return img
++}
++
++// imageDimensions returns the size of an image source in DIPs, or 0, 0
++// when it is not known.
++func imageDimensions(src ui.ImageSource) (w, h float32) {
++	switch s := src.(type) {
++	case *ui.Bitmap:
++		iw, ih := s.Size()
++		return float32(iw), float32(ih)
++	case *ui.SVG:
++		return s.Size()
++	}
++	return 0, 0
++}
++
++// inlineImageMaxEm bounds an image within text: its longer side is at
++// most this many times the text's size, so that a figure written in a
++// sentence does not run past the column.
++const inlineImageMaxEm = 16
+diff --git a/ui/markdown/spans.go b/ui/markdown/spans.go
+index 719fd2d..f232884 100644
+--- a/ui/markdown/spans.go
++++ b/ui/markdown/spans.go
+@@ -30,10 +30,11 @@ type runMark struct {
+ 	exact          bool
+ }
+ 
+-// mathObject is math within a paragraph that Options.InlineMath made an
+-// object of: its rune, the source of the math, delimiters included, and
+-// how it draws. A link's icon (Options.LinkIcon) is one with no source.
+-type mathObject struct {
++// inlineObject is an object within a paragraph's text: math that
++// Options.InlineMath made an object of, an image Options.LoadImage
++// loaded, or a link's icon (Options.LinkIcon): its rune, the source it
++// draws, delimiters included, and how it draws. An icon has no source.
++type inlineObject struct {
+ 	rune, src, end int
+ 	draw           func(p *ui.Painter, r ui.Rect)
+ }
+@@ -42,9 +43,9 @@ type mathObject struct {
+ type para struct {
+ 	pieces []piece
+ 	marks  []runMark
+-	// objects are its math drawn by the app, in order: a slice of each
+-	// build's own, which the view's drawing keeps.
+-	objects []mathObject
++	// objects are its inline objects drawn by the app, in order: a slice
++	// of each build's own, which the view's drawing keeps.
++	objects []inlineObject
+ 	runes   int
+ 	fading  bool // its spans fade in: build them anew next frame
+ 	// refs are the inlines of its mentions, references and code, and
+@@ -54,6 +55,9 @@ type para struct {
+ 	refs      []int
+ 	resolved  []string
+ 	resolvers uint8
++	// pendingImages are the images within its text that were still
++	// loading when it was built: it builds anew once one is done.
++	pendingImages []string
+ 	// width is the width of its text on one line, once measured.
+ 	width    float32
+ 	measured bool
+@@ -92,6 +96,8 @@ type spanBuilder struct {
+ 	math func(tex string, size float32) (InlineObject, bool)
+ 	// linkIcon makes the objects at the start of links (Options.LinkIcon).
+ 	linkIcon func(dest string, size float32) (InlineObject, bool)
++	// image makes images within text objects, once loaded (Options.LoadImage).
++	image func(in *parser.Inline, size float32) (InlineObject, bool)
+ 	// resolve makes mentions, references and code links (Options.Resolve
+ 	// and CodeLink), and resolvers says which of those are set.
+ 	resolve   func(in parser.Inline) (string, bool)
+@@ -100,7 +106,7 @@ type spanBuilder struct {
+ 
+ // build makes the paragraph of block i, of base style s.
+ func (sb *spanBuilder) build(p *para, base spanStyle) {
+-	*p = para{pieces: p.pieces[:0], marks: p.marks[:0], refs: p.refs[:0], resolved: p.resolved[:0], resolvers: sb.resolvers}
++	*p = para{pieces: p.pieces[:0], marks: p.marks[:0], refs: p.refs[:0], resolved: p.resolved[:0], pendingImages: p.pendingImages[:0], resolvers: sb.resolvers}
+ 	sb.p = p
+ 	sb.in = sb.d.Inlines(sb.block)
+ 	sb.html = sb.html[:0]
+@@ -365,11 +371,26 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
+ 			sb.inlines(k+1, n.Next, cs)
+ 			sb.linkIndex = save
+ 		case parser.Image:
+-			// Images within text show their description; a paragraph of
+-			// images alone shows the images (see imagesOnly).
++			// Images within text draw as objects once loaded; until then,
++			// and without Options.LoadImage, they show their description.
++			// A paragraph of images alone shows them as images (see
++			// imagesOnly).
+ 			cs := s
+ 			cs.color = sb.th.Muted
+ 			alt := parser.PlainText(in[k+1 : n.Next])
++			if sb.image != nil {
++				size := sb.th.FontSize
++				if s.size != 0 {
++					size = s.size
++				}
++				if s.sub {
++					size *= 0.75
++				}
++				if o, ok := sb.image(n, size); ok && o.Width > 0 && o.Height > 0 {
++					sb.addObject(n, o, link, size)
++					continue
++				}
++			}
+ 			if alt == "" {
+ 				alt = "image"
+ 			}
+@@ -430,7 +451,7 @@ func (sb *spanBuilder) addLinkIcon(n *parser.Inline, s spanStyle, k int) {
+ 		return
+ 	}
+ 	p := sb.p
+-	p.objects = append(p.objects, mathObject{rune: p.runes, src: n.Start, end: n.Start, draw: o.Draw})
++	p.objects = append(p.objects, inlineObject{rune: p.runes, src: n.Start, end: n.Start, draw: o.Draw})
+ 	sp := ui.Span{Text: "\uFFFC", Size: size, ObjectWidth: o.Width, ObjectHeight: max(o.Height, 0), ObjectDescent: max(o.Depth, 0)}
+ 	if sb.fade != nil {
+ 		p.fading = p.fading || sb.fade(n.Start) < 1
+@@ -459,17 +480,23 @@ func (sb *spanBuilder) mathObject(n *parser.Inline, s spanStyle, link int) bool
+ 	if !ok || !(o.Width > 0) {
+ 		return false
+ 	}
++	sb.addObject(n, o, link, size)
++	return true
++}
++
++// addObject adds o, the object of inline n, to the piece of link, in
++// text of style size.
++func (sb *spanBuilder) addObject(n *parser.Inline, o InlineObject, link int, size float32) {
+ 	p := sb.p
+-	p.objects = append(p.objects, mathObject{rune: p.runes, src: n.Start, end: n.End, draw: o.Draw})
++	p.objects = append(p.objects, inlineObject{rune: p.runes, src: n.Start, end: n.End, draw: o.Draw})
+ 	sp := ui.Span{Text: "\uFFFC", Size: size, ObjectWidth: o.Width, ObjectHeight: max(o.Height, 0), ObjectDescent: max(o.Depth, 0)}
+ 	if sb.fade != nil {
+-		sb.p.fading = sb.p.fading || sb.fade(n.Start) < 1
++		p.fading = p.fading || sb.fade(n.Start) < 1
+ 	}
+ 	pc := sb.piece(link)
+ 	pc.spans = append(pc.spans, sp)
+ 	p.marks = append(p.marks, runMark{rune: p.runes, src: n.Start, end: n.End})
+ 	p.runes++
+-	return true
+ }
+ 
+ // codeStart returns where a code span's text starts in the source.
+@@ -557,13 +584,19 @@ func (sb *spanBuilder) htmlStyle(s spanStyle) spanStyle {
+ }
+ 
+ // imagesOnly reports whether the inlines are images, and the spaces
+-// between them, alone: a paragraph showing them as images.
++// between them, alone, or links holding one image alone: a paragraph
++// showing them as images.
+ func imagesOnly(in []parser.Inline) bool {
+ 	n := 0
+ 	for k := 0; k < len(in); k = in[k].Next {
+ 		switch in[k].Kind {
+ 		case parser.Image:
+ 			n++
++		case parser.Link:
++			if _, ok := linkedImage(in, k); !ok {
++				return false
++			}
++			n++
+ 		case parser.SoftBreak, parser.LineBreak:
+ 		case parser.Text:
+ 			if strings.TrimSpace(in[k].Text) != "" {
+@@ -576,6 +609,30 @@ func imagesOnly(in []parser.Inline) bool {
+ 	return n > 0
+ }
+ 
++// linkedImage returns the one image of link k, in the inlines of its
++// block: a figure wrapped in a link shows as the image. A link with text
++// around the image is not one.
++func linkedImage(in []parser.Inline, k int) (int, bool) {
++	image := -1
++	for j := k + 1; j < in[k].Next; j = in[j].Next {
++		switch in[j].Kind {
++		case parser.Image:
++			if image >= 0 {
++				return -1, false
++			}
++			image = j
++		case parser.SoftBreak, parser.LineBreak:
++		case parser.Text:
++			if strings.TrimSpace(in[j].Text) != "" {
++				return -1, false
++			}
++		default:
++			return -1, false
++		}
++	}
++	return image, image >= 0
++}
++
+ // sourceAt returns the source offset of rune r of the paragraph's text:
+ // for the end of a selection (end), that of the text before it, so that
+ // what follows, as an emphasis's opening *, stays out.
+diff --git a/ui/markdown/table.go b/ui/markdown/table.go
+index e48bd0d..743fc20 100644
+--- a/ui/markdown/table.go
++++ b/ui/markdown/table.go
+@@ -48,7 +48,7 @@ func (st *viewState) table(c *ui.Context, i int, base spanStyle) ui.Element {
+ 			if row.Header {
+ 				s.weight = th.StrongWeight
+ 			}
+-			p := st.para(cell, s)
++			p := st.para(c, cell, s)
+ 			if !p.measured {
+ 				p.width, p.measured = 0, true
+ 				for _, pc := range p.pieces {
+diff --git a/ui/markdown/view.go b/ui/markdown/view.go
+index a89d1c4..aca9009 100644
+--- a/ui/markdown/view.go
++++ b/ui/markdown/view.go
+@@ -561,7 +561,7 @@ func (st *viewState) fadeIn(el ui.Element, b *parser.Block) {
+ 
+ // para returns the paragraph of block i in style base, built anew only
+ // when it changed.
+-func (st *viewState) para(i int, base spanStyle) *para {
++func (st *viewState) para(c *ui.Context, i int, base spanStyle) *para {
+ 	for len(st.paras) < st.doc.Len() {
+ 		st.paras = append(st.paras, paraCache{})
+ 	}
+@@ -569,7 +569,7 @@ func (st *viewState) para(i int, base spanStyle) *para {
+ 	st.doc.Inlines(i) // their revision
+ 	pc := &st.paras[i]
+ 	fading := st.fade != nil && st.fade(max(b.End-1, b.Start)) < 1
+-	if pc.ok && pc.start == b.Start && pc.end == b.End && pc.kind == b.Kind && pc.rev == b.Revision() && pc.base == base && !pc.p.fading && !fading && !b.Healed() && st.sameResolved(i, &pc.p) {
++	if pc.ok && pc.start == b.Start && pc.end == b.End && pc.kind == b.Kind && pc.rev == b.Revision() && pc.base == base && !pc.p.fading && !fading && !b.Healed() && st.sameResolved(i, &pc.p) && !st.imagesArrived(&pc.p) {
+ 		return &pc.p
+ 	}
+ 	pc.start, pc.end, pc.kind, pc.rev, pc.base, pc.ok = b.Start, b.End, b.Kind, b.Revision(), base, true
+@@ -579,6 +579,33 @@ func (st *viewState) para(i int, base spanStyle) *para {
+ 	sb.notes = st.noteNumber
+ 	sb.math = st.o.InlineMath
+ 	sb.linkIcon = st.o.LinkIcon
++	sb.image = nil
++	if st.o.LoadImage != nil {
++		p := &pc.p
++		sb.image = func(n *parser.Inline, size float32) (InlineObject, bool) {
++			if n.Pending {
++				return InlineObject{}, false
++			}
++			src := st.image(c, n.Dest)
++			if src == nil {
++				if n.Dest != "" && !st.imageDone(n.Dest) {
++					p.pendingImages = append(p.pendingImages, n.Dest)
++				}
++				return InlineObject{}, false
++			}
++			w, h := imageDimensions(src)
++			if !(w > 0 && h > 0) {
++				return InlineObject{}, false
++			}
++			if maxSide := inlineImageMaxEm * size; w > maxSide || h > maxSide {
++				k := maxSide / max(w, h)
++				w, h = w*k, h*k
++			}
++			return InlineObject{Width: w, Height: h, Draw: func(pa *ui.Painter, r ui.Rect) {
++				pa.Image(src, r, ui.Contain)
++			}}, true
++		}
++	}
+ 	sb.resolve, sb.resolvers = nil, st.o.resolvers()
+ 	if sb.resolvers != 0 {
+ 		sb.resolve = st.o.resolveInline
+@@ -587,6 +614,30 @@ func (st *viewState) para(i int, base spanStyle) *para {
+ 	return &pc.p
+ }
+ 
++// imageDone reports whether the image at url finished loading, one way or
++// the other.
++func (st *viewState) imageDone(url string) bool {
++	v, ok := st.o.images.Load(url)
++	if !ok {
++		return false
++	}
++	e := v.(*imageEntry)
++	e.mu.Lock()
++	defer e.mu.Unlock()
++	return e.done
++}
++
++// imagesArrived reports whether an image that was loading as p was built
++// finished, so that p builds anew with it.
++func (st *viewState) imagesArrived(p *para) bool {
++	for _, url := range p.pendingImages {
++		if st.imageDone(url) {
++			return true
++		}
++	}
++	return false
++}
++
+ // resolvers says which of Resolve and CodeLink are set, as bits.
+ func (o *Options) resolvers() uint8 {
+ 	var r uint8
+@@ -643,7 +694,7 @@ func (st *viewState) sameResolved(i int, p *para) bool {
+ 
+ // paragraph builds the text of block i: a paragraph, a heading or a cell.
+ func (st *viewState) paragraph(c *ui.Context, i int, base spanStyle) ui.Element {
+-	p := st.para(i, base)
++	p := st.para(c, i, base)
+ 	ps := p.pieces
+ 	var el ui.Element
+ 	switch {
+@@ -664,7 +715,7 @@ func (st *viewState) paragraph(c *ui.Context, i int, base spanStyle) ui.Element
+ 	}
+ 	if objects := p.objects; len(objects) > 0 {
+ 		el.DrawObjects(func(pa *ui.Painter, at int, r ui.Rect) {
+-			if k, ok := slices.BinarySearchFunc(objects, at, func(o mathObject, at int) int { return o.rune - at }); ok && objects[k].draw != nil {
++			if k, ok := slices.BinarySearchFunc(objects, at, func(o inlineObject, at int) int { return o.rune - at }); ok && objects[k].draw != nil {
+ 				objects[k].draw(pa, r)
+ 			}
+ 		})
+@@ -701,50 +752,70 @@ func (st *viewState) piece(c *ui.Context, block int, pc *piece) {
+ 
+ // link builds a link to in.Dest whose text children builds.
+ func (st *viewState) link(c *ui.Context, in *parser.Inline, children func()) {
+-	dest := in.Dest
+-	var l ui.Element
+-	switch {
+-	case in.Pending:
+-		l = ui.Link(c, "", "")
+-	case st.o.OnLink != nil:
+-		l = ui.Link(c, "", "")
+-		if l.Clicked() {
+-			st.o.OnLink(dest)
+-		}
+-	case strings.HasPrefix(dest, "#"):
+-		l = ui.Link(c, "", "")
+-		if l.Clicked() {
+-			st.scrollTo = st.anchorNamed(dest[1:])
+-		}
+-	case linkAllowed(dest, c.Router() != nil):
+-		l = ui.Link(c, "", dest)
+-	default:
+-		l = ui.Link(c, "", "")
++	l := ui.Link(c, "", "")
++	if l.Clicked() && !in.Pending && in.Dest != "" {
++		st.openLink(c, in.Dest)
+ 	}
+-	if st.o.LinkMenu != nil && !in.Pending && dest != "" && !strings.HasPrefix(dest, "#") {
+-		l.ContextMenu(func(m *ui.Menu) { st.o.LinkMenu(m, dest) })
++	if st.o.LinkMenu != nil && !in.Pending && in.Dest != "" && !strings.HasPrefix(in.Dest, "#") {
++		l.ContextMenu(func(m *ui.Menu) { st.o.LinkMenu(m, in.Dest) })
+ 	}
+ 	l.TextColor(st.th.Link)
+ 	l.Children(children)
+-	// What the tip says, which describes the link to assistive technology.
+-	tip := in.Title
+-	if tip == "" && !in.Auto && !in.Pending && dest != "" && !strings.HasPrefix(dest, "#") {
+-		tip = dest
+-	}
+-	if st.o.Preview != nil && !in.Pending && dest != "" {
+-		if fill := st.o.Preview(c, dest); fill != nil {
+-			if tip != "" {
++	if st.o.Preview != nil && !in.Pending && in.Dest != "" {
++		if fill := st.o.Preview(c, in.Dest); fill != nil {
++			// What the tip says, which describes the link to assistive
++			// technology.
++			if tip := st.linkTip(in); tip != "" {
+ 				l.Description(tip)
+ 			}
+ 			ui.TooltipBase(c, l, fill)
+ 			return
+ 		}
+ 	}
+-	if tip != "" {
++	// What the tip says, which describes the link to assistive technology.
++	if tip := st.linkTip(in); tip != "" {
+ 		l.Tooltip(tip)
+ 	}
+ }
+ 
++// linkTip is what a tip says about the link to in, which describes it to
++// assistive technology: its title, else where it goes.
++func (st *viewState) linkTip(in *parser.Inline) string {
++	if in.Title != "" || in.Auto || in.Pending || in.Dest == "" || strings.HasPrefix(in.Dest, "#") {
++		return in.Title
++	}
++	return in.Dest
++}
++
++// openLink does what a click on a link to dest does: Options.OnLink takes
++// it, an anchor scrolls the view to its heading, and the router goes to a
++// path, else the platform opens it. A link's text and a figure wrapped in
++// one both open theirs so.
++func (st *viewState) openLink(c *ui.Context, dest string) {
++	switch {
++	case st.o.OnLink != nil:
++		st.o.OnLink(dest)
++		return
++	case strings.HasPrefix(dest, "#"):
++		st.scrollTo = st.anchorNamed(dest[1:])
++		return
++	case !linkAllowed(dest, c.Router() != nil):
++		return
++	}
++	if r := c.Router(); r != nil && !hasScheme(dest) {
++		r.Push(dest)
++		return
++	}
++	c.OpenURL(dest)
++}
++
++// hasScheme reports whether dest names a scheme, as https:, rather than a
++// path within the app.
++func hasScheme(dest string) bool {
++	i := strings.IndexAny(dest, ":/?#")
++	return i >= 0 && dest[i] == ':'
++}
++
+ // linkAllowed reports whether a link's destination opens without
+ // OnLink: one ui.SafeToOpen allows, or, in a router, a path without a
+ // scheme, which goes there. Outside a router, a path would open as a file
+@@ -753,7 +824,7 @@ func linkAllowed(dest string, router bool) bool {
+ 	if strings.ContainsAny(dest, "\\\x00") || strings.HasPrefix(dest, "//") {
+ 		return false
+ 	}
+-	if i := strings.IndexAny(dest, ":/?#"); i < 0 || dest[i] != ':' {
++	if !hasScheme(dest) {
+ 		return router
+ 	}
+ 	return ui.SafeToOpen(dest)

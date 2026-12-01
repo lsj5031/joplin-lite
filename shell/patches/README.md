@@ -2,7 +2,8 @@
 
 The shell pins MyGO v0.9.1 and replaces it with `tmp/mygo-patched`.
 `bash shell/prepare-mygo.sh` copies that release from the verified Go module
-cache and applies `mygo-list-estimate.patch` and `mygo-tooltip-modal.patch`.
+cache and applies `mygo-list-estimate.patch`, `mygo-tooltip-modal.patch` and
+`mygo-linked-images.patch`.
 `shell/build.sh` runs this step before building.
 
 The directory is a derived copy, not a checkout: do not edit it, and do not
@@ -10,12 +11,12 @@ point the `replace` directive at a Git clone. To pick up upstream changes, move
 the derived copy aside and rerun the script. Unrelated changes fail `git apply`
 instead of being silently overwritten.
 
-## Why these two remain
+## Why these remain
 
 Earlier releases carried fixes this app had previously backported: the
 oversized text-layout budget, the hoisted inline-transform scan, and Reduce
 Transparency and High Contrast handling in `plugins/glass`. Those are upstream.
-The two remaining patches add APIs the app needs and that upstream does not
+The remaining patches add two APIs and a preview fix that upstream does not
 have.
 
 ### `mygo-list-estimate.patch`
@@ -33,6 +34,25 @@ is unset.
 Adds a `tipped` guard so a tooltip cannot remain above an open modal. The app
 opens confirmations and the command palette as modals; without the guard the
 tooltip for the control that opened them paints over the modal surface.
+
+### `mygo-linked-images.patch`
+
+Draws images in the preview instead of their descriptions, in every shape the
+web clipper writes. A paragraph whose only content is an image wrapped in a
+link, `[![Image](data:…)](…)`, showed `[Image]` text because v0.9.1's
+`imagesOnly` rejected the link. An image within a sentence, a heading or a
+table cell, and an avatar within a link that also holds its author's name, had
+the same fallback because only a paragraph of images alone took the image path.
+Images within text are now inline objects, drawn through `Element.DrawObjects`
+as math is, and rebuild once their bytes load; images within a link stay in it,
+and the link opens as its text would. A figure of its own is no text element,
+so it takes the click itself, through the one `openLink` that now decides what
+a click on any link does.
+
+What this costs: an image within text is drawn as a text object, as math is, so
+a screen reader reads the paragraph without its description, and copying the
+paragraph as text yields the image's Markdown rather than its description. A
+figure of its own keeps both, as an image element with its description.
 
 ## Upstreamed in v0.9.1
 
@@ -59,7 +79,7 @@ failure path.
 
 ## Upstream status
 
-Checked 2026-11-16 against v0.9.1. `EstimatedRowHeight` and the tooltip modal
-guard are still absent upstream; `Options.OnTask` is present. If a later
-release adds either remaining API, delete that patch and its entry from
+Checked 2026-12-01 against v0.9.1. `EstimatedRowHeight`, the tooltip modal
+guard and linked-image rendering are still absent upstream; `Options.OnTask` is
+present. If a later release adds one, delete that patch and its entry from
 `shell/prepare-mygo.sh`.
