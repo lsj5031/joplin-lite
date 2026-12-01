@@ -1810,6 +1810,13 @@ func TestNativeResourcePreview(t *testing.T) {
 
 func TestNativeAttachmentLinkOpensNamedCopy(t *testing.T) {
 	registerFonts()
+	// The opened copy goes in the user's cache directory. Point it at the
+	// test's own, so the test writes nothing outside it, and works where the
+	// real one is read-only.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+	t.Setenv("LOCALAPPDATA", home)
 	app, db := openNativeTestApp(t)
 	id := "dddddddddddddddddddddddddddddddd"
 	pdf := []byte("%PDF-1.4\n% synthetic")
