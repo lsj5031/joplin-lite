@@ -113,7 +113,7 @@ func (a *nativeApp) deleteSavedSearch(name string) {
 func (a *nativeApp) savedSearchDialog(c *ui.Context, t *ui.Theme) {
 	if a.savedDelete != "" {
 		open := true
-		if confirmDialog(c, dangerTheme, &open, "Delete saved search?",
+		if a.confirmDialog(c, "delete-saved-search", dangerTheme, &open, "Delete saved search?",
 			"Remove “"+a.savedDelete+"” from this device? Your notes are not deleted.", "Delete saved search") == 1 {
 			a.deleteSavedSearch(a.savedDelete)
 		}
@@ -121,10 +121,7 @@ func (a *nativeApp) savedSearchDialog(c *ui.Context, t *ui.Theme) {
 			a.savedDelete = ""
 		}
 	}
-	if !a.savedOpen {
-		return
-	}
-	ui.Modal(c, &a.savedOpen, func() {
+	a.modal(c, "saved-search", &a.savedOpen, func() {
 		ui.Text(c, "Save this search").FontSize(scaledText(c, 17)).Bold()
 		ui.Text(c, "Saving \""+clip(a.query, 60)+"\"").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 		input := ui.TextInput(c.Key("saved-search-name"), &a.savedName).
@@ -147,7 +144,7 @@ func (a *nativeApp) savedSearchDialog(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, a.savedErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "Cancel").Clicked() {
+			if actionButton(c, "Cancel").Clicked() {
 				a.savedOpen = false
 			}
 			action := "Save"
@@ -164,6 +161,17 @@ func (a *nativeApp) savedSearchDialog(c *ui.Context, t *ui.Theme) {
 // savedSearchMenu lists the saved searches; each row applies the query and
 // has its own delete action, so a row is never both.
 func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
+	button := func(key, name string) ui.Element {
+		row := ui.ButtonBase(c.Key(key)).Justify(ui.Start).Label(name).Padding(6, 8).Radius(5)
+		fill, ink := ui.Transparent, inkNavy
+		if row.Pressed() {
+			fill, ink = t.AccentPressed, t.AccentText
+		} else if row.Hovered() {
+			fill, ink = t.Accent, t.AccentText
+		}
+		return row.Background(row.AnimateColor("bg", fill, motionHover)).
+			TextColor(row.AnimateColor("ink", ink, motionHover))
+	}
 	ui.Column(c).Width(238).Gap(2).Children(func() {
 		ui.Text(c, "Saved searches").FontSize(scaledText(c, 11)).TextColor(t.TextMuted)
 		if len(a.savedSearches) == 0 {
@@ -174,12 +182,7 @@ func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
 				ui.Column(c).Children(func() {
 					for _, s := range a.savedSearches {
 						ui.Row(c.Key("saved:" + s.Name)).Padding(2).Gap(4).AlignItems(ui.Center).Children(func() {
-							apply := ui.Row(c.Key("saved-apply:"+s.Name)).
-								Label("Apply saved search "+s.Name).
-								Padding(6, 8).Radius(5).Grow(1)
-							if apply.Hovered() {
-								apply.Background(t.Accent).TextColor(t.AccentText)
-							}
+							apply := button("saved-apply:"+s.Name, "Apply saved search "+s.Name).Shrink(1).MinWidth(0).Grow(1)
 							if apply.Clicked() {
 								a.applySavedSearch(s)
 							}
@@ -200,12 +203,7 @@ func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "Search first to save it").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 			return
 		}
-		entry := ui.Row(c.Key("save-current-search")).
-			Label("Save current search").
-			Padding(6, 8).Radius(5)
-		if entry.Hovered() {
-			entry.Background(t.Accent).TextColor(t.AccentText)
-		}
+		entry := button("save-current-search", "Save current search")
 		if entry.Clicked() {
 			a.openSaveSearch()
 		}

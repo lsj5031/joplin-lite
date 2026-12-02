@@ -62,6 +62,7 @@ func (a *nativeApp) announceWorkspaceStatus(c *ui.Context) {
 		backup = "Import or export in progress"
 	}
 	announce("backup", backup, backup, a.backupErr != "")
+	announce("move", a.moveNotice, a.moveNotice, false)
 	ask := a.ask.err
 	if ask == "" {
 		ask = a.ask.notice
@@ -168,18 +169,15 @@ func (a *nativeApp) view(c *ui.Context) {
 	a.shortcutsDialog(c, t)
 	a.uiReviewDialog(c, t)
 
-	if a.confirmDelete {
-		if confirmDialog(c, dangerTheme, &a.confirmDelete, "Delete note?",
-			"The note is removed from this device and the deletion is queued for the next sync.",
-			"Delete") == 1 {
-			a.deleteNote()
-		}
+	if a.confirmDialog(c, "delete-note", dangerTheme, &a.confirmDelete, "Delete note?",
+		"The note is removed from this device and the deletion is queued for the next sync.",
+		"Delete") == 1 {
+		a.deleteNote()
 	}
 
 	if a.confirmBulkDelete {
-		n := a.selection.Len()
-		if confirmDialog(c, dangerTheme, &a.confirmBulkDelete, "Delete notes?",
-			fmt.Sprintf("The %d selected notes are removed from this device and the deletions are queued for the next sync.", n),
+		if a.confirmDialog(c, "delete-notes", dangerTheme, &a.confirmBulkDelete, "Delete notes?",
+			fmt.Sprintf("The %d selected notes are removed from this device and the deletions are queued for the next sync.", a.selection.Len()),
 			"Delete notes") == 1 {
 			a.deleteSelected()
 		}
@@ -239,10 +237,13 @@ func (a *nativeApp) view(c *ui.Context) {
 	// lights. Reserve their height here and draw them after the main row.
 	statusH := float32(0)
 	if a.saveErr != "" {
-		statusH += 36
+		statusH += 28
+	}
+	if a.moveNotice != "" {
+		statusH += 28
 	}
 	if line, _ := a.backupStatus(); line != "" {
-		statusH += 36
+		statusH += 28
 	}
 	body = max(0, body-statusH)
 	mainRow := ui.Row(c).Height(body).Shrink(0).AlignItems(ui.Stretch).Clip()
@@ -254,14 +255,14 @@ func (a *nativeApp) view(c *ui.Context) {
 				a.railPane(c, t)
 				a.paneSplitter(c, "rail", &a.railW, railWidth, railMinWidth, railMaxWidth, true)
 			}
-			ui.Column(c).Width(a.listW).Shrink(0).Children(func() {
+			ui.Column(c.Key("list-column")).Width(a.listW).Shrink(0).Children(func() {
 				if !windowsChrome {
 					a.topBar(c, t)
 				}
 				a.notesPane(c, t)
 			})
 			a.paneSplitter(c, "list", &a.listW, listWidth, listMinWidth, listMaxWidth, false)
-			ui.Column(c).Grow(1).MinWidth(0).Padding(cardGap, cardGap, cardGap, 0).Children(func() {
+			ui.Column(c.Key("editor-column")).Grow(1).MinWidth(0).Padding(cardGap, cardGap, cardGap, 0).Children(func() {
 				a.editorPane(c, t)
 			})
 			if a.ask.open {
@@ -276,18 +277,36 @@ func (a *nativeApp) view(c *ui.Context) {
 			}
 		case a.ask.open:
 			a.askPanel(c, t)
-		case a.narrowEditor:
-			a.editorPane(c, t)
 		default:
-			a.notesPane(c, t)
+			// Returning from Ask remounts this workspace immediately. Only
+			// switching between its list and editor crossfades the panes.
+			ui.Column(c.Key("single-pane-workspace")).Fill().Children(func() {
+				if a.narrowEditor {
+					a.editorPane(c, t)
+				} else {
+					a.notesPane(c, t)
+				}
+			})
 		}
 	})
 	if a.saveErr != "" {
-		ui.Text(c, a.statusText()).Height(36).Shrink(0).Padding(8, 14).
+		ui.Text(c, a.statusText()).Height(28).Shrink(0).Padding(4, 14).
 			TextColor(signalRed).Background(paperRaised).SingleLine().Tooltip(a.statusText())
 	}
+	if a.moveNotice != "" {
+		ui.Row(c.Key("move-result:"+a.moveNotice)).
+			Height(28).Shrink(0).AlignItems(ui.Center).Gap(7).Padding(0, 14).
+			Background(paperRaised).
+			Transition(paneFade(c)).Children(func() {
+			ui.Icon(c, iconCheck).Size(12, 12).TextColor(moss).Shrink(0).AccessHidden(true)
+			ui.Text(c, a.moveNotice).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().MinWidth(0).Grow(1).Tooltip(a.moveNotice)
+			if iconButton(c, "dismiss-move", iconClose, "Dismiss move result", "Dismiss the notebook move result").Clicked() {
+				a.moveNotice = ""
+			}
+		})
+	}
 	if line, tone := a.backupStatus(); line != "" {
-		ui.Text(c, line).Height(36).Shrink(0).Padding(8, 14).
+		ui.Text(c, line).Height(28).Shrink(0).Padding(4, 14).
 			TextColor(tone).Background(paperRaised).SingleLine().Tooltip(line)
 	}
 	if a.narrow && a.railOpen {
@@ -443,18 +462,19 @@ func mark(c *ui.Context) ui.Element {
 	})
 }
 
-// chromeButton is quiet at rest, with a tonal fill on hover.
+// chromeButton is quiet at rest, with a tonal fill on hover that settles over
+// the shared interaction duration.
 func chromeButton(c *ui.Context, label string) ui.Element {
 	chrome := designTheme()
 	chrome.Surface = ui.Transparent
 	chrome.SurfaceHover = navyLine
-	chrome.SurfacePressed = navyLine
+	chrome.SurfacePressed = hairlineStrong
 	chrome.Border = ui.Transparent
 	chrome.Text = inkNavy
 	chrome.TextMuted = navyText
 	chrome.InverseText = inkNavy
 	return underTheme(c, func() *ui.Theme { return chrome }, func() ui.Element {
-		return ui.Button(c, label).Padding(6, 10).Radius(radiusControl)
+		return actionButton(c, label).Padding(6, 10).Radius(radiusControl)
 	})
 }
 
@@ -553,8 +573,9 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 				Padding(0, 6).AlignItems(ui.Center).
 				Label("Focus search").
 				Tooltip("Search notes (Cmd/Ctrl+K)")
+			kbd.Opacity(kbd.Animate("hint", boolF(!focused), motionFade.Duration))
 			if focused {
-				kbd.Opacity(0).Disabled(true)
+				kbd.Disabled(true).DimDisabled(false)
 			}
 			if kbd.Hovered() {
 				kbd.Background(paperSunken.Alpha(0.75))
@@ -590,7 +611,7 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 	ui.Row(c).Height(32).Shrink(0).AlignItems(ui.Center).Gap(8).Padding(0, 12).
 		BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).Children(func() {
 		dot := ui.Box(c).Size(7, 7).Radius(3.5).Shrink(0)
-		dot.Background(statusDotColor(st, notice))
+		dot.Background(dot.AnimateColor("state", statusDotColor(st, notice), motionFade))
 		line := ui.Text(c, notice.Line).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().MinWidth(0).Grow(1)
 		if notice.Hint != "" {
 			dot.Label(notice.Hint).Tooltip(notice.Hint)
@@ -786,7 +807,14 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 		PaddingStart(8 + float32(depth)*14).PaddingEnd(8).
 		Role(ui.RoleTreeItem).Level(depth + 1).Selected(chosen).TextColor(inkNavy)
 	hover := row.Animate("hover", boolF(row.Hovered()), motionHover.Duration)
-	chosenPill(row, chosen, hover > 0.002)
+	dropping := false
+	if isNotebook && !renaming {
+		drag, over := ui.DragOver[noteDrag](row)
+		dropping = over && drag.commonParent != id
+		if drag, ok := ui.Drop[noteDrag](row); ok && drag.commonParent != id {
+			a.moveNotes(drag.ids, id)
+		}
+	}
 
 	if depth > 0 {
 		// The tree's hairline spine.
@@ -795,11 +823,20 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 			p.Line(x, r.Y, x, r.Y+r.H, 1, hairline)
 		})
 	}
-	if _, over := ui.DragOver[[]string](row); over {
-		row.Background(routeBlue.Alpha(0.18))
-	}
-	if ids, ok := ui.Drop[[]string](row); ok {
-		a.moveNotes(ids, id)
+	if dropping {
+		row.Background(routeBlue.Alpha(0.20)).
+			Border(1, routeBlue)
+		// MyGO draws its row copy above all window layers, with the press as
+		// its hotspot. Leave a note row's height clear for off-center presses.
+		ui.Overlay(c, func() {
+			ui.Text(c.Key("drop:"+id), "Move to “"+text+"”").
+				AttachTo(row, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(rowHeight+4, 0, 0, 0).
+				MaxWidth(row.Bounds().W).Padding(5, 9).Radius(radiusControl).
+				Background(paperRaised).Border(1, routeBlue).TextColor(routeBlueDeep).FontSize(sizeUI).
+				IgnoreInput(true)
+		})
+	} else {
+		chosenPill(row, chosen, hover > 0.002)
 	}
 	if isNotebook {
 		row.ContextMenu(func(m *ui.Menu) {
@@ -852,6 +889,9 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 	doubleClicked := !renaming && row.DoubleClicked()
 	clicked := !renaming && row.Clicked()
 	row.Children(func() {
+		if dropping {
+			return // the outlined row holds the copy; its destination is named below
+		}
 		var rowIcon *ui.SVG
 		switch {
 		case key == "all":
@@ -951,15 +991,20 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 	}
 }
 
+// A drag keeps stable IDs even if a sync refresh reorders the list. A mixed
+// selection has no common parent, so any notebook can receive part of it.
+type noteDrag struct {
+	ids          []string
+	commonParent string
+}
+
 // railOverlay is the slide-over the rail becomes below the breakpoint.
 func (a *nativeApp) railOverlay(c *ui.Context, t *ui.Theme) {
-	run := a.surfaces.opening("rail", a.railOpen)
-	ui.DialogBase(c, &a.railOpen, func(back, panel ui.Element) {
-		back.Background(inkNavy.Alpha(0.24))
-		v := panel.Keyframes("rail-slide", []ui.Keyframe{
+	ui.DialogBase(c.Key("notebook-drawer"), &a.railOpen, func(back, panel ui.Element) {
+		v := panel.Keyframes("slide", []ui.Keyframe{
 			{At: 0, Value: 0},
 			{At: 220 * time.Millisecond, Value: 1, Ease: ui.EaseOut},
-		}, ui.KeyframeOptions{Run: run})
+		})
 		// The panel is the whole window, laid out as a row; only the rail
 		// inside it paints, and the rest of the row is the way out, as a
 		// backdrop is for a dialog. Sliding the rail itself, rather than an
@@ -970,8 +1015,9 @@ func (a *nativeApp) railOverlay(c *ui.Context, t *ui.Theme) {
 			// behind a full-window backdrop.
 			top = max(float32(48), c.TitleBar().Height)
 		}
+		scrim := inkNavy.Alpha(0.24 * v)
 		back.Absolute().Left(0).Top(top).Right(0).Bottom(0).
-			Background(inkNavy.Alpha(0.24))
+			Background(scrim)
 		panel.Absolute().Left(0).Top(top).Right(0).Bottom(0).
 			Background(ui.Transparent).Radius(0)
 		panel.Children(func() {
@@ -1006,7 +1052,10 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 	if a.narrow {
 		width = 0
 	}
-	pane := ui.Column(c).Grow(1).MinHeight(0)
+	pane := ui.Column(c.Key("notes-pane")).Grow(1).MinHeight(0)
+	if a.narrow {
+		pane.Transition(paneFade(c))
+	}
 	if width > 0 {
 		pane.Width(width)
 	} else {
@@ -1029,7 +1078,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 			ui.Row(c).Key("bulk-bar").Padding(2, 12, 6, 12).Gap(4).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf("%d selected", n)).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).
 					TextColor(violet).Grow(1)
-				move := ui.Button(c, "Move…").Label("Move selected notes").
+				move := actionButton(c, "Move…").Label("Move selected notes").
 					Tooltip("Move the selected notes")
 				move.Padding(4, 8)
 				if move.Clicked() {
@@ -1037,13 +1086,13 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 					a.bulkMoveOpen = !a.bulkMoveOpen
 				}
 				a.menu(c, move, &a.bulkMoveOpen, "bulk-move", 240, func() { a.bulkMoveMenu(c, t) })
-				deleteBtn := ui.Button(c, "Delete…").Label("Delete selected notes").
+				deleteBtn := actionButton(c, "Delete…").Label("Delete selected notes").
 					Tooltip("Delete the selected notes")
 				deleteBtn.Padding(4, 8)
 				if deleteBtn.Clicked() {
 					a.confirmBulkDelete = true
 				}
-				clear := ui.Button(c, "Clear").Label("Clear selection")
+				clear := actionButton(c, "Clear").Label("Clear selection")
 				clear.Padding(4, 8)
 				if clear.Clicked() {
 					a.selection.Clear()
@@ -1125,11 +1174,21 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 		}
 		return noteRowTitle(a.notes[i])
 	}
-	// Dragging a chosen row drags the whole choice; an unchosen row drags
-	// only itself. The drag starts on the row's grip: making the whole row
-	// a drag source would take the press from the list, and a click would
-	// stop choosing a row.
-	dragIDs := a.selectedIDs()
+	a.list.DragRows = nil
+	if a.railOpen && !a.narrow {
+		notes := a.notes
+		a.list.DragRows = func(rows []int) any {
+			drag := noteDrag{ids: make([]string, 0, len(rows)), commonParent: notes[rows[0]].ParentID}
+			for _, i := range rows {
+				note := notes[i]
+				drag.ids = append(drag.ids, note.ID)
+				if note.ParentID != drag.commonParent {
+					drag.commonParent = ""
+				}
+			}
+			return drag
+		}
+	}
 	var postListAction func()
 	if a.hasPendingScroll {
 		a.list.ScrollTo(a.pendingScrollRow, ui.Start)
@@ -1140,7 +1199,7 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 	list := underTheme(c, listTheme, func() ui.Element {
 		return ui.List(c.Key("note-list"), &a.list, len(a.notes), func(i int) {
 			if i >= 0 && i < len(a.notes) {
-				a.noteRow(c, t, i, dragIDs, &postListAction)
+				a.noteRow(c, t, i, &postListAction)
 			}
 		}).Padding(2, 8)
 	}).Grow(1)
@@ -1158,22 +1217,17 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 	}
 	if a.hasMore || a.lastLoadedCount > 0 {
 		bar := ui.Row(c).Padding(6, 12).Gap(8).AlignItems(ui.Center).Shrink(0)
-		if a.loadMoreRun > 0 {
-			pulse := bar.Keyframes("load-more-bar", []ui.Keyframe{
-				{At: 0, Value: 1},
-				{At: 550 * time.Millisecond, Value: 0, Ease: ui.EaseOut},
-			}, ui.KeyframeOptions{Run: a.loadMoreRun})
-			if pulse > 0.01 {
-				bar.Background(violet.Alpha(0.10 * pulse)).Radius(radiusControl)
-			}
+		if a.lastLoadedCount > 0 {
+			pulse := 1 - loadProgress(c, a.loadedAt, 550*time.Millisecond)
+			bar.Background(violet.Alpha(0.10 * pulse)).Radius(radiusControl)
 		}
 		bar.Children(func() {
 			if a.hasMore {
 				moreTint := routeBlueSoft.Alpha(0.18)
-				more := ui.Button(c, "Load more").Label("Load more notes").Radius(13).Padding(5, 11).
+				more := actionButton(c, "Load more").Label("Load more notes").Radius(13).Padding(5, 11).
 					Material(glass.Glass{Style: glass.Regular, Tint: moreTint, Interactive: true})
 				if more.Clicked() {
-					a.loadMore()
+					a.loadMore(c.Now())
 				}
 			}
 			if a.lastLoadedCount > 0 {
@@ -1182,16 +1236,22 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 					msg = fmt.Sprintf("+%d loaded · all %d shown", a.lastLoadedCount, len(a.notes))
 				}
 				badge := ui.Text(c, msg).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).TextColor(inkSoft)
-				if a.loadMoreRun > 0 {
-					appear := badge.Keyframes("load-more-badge", []ui.Keyframe{
-						{At: 0, Value: 0},
-						{At: 220 * time.Millisecond, Value: 1, Ease: ui.EaseOut},
-					}, ui.KeyframeOptions{Run: a.loadMoreRun})
-					badge.Opacity(0.2+0.8*appear).Translate(0, (1-appear)*4)
-				}
+				appear := loadProgress(c, a.loadedAt, 220*time.Millisecond)
+				badge.Opacity(0.2+0.8*appear).Translate(0, (1-appear)*4)
 			}
 		})
 	}
+}
+
+// Virtual rows can be built long after a page arrives. Use the load time for
+// every row and the footer so scrolling back never replays their entrance.
+func loadProgress(c *ui.Context, start time.Time, duration time.Duration) float32 {
+	elapsed := c.Now().Sub(start)
+	if elapsed >= duration || c.Preferences().ReduceMotion {
+		return 1
+	}
+	c.AnimationFrame()
+	return ui.EaseOut(float32(max(elapsed, 0)) / float32(duration))
 }
 
 // highlightSpans cuts a title into spans around every run that matches a word
@@ -1294,7 +1354,7 @@ func foldASCII(b byte) byte {
 // and date header with the excerpt below, and, for the note the editor
 // follows, the sage tint and left accent bar that mark a choice (MyGO's own
 // List paints only its multi-selection, so the current row is drawn here).
-func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, dragIDs []string, postListAction *func()) {
+func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *func()) {
 	n := a.notes[i]
 	title := noteTitle(n)
 	current := a.note != nil && i == a.selectedNote
@@ -1362,28 +1422,22 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, dragIDs []string,
 			}
 		}
 	})
-	hover := row.Animate("hover", boolF(row.Hovered()), motionHover.Duration)
+	hovered := row.Hovered()
 	row.Radius(radiusControl).Padding(0, 10, 0, 12)
 	var loadFlash float32
-	if a.loadedFrom > 0 && i >= a.loadedFrom && a.loadMoreRun > 0 {
+	if a.lastLoadedCount > 0 && i >= a.loadedFrom {
 		stagger := time.Duration(min(i-a.loadedFrom, 10)) * 20 * time.Millisecond
-		enter := row.Keyframes("load-enter", []ui.Keyframe{
-			{At: 0, Value: 0},
-			{At: 260 * time.Millisecond, Value: 1, Ease: ui.EaseOut},
-		}, ui.KeyframeOptions{Run: a.loadMoreRun, Delay: stagger})
-		loadFlash = row.Keyframes("load-flash", []ui.Keyframe{
-			{At: 0, Value: 1},
-			{At: 650 * time.Millisecond, Value: 0, Ease: ui.EaseOut},
-		}, ui.KeyframeOptions{Run: a.loadMoreRun, Delay: stagger})
+		start := a.loadedAt.Add(stagger)
+		enter := loadProgress(c, start, 260*time.Millisecond)
+		loadFlash = 1 - loadProgress(c, start, 650*time.Millisecond)
 		row.Translate(0, (1-enter)*8).Opacity(0.25 + 0.75*enter)
 	}
 	if bulk && !current {
-		row.Background(violet.Alpha(0.11 + 0.04*hover))
+		row.Background(row.AnimateColor("bg", violet.Alpha(0.11+0.04*boolF(hovered)), motionHover))
+	} else if !current && loadFlash > 0.01 {
+		row.Background(violet.Alpha(0.18 * loadFlash))
 	} else {
-		chosenPill(row, current, hover > 0.002)
-		if !current && loadFlash > 0.01 {
-			row.Background(violet.Alpha(0.10 * loadFlash))
-		}
+		chosenPill(row, current, hovered)
 	}
 	if !current && !bulk {
 		// The timetable rule: a hairline between quiet rows.
@@ -1391,26 +1445,6 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, dragIDs []string,
 	}
 
 	row.Children(func() {
-		// The grip is laid over the row's left padding instead of taking a
-		// column of its own, so opening the rail no longer shifts every row
-		// sideways. It fades in on hover but stays mounted, keeping a drag
-		// alive when the pointer leaves the row for a notebook.
-		if a.railOpen {
-			grip := ui.Text(c, "⣿").FontSize(sizeMonoSm).TextColor(hairlineStrong)
-			grip.Absolute().Left(1).Top(9).Width(10)
-			grip.Label("Drag note " + title).Tooltip("Drag to a notebook")
-			if a.selection.Has(n.ID) && len(dragIDs) > 0 {
-				grip.Drag(dragIDs)
-			} else {
-				grip.Drag([]string{n.ID})
-			}
-			opacity := float32(0)
-			if row.Hovered() || hover > 0.01 || grip.Dragging() {
-				opacity = 0.55 + 0.45*hover
-			}
-			grip.Opacity(opacity)
-		}
-
 		if n.IsConflict != 0 {
 			ui.Text(c, "!").FontSize(sizeSmall).Bold().TextColor(signalRed).Label("Conflict").Shrink(0)
 		}
@@ -1424,10 +1458,13 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, dragIDs []string,
 			box.Size(18, 18).Shrink(0).Label("Mark " + title + " done").Tooltip("Mark done")
 			box.Children(func() {
 				square := ui.Row(c).Size(15, 15).Radius(3).AlignItems(ui.Center).Justify(ui.Center)
+				fill := paperRaised
 				if done {
-					square.Background(violet)
-				} else {
-					square.Background(paperRaised).Border(1, hairlineStrong)
+					fill = violet
+				}
+				square.Background(square.AnimateColor("fill", fill, motionHover))
+				if !done {
+					square.Border(1, hairlineStrong)
 				}
 				square.Children(func() {
 					if done {
@@ -1472,7 +1509,7 @@ func (a *nativeApp) emptyList(c *ui.Context, t *ui.Theme) {
 		switch {
 		case a.query != "":
 			ui.Text(c, "No notes match “"+clip(a.query, 40)+"”").FontSize(sizeUI).TextColor(inkSoft)
-			if ui.Button(c, "Clear search").Clicked() {
+			if actionButton(c, "Clear search").Clicked() {
 				a.query = ""
 				a.reloadNotes()
 			}
@@ -1497,7 +1534,10 @@ func (a *nativeApp) emptyList(c *ui.Context, t *ui.Theme) {
 // the Markdown editor or the rendered preview of its body.
 func (a *nativeApp) editorPane(c *ui.Context, t *ui.Theme) {
 	defer a.metrics.observe(spanUIEditorPane, time.Now())
-	pane := ui.Column(c).Grow(1).MinWidth(0).Background(paperRaised)
+	pane := ui.Column(c.Key("editor-pane")).Grow(1).MinWidth(0).Background(paperRaised)
+	if a.narrow {
+		pane.Transition(paneFade(c))
+	}
 	if !a.narrow {
 		elevateCard(pane)
 	} else {
@@ -1519,66 +1559,76 @@ func (a *nativeApp) editorPane(c *ui.Context, t *ui.Theme) {
 			return
 		}
 		if a.editing {
-			// Keep the writing surface quiet; code remains monospace in preview.
-			svc := c.Services()
-			editor := ui.TextArea(c.Key("body:"+a.note.ID), &a.body).
-				Placeholder("Write in Markdown…").
-				Label("Note body").
-				Font(fontSans).
-				FontSize(sizeBody).
-				LineHeight(1.6).
-				Padding(18, a.contentPadding(), 32, a.contentPadding()).
-				Background(paperRaised).
-				Border(0, ui.Transparent).
-				FillWidth().
-				MaxWidth(contentMeasure + 2*a.contentPadding()).
-				Grow(1)
-			a.askEditorFocus(editor, &a.ask.bodyFocus)
-			editor.OnPaste(func(text string) bool {
-				if text != "" {
-					return false
-				}
-				data := svc.ReadClipboardData(transfer.FileList, transfer.PNG)
-				if files, err := data.Files(); err == nil && len(files) > 0 {
-					return a.queuePasteFiles(files)
-				}
-				if pngBytes, err := data.Read(transfer.PNG); err == nil && len(pngBytes) > 0 {
-					return a.queuePasteBytes("pasted-image.png", "image/png", pngBytes)
-				}
-				return false
-			})
-			if a.pendingCaret != nil {
-				editor.SetTextSelection(*a.pendingCaret, *a.pendingCaret)
-				a.pendingCaret = nil
-			}
-			if a.pendingInsert != "" {
-				start, end := editor.TextSelection()
-				body := []rune(a.body)
-				a.body = string(body[:start]) + a.pendingInsert + string(body[end:])
-				caret := start + len([]rune(a.pendingInsert))
-				a.pendingCaret = &caret
-				a.pendingInsert = ""
-				a.markDirty()
-				a.flush()
-				// The next build loads the replacement into the native editor,
-				// then places its caret after the inserted reference.
-				svc.Invalidate()
-			}
-			if a.focusBody {
-				editor.SetTextSelection(0, 0).AutoFocus()
-				a.focusBody = false
-			}
-			if editor.Changed() {
-				a.markDirty()
-			}
+			// The native text field belongs to the note. The fade belongs to
+			// the mode, so stepping through notes never fades the editor.
+			paneBody(c, "writing").Children(func() { a.writingBody(c) })
 			return
 		}
-		ui.Box(c.Key("preview-box")).Grow(1).MinHeight(0).Children(func() {
+		paneBody(c, "preview-box").Children(func() {
 			a.previewContent(c)
 			ui.Box(c.Key("preview-edge")).Absolute().Top(0).Left(0).Right(0).Height(18).PassThrough().
 				Material(glass.ScrollEdge{Background: paperRaised})
 		})
 	})
+}
+
+func paneBody(c *ui.Context, key string) ui.Element {
+	return ui.Column(c.Key(key)).Grow(1).MinHeight(0).Transition(paneFade(c))
+}
+
+func (a *nativeApp) writingBody(c *ui.Context) {
+	// Keep the writing surface quiet; code remains monospace in preview.
+	svc := c.Services()
+	editor := ui.TextArea(c.Key("body:"+a.note.ID), &a.body).
+		Placeholder("Write in Markdown…").
+		Label("Note body").
+		Font(fontSans).
+		FontSize(sizeBody).
+		LineHeight(1.6).
+		Padding(18, a.contentPadding(), 32, a.contentPadding()).
+		Background(paperRaised).
+		Border(0, ui.Transparent).
+		FillWidth().
+		MaxWidth(contentMeasure + 2*a.contentPadding()).
+		Grow(1)
+	a.askEditorFocus(editor, &a.ask.bodyFocus)
+	editor.OnPaste(func(text string) bool {
+		if text != "" {
+			return false
+		}
+		data := svc.ReadClipboardData(transfer.FileList, transfer.PNG)
+		if files, err := data.Files(); err == nil && len(files) > 0 {
+			return a.queuePasteFiles(files)
+		}
+		if pngBytes, err := data.Read(transfer.PNG); err == nil && len(pngBytes) > 0 {
+			return a.queuePasteBytes("pasted-image.png", "image/png", pngBytes)
+		}
+		return false
+	})
+	if a.pendingCaret != nil {
+		editor.SetTextSelection(*a.pendingCaret, *a.pendingCaret)
+		a.pendingCaret = nil
+	}
+	if a.pendingInsert != "" {
+		start, end := editor.TextSelection()
+		body := []rune(a.body)
+		a.body = string(body[:start]) + a.pendingInsert + string(body[end:])
+		caret := start + len([]rune(a.pendingInsert))
+		a.pendingCaret = &caret
+		a.pendingInsert = ""
+		a.markDirty()
+		a.flush()
+		// The next build loads the replacement into the native editor,
+		// then places its caret after the inserted reference.
+		svc.Invalidate()
+	}
+	if a.focusBody {
+		editor.SetTextSelection(0, 0).AutoFocus()
+		a.focusBody = false
+	}
+	if editor.Changed() {
+		a.markDirty()
+	}
 }
 
 // editorHeader is one quiet row of note context above the title: the notebook
@@ -1720,14 +1770,14 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 			chip.Children(func() {
 				ui.Text(c, "Conflict").FontSize(sizeMonoSm).Bold().TextColor(amberInk)
 			})
-			resolve := ui.Button(c, "Resolve conflict").
+			resolve := actionButton(c, "Resolve conflict").
 				Tooltip("Compare versions and resolve this conflict")
 			resolve.Padding(4, 8)
 			if resolve.Clicked() {
 				a.openResolveConflict()
 			}
 			if a.note.ConflictOriginalID != "" {
-				if ui.Button(c, "View original").Tooltip("Inspect the original; return with " + historyHint(false)).Clicked() {
+				if actionButton(c, "View original").Tooltip("Inspect the original; return with " + historyHint(false)).Clicked() {
 					id := a.note.ConflictOriginalID
 					if original, err := a.svc.GetNote(id); err != nil {
 						a.saveErr = err.Error()
@@ -1793,7 +1843,7 @@ func (a *nativeApp) noteActionsMenu(c *ui.Context, t *ui.Theme) {
 
 // emptyEditor is the editor with no note open.
 func (a *nativeApp) emptyEditor(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(10).Padding(24).Children(func() {
+	paneBody(c, "empty-editor").AlignItems(ui.Center).Justify(ui.Center).Gap(10).Padding(24).Children(func() {
 		// The header no longer prints a heading, so the body states the state
 		// once and offers the way out.
 		if len(a.notes) == 0 && a.query == "" && a.selectedNotebook == "" && a.selectedTag == "" {
@@ -1830,14 +1880,12 @@ func shortcutN() string {
 // below its anchor.
 func (a *nativeApp) menu(c *ui.Context, anchor ui.Element, open *bool, key string, width float32, fn func()) ui.Element {
 	if !*open {
-		// Still record the closed state, so the next open animates.
-		a.surfaces.opening(key, false)
+		return ui.Element{}
 	}
-	run := a.surfaces.opening(key, *open)
-	return ui.PopoverBase(c, anchor, open, func(panel ui.Element) {
+	return ui.PopoverBase(c.Key("menu:"+key), anchor, open, func(panel ui.Element) {
 		panel.Padding(6).Gap(2).MinWidth(width)
 		panelStyle(panel, width)
-		panelIn(panel, key, run)
+		panelIn(panel)
 		fn()
 	})
 }
@@ -2011,26 +2059,23 @@ func menuItem(c *ui.Context, key, text string, chosen bool) bool {
 	return clicked
 }
 
+type paletteEntry struct {
+	key      string
+	title    string
+	subtitle string
+	shortcut string
+	icon     *ui.SVG
+	run      func()
+}
+
 // commandPalette renders the Spotlight/Kero-style quick switcher and command
 // palette modal (Cmd/Ctrl+P or clicking the ⌘K badge).
 func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
-	if !a.paletteOpen {
-		return
-	}
-	type paletteEntry struct {
-		key      string
-		title    string
-		subtitle string
-		shortcut string
-		icon     *ui.SVG
-		run      func()
-	}
-
 	buildEntries := func() []paletteEntry {
 		start := time.Now()
 		pages := 0
 		q := strings.ToLower(strings.TrimSpace(a.paletteQuery))
-		var entries []paletteEntry
+		entries := make([]paletteEntry, 0, 12)
 		match := func(text string) bool {
 			return q == "" || strings.Contains(strings.ToLower(text), q)
 		}
@@ -2127,7 +2172,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 		return entries
 	}
 
-	ui.Modal(c, &a.paletteOpen, func() {
+	a.modal(c, "palette", &a.paletteOpen, func() {
 		var entries []paletteEntry
 		ui.Column(c).Width(480).Gap(8).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(4, 8).
@@ -2147,7 +2192,13 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 				if in.Changed() {
 					a.paletteIndex = 0
 				}
-				entries = buildEntries()
+				// Entrance and hover frames reuse the results. A query change,
+				// save, or library refresh invalidates them.
+				if a.paletteEntries == nil || a.paletteResultsQuery != a.paletteQuery {
+					a.paletteEntries = buildEntries()
+					a.paletteResultsQuery = a.paletteQuery
+				}
+				entries = a.paletteEntries
 				if a.paletteIndex >= len(entries) {
 					a.paletteIndex = max(0, len(entries)-1)
 				}

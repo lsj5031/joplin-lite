@@ -78,6 +78,10 @@ func TestAskHistoryStaysReachableAndKeyboardOpeningIsInstant(t *testing.T) {
 			if !tt.Focused("History") {
 				t.Fatal("History button lost keyboard focus")
 			}
+			// Let the pointer's hover feedback settle before measuring the
+			// keyboard opening itself; the History panel must not animate.
+			tt.Advance(150 * time.Millisecond)
+			tt.Frame()
 			tt.Key(0, ui.KeyEnter)
 			if !app.ask.historyOpen {
 				t.Fatal("Enter did not open History")

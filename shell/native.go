@@ -92,6 +92,7 @@ type nativeApp struct {
 	title           string
 	body            string
 	dirty           bool
+	moveNotice      string
 	saveDue         time.Time
 	saveTimer       *time.Timer
 	invalidate      func()
@@ -186,16 +187,18 @@ type nativeApp struct {
 	// Pagination feedback when loading additional pages in the note list.
 	loadedFrom        int
 	lastLoadedCount   int
-	loadMoreRun       uint64
+	loadedAt          time.Time
 	hasPendingScroll  bool
 	pendingScrollRow  int
 	inlineRenameFocus bool
 
 	// Spotlight-style command & quick-open palette state.
-	paletteOpen  bool
-	paletteQuery string
-	paletteIndex int
-	paletteFocus bool
+	paletteOpen         bool
+	paletteQuery        string
+	paletteEntries      []paletteEntry
+	paletteResultsQuery string
+	paletteIndex        int
+	paletteFocus        bool
 
 	// shortcutsOpen is the keyboard reference dialog (F1 or Cmd/Ctrl+/).
 	shortcutsOpen bool
@@ -203,10 +206,6 @@ type nativeApp struct {
 	// Markdown options, built once from the preview's theme.
 	uiReviewOpen bool
 	uiReviewMD   *markdown.Options
-
-	// surfaces carries the entrance state of the menus and dialogs, so a panel
-	// animates in once per open and never at rest.
-	surfaces surfaceMotions
 
 	// target is the sync target the status strip's line runs to, set from the
 	// settings once they are known.
@@ -386,6 +385,7 @@ func (a *nativeApp) reloadNotebooks() {
 		return
 	}
 	a.notebookTree = tree
+	a.paletteEntries = nil
 	a.notebooks = nil
 	a.notebookDepth = make(map[string]int)
 	var walk func(nodes []*models.Folder, depth int)
@@ -517,40 +517,36 @@ func (a *nativeApp) deleteTag() {
 
 // tagDialogs draws the create/rename modal and the delete confirmation.
 func (a *nativeApp) tagDialogs(c *ui.Context, t *ui.Theme) {
-	if a.tagOpen {
-		ui.Modal(c, &a.tagOpen, func() {
-			title, action := "New tag", "Create"
-			if a.tagRename {
-				title, action = "Rename tag", "Save"
+	a.modal(c, "tag", &a.tagOpen, func() {
+		title, action := "New tag", "Create"
+		if a.tagRename {
+			title, action = "Rename tag", "Save"
+		}
+		ui.Text(c, title).FontSize(scaledText(c, 17)).Bold()
+		input := ui.TextInput(c.Key("tag-name"), &a.tagTitle).
+			Placeholder("Tag name").
+			Label("Tag name").
+			Width(280).
+			AutoFocus()
+		if input.Submitted() {
+			a.submitTag()
+		}
+		if a.tagErr != "" {
+			ui.Text(c, a.tagErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
+		}
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if actionButton(c, "Cancel").Clicked() {
+				a.tagOpen = false
 			}
-			ui.Text(c, title).FontSize(scaledText(c, 17)).Bold()
-			input := ui.TextInput(c.Key("tag-name"), &a.tagTitle).
-				Placeholder("Tag name").
-				Label("Tag name").
-				Width(280).
-				AutoFocus()
-			if input.Submitted() {
+			if primaryAction(c, action).Clicked() {
 				a.submitTag()
 			}
-			if a.tagErr != "" {
-				ui.Text(c, a.tagErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
-			}
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "Cancel").Clicked() {
-					a.tagOpen = false
-				}
-				if primaryAction(c, action).Clicked() {
-					a.submitTag()
-				}
-			})
 		})
-	}
-	if a.confirmDeleteTag {
-		if confirmDialog(c, dangerTheme, &a.confirmDeleteTag, "Delete tag?",
-			"This removes the tag from every note on this device and queues the deletion for sync.",
-			"Delete tag") == 1 {
-			a.deleteTag()
-		}
+	})
+	if a.confirmDialog(c, "delete-tag", dangerTheme, &a.confirmDeleteTag, "Delete tag?",
+		"This removes the tag from every note on this device and queues the deletion for sync.",
+		"Delete tag") == 1 {
+		a.deleteTag()
 	}
 }
 
@@ -658,6 +654,7 @@ func (a *nativeApp) reloadNotes() {
 		page.HasMore, page.NextCursor = next.HasMore, next.NextCursor
 	}
 	a.notes = page.Notes
+	a.paletteEntries = nil
 	a.hasMore, a.cursor = page.HasMore, page.NextCursor
 	a.loadedFrom = 0
 	a.lastLoadedCount = 0
@@ -719,7 +716,7 @@ func (a *nativeApp) pruneSelection() {
 
 // loadMore appends the next keyset page, scrolls to the first newly loaded
 // note, selects it, and triggers entrance feedback for the new batch.
-func (a *nativeApp) loadMore() {
+func (a *nativeApp) loadMore(now time.Time) {
 	if !a.hasMore || a.cursor == "" {
 		return
 	}
@@ -735,7 +732,7 @@ func (a *nativeApp) loadMore() {
 	if len(page.Notes) > 0 {
 		a.loadedFrom = firstNew
 		a.lastLoadedCount = len(page.Notes)
-		a.loadMoreRun++
+		a.loadedAt = now
 		a.selectedNote = firstNew
 		a.selection.Clear()
 		a.pendingScrollRow = firstNew
@@ -975,6 +972,7 @@ func (a *nativeApp) flush() {
 	}
 	a.note = &n
 	a.dirty = false
+	a.paletteEntries = nil
 	a.savedAt = time.Now()
 	a.saveErr = ""
 	for _, row := range a.notes {
@@ -1033,10 +1031,17 @@ func (a *nativeApp) newNote() {
 // moveTo moves the open note to another notebook. When that removes it from
 // the current notebook view, the next note in the view is opened.
 func (a *nativeApp) moveTo(folderID string) {
-	if a.note == nil || folderID == "" || a.note.ParentID == folderID {
+	if a.note == nil || a.note.ParentID == folderID {
+		return
+	}
+	target := a.moveTarget(folderID)
+	if target == nil {
 		return
 	}
 	a.flush()
+	if a.dirty {
+		return
+	}
 	n := *a.note
 	n.ParentID = folderID
 	if err := a.svc.UpdateNote(&n); err != nil {
@@ -1044,6 +1049,7 @@ func (a *nativeApp) moveTo(folderID string) {
 		return
 	}
 	a.note = &n
+	a.reportMoved(1, target)
 	a.reloadNotebooks()
 	for _, row := range a.notes {
 		if row.ID == n.ID {
@@ -1173,7 +1179,7 @@ func (a *nativeApp) notebookDialogs(c *ui.Context, t *ui.Theme) {
 		a.notebookBlocked = true
 	}
 	if a.notebookOpen {
-		ui.Modal(c, &a.notebookOpen, func() {
+		a.modal(c, "notebook", &a.notebookOpen, func() {
 			title, action := "New notebook", "Create"
 			if a.notebookRename {
 				title, action = "Rename notebook", "Save"
@@ -1186,8 +1192,7 @@ func (a *nativeApp) notebookDialogs(c *ui.Context, t *ui.Theme) {
 					if a.notebookParent == "" {
 						parentIdx = 1
 					}
-					seg := ui.Segmented(c, &parentIdx, "Inside “"+nb.Title+"”", "Top level").Label("Notebook location")
-					if seg.Changed() {
+					if segmentedControl(c, "Notebook location", &parentIdx, "Inside “"+nb.Title+"”", "Top level") {
 						parentChanged = true
 						if parentIdx == 0 {
 							a.notebookParent = a.notebookCandidateParent
@@ -1214,7 +1219,7 @@ func (a *nativeApp) notebookDialogs(c *ui.Context, t *ui.Theme) {
 				ui.Text(c, a.notebookErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
 			}
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "Cancel").Clicked() {
+				if actionButton(c, "Cancel").Clicked() {
 					a.notebookOpen = false
 				}
 				if primaryAction(c, action).Clicked() {
@@ -1227,16 +1232,17 @@ func (a *nativeApp) notebookDialogs(c *ui.Context, t *ui.Theme) {
 		ui.AlertDialog(c, &a.notebookBlocked, "Notebook has child notebooks",
 			"Delete its child notebooks first. Their notes will also be deleted; move any notes you want to keep to another notebook before deleting.", "OK")
 	}
-	if a.confirmDeleteNotebook {
-		name, count := "this notebook", 0
-		if nb := a.notebookByID(a.selectedNotebook); nb != nil {
-			name, count = "“"+nb.Title+"”", nb.NoteCount
-		}
-		if confirmDialog(c, dangerTheme, &a.confirmDeleteNotebook, "Delete "+name+"?",
-			fmt.Sprintf("This deletes the notebook and %d note(s) on this device, and queues the deletions for sync.", count),
-			"Delete notebook") == 1 {
-			a.deleteNotebook()
-		}
+	if !a.confirmDeleteNotebook {
+		return
+	}
+	name, count := "this notebook", 0
+	if nb := a.notebookByID(a.selectedNotebook); nb != nil {
+		name, count = "“"+nb.Title+"”", nb.NoteCount
+	}
+	if a.confirmDialog(c, "delete-notebook", dangerTheme, &a.confirmDeleteNotebook, "Delete "+name+"?",
+		fmt.Sprintf("This deletes the notebook and %d note(s) on this device, and queues the deletions for sync.", count),
+		"Delete notebook") == 1 {
+		a.deleteNotebook()
 	}
 }
 
@@ -1321,10 +1327,7 @@ func (a *nativeApp) openResolveConflict() {
 // conflictDialog shows the conflict copy alongside the original note (when
 // present) so the user can compare both versions before choosing one.
 func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
-	if !a.resolveConflict {
-		return
-	}
-	ui.Modal(c, &a.resolveConflict, func() {
+	a.modal(c, "conflict", &a.resolveConflict, func() {
 		ui.Text(c, "Keep this version?").FontSize(sizeBody).Bold()
 		ui.Text(c, "Copies this version to the original, then removes the conflict. If the original is missing, keeps this note as a regular note. Errors leave the conflict intact.").
 			MaxWidth(520).TextColor(inkSoft)
@@ -1365,16 +1368,16 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 		}
 
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "Cancel").AutoFocus().Clicked() {
+			if actionButton(c, "Cancel").AutoFocus().Clicked() {
 				a.resolveConflict = false
 			}
 			if a.conflictOriginal != nil {
-				if ui.Button(c, "Keep original").Tooltip("Discard this conflict copy and keep the original note").Clicked() {
+				if actionButton(c, "Keep original").Tooltip("Discard this conflict copy and keep the original note").Clicked() {
 					a.resolveConflict = false
 					a.keepOriginalVersion()
 				}
 			}
-			if underTheme(c, actionTheme, func() ui.Element { return ui.PrimaryButton(c, "Keep this version") }).Clicked() {
+			if primaryAction(c, "Keep this version").Clicked() {
 				a.resolveConflict = false
 				a.keepConflictVersion()
 			}
@@ -1956,10 +1959,8 @@ func (a *nativeApp) submitSettings() {
 // settingsDialog is the native settings form: sync target and its fields, the
 // E2EE master password, and the clipper token, organized in grouped cards.
 func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
-	if !a.settingsOpen {
-		return
-	}
-	ui.Modal(c, &a.settingsOpen, func() {
+	wasOpen := a.settingsOpen
+	a.modal(c, "settings", &a.settingsOpen, func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconSettings).Size(16, 16).TextColor(routeBlue)
 			ui.Text(c, "Settings").FontSize(scaledText(c, 17)).Bold()
@@ -2062,7 +2063,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 					ui.Row(c).Width(394).Gap(6).AlignItems(ui.Center).Children(func() {
 						ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
 							Label("Clipper API token").Grow(1).MinWidth(0)
-						if ui.Button(c, "Regenerate").Tooltip("Replace the token with a fresh one").Clicked() {
+						if actionButton(c, "Regenerate").Tooltip("Replace the token with a fresh one").Clicked() {
 							if token, err := randomToken(); err == nil {
 								a.settings.APIToken = token
 							} else {
@@ -2080,7 +2081,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, a.settingsErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "Cancel").Label("Cancel settings").Clicked() {
+			if actionButton(c, "Cancel").Label("Cancel settings").Clicked() {
 				a.dark = a.savedDark
 				a.settings.Dark = a.savedDark
 				activeWash = a.savedWash
@@ -2092,7 +2093,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 			}
 		})
 	})
-	if !a.settingsOpen {
+	if wasOpen && !a.settingsOpen {
 		a.dark = a.savedDark
 		a.settings.Dark = a.savedDark
 		activeWash = a.savedWash
@@ -2137,32 +2138,71 @@ func (a *nativeApp) moveSelected(folderID string) {
 // moveNotes moves the given notes to a notebook. Drop and the bulk menu share
 // it, so a dragged note and a chosen one are handled the same way.
 func (a *nativeApp) moveNotes(ids []string, folderID string) {
-	if folderID == "" || len(ids) == 0 {
+	if len(ids) == 0 {
+		return
+	}
+	target := a.moveTarget(folderID)
+	if target == nil {
 		return
 	}
 	a.flush()
+	if a.dirty {
+		return
+	}
+	moved := 0
+	var err error
 	for _, id := range ids {
-		n, err := a.svc.GetNote(id)
+		var n *models.Note
+		n, err = a.svc.GetNote(id)
 		if err != nil {
-			a.saveErr = err.Error()
-			return
+			break
 		}
 		if n == nil || n.ParentID == folderID {
 			continue
 		}
 		n.ParentID = folderID
-		if err := a.svc.UpdateNote(n); err != nil {
-			a.saveErr = err.Error()
-			return
+		if err = a.svc.UpdateNote(n); err != nil {
+			break
 		}
+		moved++
 		if a.note != nil && a.note.ID == id {
 			a.note = n
 		}
 	}
-	a.bulkMoveOpen = false
-	a.selection.Clear()
-	a.reloadNotebooks()
-	a.reloadNotes()
+	if err != nil {
+		a.saveErr = err.Error()
+	} else {
+		a.bulkMoveOpen = false
+		if moved > 0 {
+			a.selection.Clear()
+		}
+	}
+	if moved > 0 {
+		a.reportMoved(moved, target)
+		a.reloadNotebooks()
+		a.reloadNotes()
+	}
+}
+
+// A sync can remove the destination after its picker or rail row was built.
+func (a *nativeApp) moveTarget(id string) *models.Folder {
+	nb, err := a.svc.GetNotebook(id)
+	if err != nil {
+		a.saveErr = err.Error()
+	} else if nb == nil {
+		a.saveErr = "Destination notebook no longer exists"
+	}
+	return nb
+}
+
+func (a *nativeApp) reportMoved(count int, target *models.Folder) {
+	unit := "note"
+	if count != 1 {
+		unit = "notes"
+	}
+	a.moveNotice = fmt.Sprintf("Moved %d %s to “%s”", count, unit, target.Title)
+	// Two successive single-note moves can produce the same words.
+	delete(a.announcedStatus, "move")
 }
 
 // deleteSelected deletes every chosen note. Pending edits to a note that is
@@ -2666,6 +2706,7 @@ func (a *nativeApp) commitInlineRename() {
 // openPalette opens the Spotlight-style command and note switcher palette.
 func (a *nativeApp) openPalette() {
 	a.paletteQuery = ""
+	a.paletteEntries = nil
 	a.paletteIndex = 0
 	a.paletteFocus = true
 	a.paletteOpen = true

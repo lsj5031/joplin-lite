@@ -1387,25 +1387,23 @@ func TestNativeDragNoteToNotebook(t *testing.T) {
 	tt := ui.NewTester(app.view, 1200, 800)
 	drag := func(from, to string) {
 		t.Helper()
-		// The grip appears on hover, so point at the row before looking for it.
-		if row, ok := tt.Find(from); ok {
-			tt.Move(row.X+row.W/2, row.Y+row.H/2)
-			tt.Frame()
-		}
-		src, ok := tt.Find("Drag note " + from)
+		src, ok := tt.AccessByRole(ui.RoleListItem, from)
 		if !ok {
-			t.Fatalf("no grip for %q", from)
+			t.Fatalf("no note row %q", from)
 		}
 		dst, ok := tt.Find(to)
 		if !ok {
 			t.Fatalf("no notebook %q", to)
 		}
-		sx, sy := src.X+src.W/2, src.Y+src.H/2
+		sx, sy := src.Bounds.X+src.Bounds.W/2, src.Bounds.Y+src.Bounds.H/2
 		dx, dy := dst.X+dst.W/2, dst.Y+dst.H/2
 		tt.Press(sx, sy)
 		tt.Move(sx+6, sy+6)
 		tt.Move((sx+dx)/2, (sy+dy)/2)
 		tt.Move(dx, dy)
+		if !tt.HasText("Move to “" + to + "”") {
+			t.Fatal("destination did not confirm the move")
+		}
 		tt.Release(dx, dy)
 		tt.Frame()
 		tt.Frame()
@@ -1425,14 +1423,21 @@ func TestNativeDragNoteToNotebook(t *testing.T) {
 	app.selectedNotebook = ""
 	app.reloadNotes()
 	tt.Frame()
-	if err := tt.Click("Beta"); err != nil {
-		t.Fatalf("select Beta: %v", err)
+	clickRow := func(title string, mods ui.Modifiers) {
+		bounds, ok := tt.Find(title)
+		if !ok {
+			t.Fatalf("row %q missing", title)
+		}
+		x, y := bounds.X+bounds.W/2, bounds.Y+bounds.H/2
+		tt.Move(x, y)
+		tt.ClickAtWith(mods, x, y)
+		tt.Frame()
 	}
-	if err := tt.ClickWith(ui.Cmd, "Gamma"); err != nil {
-		t.Fatalf("cmd-click Gamma: %v", err)
-	}
-	if app.selection.Len() != 2 {
-		t.Fatalf("selection = %d, want 2", app.selection.Len())
+	clickRow("Beta", 0)
+	clickRow("Gamma", ui.Cmd)
+	clickRow("Alpha", ui.Cmd) // already in Target; only Beta and Gamma should count
+	if app.selection.Len() != 3 {
+		t.Fatalf("selection = %d, want 3", app.selection.Len())
 	}
 	drag("Gamma", "Target")
 	for _, n := range []*models.Note{beta, gamma} {
@@ -1443,6 +1448,9 @@ func TestNativeDragNoteToNotebook(t *testing.T) {
 	}
 	if app.selection.Len() != 0 {
 		t.Fatalf("selection survived the drag: %d", app.selection.Len())
+	}
+	if !tt.HasText("Moved 2 notes to “Target”") {
+		t.Fatalf("bulk move result missing; texts=%v", tt.Texts())
 	}
 }
 
@@ -2300,6 +2308,21 @@ func TestNativeLoadMoreScrollsToNewlyLoadedNotes(t *testing.T) {
 	}
 	if !tt.HasText("+5 loaded · all 105 shown") {
 		t.Fatalf("expected load more feedback badge, texts=%v", tt.Texts())
+	}
+	// Sample the blank interior of a newly loaded, unselected row. The
+	// footer and selected row animate separately and cannot prove it flashed.
+	tt.Advance(120 * time.Millisecond)
+	item, ok := tt.AccessByRole(ui.RoleListItem, noteRowTitle(app.notes[101]))
+	if !ok {
+		t.Fatal("second newly loaded row missing")
+	}
+	x := int(item.Bounds.X + item.Bounds.W*0.65)
+	y := int(item.Bounds.Y + item.Bounds.H/2)
+	flash := tt.Image().RGBAAt(x, y)
+	tt.Advance(time.Second)
+	settled := tt.Image().RGBAAt(x, y)
+	if int(settled.G)-int(flash.G) < 3 {
+		t.Fatalf("new row did not show its violet flash at (%d, %d): during=%v settled=%v", x, y, flash, settled)
 	}
 }
 

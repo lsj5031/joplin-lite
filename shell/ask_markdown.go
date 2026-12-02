@@ -83,7 +83,7 @@ func (a *nativeApp) askCitationButtons(c *ui.Context, citations []assistant.Cita
 			label += " · changed"
 			stale++
 		}
-		if ui.Button(c, label).Tooltip(citation.Excerpt).Clicked() {
+		if actionButton(c, label).Tooltip(citation.Excerpt).Clicked() {
 			a.openAskCitation(citation)
 		}
 	}
@@ -166,7 +166,7 @@ func (a *nativeApp) askHistoryMenu(c *ui.Context, anchor ui.Element, width float
 			ui.TextInput(c.Key("ask-rename-title"), &a.ask.renameText).
 				Label("Chat title").Width(menuWidth - 12)
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, "Cancel").Clicked() {
+				if actionButton(c, "Cancel").Clicked() {
 					a.ask.renameID = ""
 					a.ask.renameText = ""
 				}
@@ -184,10 +184,11 @@ func (a *nativeApp) askHistoryMenu(c *ui.Context, anchor ui.Element, width float
 			ui.Text(c, "Its messages and saved citations will be removed. This cannot be undone.").
 				FontSize(sizeSmall).TextColor(inkSoft).MaxWidth(menuWidth - 12)
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("ask-delete-cancel"), "Cancel").AutoFocus().Clicked() {
+				if actionButton(c.Key("ask-delete-cancel"), "Cancel").AutoFocus().Clicked() {
 					a.ask.deleteID = ""
 				}
-				if underTheme(c, dangerTheme, func() ui.Element { return ui.PrimaryButton(c, "Delete chat") }).Clicked() {
+				if underTheme(c, dangerTheme, func() ui.Element { return ui.PrimaryButton(c, "Delete chat") }).
+					Transition(motionPress).Clicked() {
 					a.deleteAskChat()
 				}
 			})

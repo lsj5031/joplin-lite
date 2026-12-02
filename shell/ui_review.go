@@ -23,13 +23,10 @@ func (a *nativeApp) openUIReview() {
 // Markdown theme as the note preview, so headings, tables and code match the
 // rest of the workspace.
 func (a *nativeApp) uiReviewDialog(c *ui.Context, t *ui.Theme) {
-	if !a.uiReviewOpen {
-		return
-	}
 	width, height := c.Size()
 	panelW := min(float32(720), max(float32(320), width-96))
 	bodyH := min(float32(560), max(float32(200), height-200))
-	ui.Modal(c, &a.uiReviewOpen, func() {
+	a.modal(c, "ui-review", &a.uiReviewOpen, func() {
 		ui.Column(c).Width(panelW).Gap(12).Children(func() {
 			ui.Text(c, "UI review").FontSize(scaledText(c, 19)).Bold().
 				Role(ui.RoleHeading).Level(2)

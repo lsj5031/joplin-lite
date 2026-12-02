@@ -99,6 +99,11 @@ func TestNativeWorkspaceMetricsPoints(t *testing.T) {
 	app.reloadNotes()
 	app.openPalette()
 	tt.Frame()
+	lookups := app.metrics.spans[spanUICommandPalette].count
+	tt.Advance(220 * time.Millisecond)
+	if got := app.metrics.spans[spanUICommandPalette].count; got != lookups {
+		t.Fatalf("palette entrance queried the library %d extra times", got-lookups)
+	}
 	app.paletteOpen = false
 	app.refreshAfterSync()
 	tt.Frame()

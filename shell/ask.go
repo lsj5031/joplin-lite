@@ -620,10 +620,7 @@ func (a *nativeApp) saveAskSettings() {
 }
 
 func (a *nativeApp) askSettingsDialog(c *ui.Context, t *ui.Theme) {
-	if !a.ask.settingsOpen {
-		return
-	}
-	ui.Modal(c, &a.ask.settingsOpen, func() {
+	a.modal(c, "ask-settings", &a.ask.settingsOpen, func() {
 		ui.Text(c, "Ask model connection").FontSize(sizeBody).Bold()
 		ui.Text(c, "Questions and the note passages the agent reads are sent to this model endpoint, even when Joplin sync uses end-to-end encryption. The API key is never written to the note database.").
 			FontSize(sizeSmall).TextColor(inkSoft).MaxWidth(460)
@@ -672,10 +669,10 @@ func (a *nativeApp) askSettingsDialog(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, a.ask.settingsErr).FontSize(sizeSmall).TextColor(signalRed).MaxWidth(460)
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "Cancel").Clicked() {
+			if actionButton(c, "Cancel").Clicked() {
 				a.ask.settingsOpen = false
 			}
-			if ui.Button(c, "Test connection").Clicked() {
+			if actionButton(c, "Test connection").Clicked() {
 				a.testAskSettings()
 			}
 			if primaryAction(c, "Save connection").Clicked() {
@@ -725,7 +722,7 @@ func (a *nativeApp) askPanel(c *ui.Context, _ *ui.Theme) {
 			a.askHistoryMenu(c, historyButton, innerWidth)
 		})
 		ui.Column(c).Shrink(0).Padding(0, 14, 6, 14).Gap(4).Children(func() {
-			if ui.Segmented(c, &a.ask.scope, "This note", "Notebook", "All notes").Label("Search scope").Changed() {
+			if segmentedControl(c, "Search scope", &a.ask.scope, "This note", "Notebook", "All notes") {
 				a.resetAskConversation()
 			}
 			if a.ask.scope == 1 {

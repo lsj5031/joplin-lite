@@ -119,14 +119,11 @@ func (a *nativeApp) requestDelete() {
 // shortcutsDialog is the reference modal. It scrolls on short windows, names
 // the current platform's chords, and leaves Escape to the modal's own close.
 func (a *nativeApp) shortcutsDialog(c *ui.Context, t *ui.Theme) {
-	if !a.shortcutsOpen {
-		return
-	}
-	width, height := c.Size()
-	panelW := min(float32(560), max(float32(320), width-96))
-	listH := min(float32(360), max(float32(160), height-320))
-	groups := shortcutGroups()
-	ui.Modal(c, &a.shortcutsOpen, func() {
+	a.modal(c, "shortcuts", &a.shortcutsOpen, func() {
+		width, height := c.Size()
+		panelW := min(float32(560), max(float32(320), width-96))
+		listH := min(float32(360), max(float32(160), height-320))
+		groups := shortcutGroups()
 		ui.Column(c).Width(panelW).Gap(12).Children(func() {
 			ui.Text(c, "Keyboard shortcuts").FontSize(scaledText(c, 19)).Bold().
 				Role(ui.RoleHeading).Level(2)
