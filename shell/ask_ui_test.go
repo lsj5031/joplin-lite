@@ -213,7 +213,7 @@ func TestAskKeyboardSendAndStop(t *testing.T) {
 	tt.Type("with a second line")
 	tt.Key(ui.Cmd, ui.KeyEnter)
 	if !app.ask.busy || app.ask.input != "" {
-		t.Fatalf("keyboard did not submit: %+v", app.ask)
+		t.Fatalf("keyboard did not submit: busy=%t input=%q", app.ask.busy, app.ask.input)
 	}
 	select {
 	case <-requested:
