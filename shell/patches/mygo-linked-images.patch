@@ -18,10 +18,31 @@ index d0cfce7..0f3d561 100644
  			b.WriteString(src[objects[k].src:objects[k].end])
  		} else {
 diff --git a/ui/markdown/image.go b/ui/markdown/image.go
-index 574237a..1abcef0 100644
+index 574237a..5c8a81e 100644
 --- a/ui/markdown/image.go
 +++ b/ui/markdown/image.go
-@@ -67,44 +67,85 @@ func (st *viewState) image(c *ui.Context, url string) ui.ImageSource {
+@@ -43,11 +43,12 @@ func FileImages(dir string) func(url string) (ui.ImageSource, error) {
+ }
+ 
+ // image returns the image at url once loaded, starting to load it the
+-// first time.
+-func (st *viewState) image(c *ui.Context, url string) ui.ImageSource {
++// first time. Read the source and completion flag together so a fast load
++// cannot leave an inline placeholder cached after the image arrives.
++func (st *viewState) image(c *ui.Context, url string) (ui.ImageSource, bool) {
+ 	o := st.o
+ 	if o.LoadImage == nil || url == "" {
+-		return nil
++		return nil, true
+ 	}
+ 	v, loaded := o.images.LoadOrStore(url, &imageEntry{})
+ 	e := v.(*imageEntry)
+@@ -63,48 +64,89 @@ func (st *viewState) image(c *ui.Context, url string) ui.ImageSource {
+ 	}
+ 	e.mu.Lock()
+ 	defer e.mu.Unlock()
+-	return e.src
++	return e.src, e.done
  }
  
  // images builds a paragraph of images alone: each as large as it is, at
@@ -99,7 +120,7 @@ index 574237a..1abcef0 100644
 +	th := &st.th
 +	n := &in[k]
 +	alt := parser.PlainText(in[k+1 : n.Next])
-+	src := st.image(c, n.Dest)
++	src, _ := st.image(c, n.Dest)
 +	if src == nil || n.Pending {
 +		label := alt
 +		if label == "" {
@@ -329,7 +350,7 @@ index e48bd0d..743fc20 100644
  				p.width, p.measured = 0, true
  				for _, pc := range p.pieces {
 diff --git a/ui/markdown/view.go b/ui/markdown/view.go
-index cc09161..7f9ed0f 100644
+index cc09161..79b7546 100644
 --- a/ui/markdown/view.go
 +++ b/ui/markdown/view.go
 @@ -582,7 +582,7 @@ func (st *viewState) fadeIn(el ui.Element, b *parser.Block) {
@@ -361,9 +382,9 @@ index cc09161..7f9ed0f 100644
 +			if n.Pending {
 +				return InlineObject{}, false
 +			}
-+			src := st.image(c, n.Dest)
++			src, done := st.image(c, n.Dest)
 +			if src == nil {
-+				if n.Dest != "" && !st.imageDone(n.Dest) {
++				if !done {
 +					p.pendingImages = append(p.pendingImages, n.Dest)
 +				}
 +				return InlineObject{}, false
