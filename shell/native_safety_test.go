@@ -139,6 +139,8 @@ func TestNativeKeepOriginalDeleteFailurePreservesDraft(t *testing.T) {
 	app.reloadNotes()
 	app.title, app.body = "Draft title", "Unsaved editor draft"
 	app.markDirty()
+	// Keep the draft pending across dialog frames until the explicit flush below.
+	app.saveDue = time.Now().Add(time.Hour)
 	if _, err := db.Exec(`CREATE TRIGGER reject_delete BEFORE DELETE ON notes BEGIN SELECT RAISE(ABORT, 'fixture delete failure'); END`); err != nil {
 		t.Fatal(err)
 	}
