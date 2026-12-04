@@ -277,13 +277,13 @@ export async function reset(): Promise<void> {
   }
 }
 
-export async function abort(reason = 'Stopped by the user.'): Promise<void> {
-  if (!root) return;
+export async function abort({ requestId, reason }: { requestId: string; reason: string }): Promise<void> {
+  if (!root || active?.requestId !== requestId) return;
   try {
     await root.abort(BACKGROUND_CONTEXT);
-    emit({ type: 'run.cancelled', requestId: active?.requestId, reason });
+    emit({ type: 'run.cancelled', requestId, reason });
   } catch (error) {
-    emit({ type: 'run.failed', ...asError(error) });
+    emit({ type: 'run.failed', ...asError(error), requestId });
   }
 }
 

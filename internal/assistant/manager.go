@@ -660,7 +660,7 @@ func (m *Manager) drive(run *Run) {
 		if errors.Is(run.ctx.Err(), context.Canceled) {
 			reason = "Stopped by the user."
 		}
-		runtime.abort(reason)
+		runtime.abort(run, reason)
 		select {
 		case <-run.done:
 		case <-time.After(5 * time.Second):
@@ -734,7 +734,7 @@ func (m *Manager) Cancel(runID string) error {
 	run.cancel()
 	if rt != nil {
 		m.publish(run, Event{Type: EventActivity, Activity: &Activity{Kind: "stopping", Label: "Stopping", Active: 0}})
-		rt.abort("Stopped by the user.")
+		rt.abort(run, "Stopped by the user.")
 	} else {
 		m.forceCancelled(run, "Stopped by the user.")
 	}
@@ -904,7 +904,7 @@ func (m *Manager) Close(ctx context.Context) error {
 	if run != nil {
 		run.cancel()
 		if rt != nil {
-			rt.abort("The application is closing.")
+			rt.abort(run, "The application is closing.")
 		}
 		select {
 		case <-run.done:

@@ -35296,12 +35296,12 @@ async function reset() {
     log(`reset failed: ${String(cause?.message ?? cause ?? error)}`), emit({ type: "conversation.reset", error: asError(error).message });
   }
 }
-async function abort(reason = "Stopped by the user.") {
-  if (root)
+async function abort({ requestId, reason }) {
+  if (!(!root || active?.requestId !== requestId))
     try {
-      await root.abort(BACKGROUND_CONTEXT), emit({ type: "run.cancelled", requestId: active?.requestId, reason });
+      await root.abort(BACKGROUND_CONTEXT), emit({ type: "run.cancelled", requestId, reason });
     } catch (error) {
-      emit({ type: "run.failed", ...asError(error) });
+      emit({ type: "run.failed", ...asError(error), requestId });
     }
 }
 async function snapshot() {

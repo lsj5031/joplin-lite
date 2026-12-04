@@ -240,13 +240,17 @@ func (r *agentRuntime) submit(run *Run) error {
 	return nil
 }
 
-func (r *agentRuntime) abort(reason string) {
+func (r *agentRuntime) abort(run *Run, reason string) {
 	r.loop.RunOnLoop(func(rt *moejs.Runtime) {
+		// A terminal callback can submit the next question before this runs.
+		if r.currentRun() != run {
+			return
+		}
 		hook, err := r.module.Hook("abort")
 		if err != nil {
 			return
 		}
-		arg, err := rt.FromGo(map[string]any{"reason": reason})
+		arg, err := rt.FromGo(map[string]any{"requestId": run.ID, "reason": reason})
 		if err != nil {
 			return
 		}
