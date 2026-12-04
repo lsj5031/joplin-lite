@@ -291,3 +291,138 @@ func TestListNoteSummariesTitleCursorColon(t *testing.T) {
 		t.Fatalf("paged title order = %v", got)
 	}
 }
+
+// TestListNoteSummariesSearchPages pins the search path's ordering and its
+// keyset paging. Search used to be written as a join to jl_notes_fts, which
+// made SQLite look up every matching note and sort the whole match set; the
+// rowid-membership rewrite must return exactly the same rows in the same order
+// while being able to stop at the page boundary.
+func TestListNoteSummariesSearchPages(t *testing.T) {
+	db, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer db.Close()
+
+	folder := &models.Folder{ID: "fold-search", Title: "Search", CreatedTime: 1, UpdatedTime: 1}
+	if err := db.UpsertFolder(folder); err != nil {
+		t.Fatalf("UpsertFolder: %v", err)
+	}
+	other := &models.Folder{ID: "fold-other", Title: "Other", CreatedTime: 1, UpdatedTime: 1}
+	if err := db.UpsertFolder(other); err != nil {
+		t.Fatalf("UpsertFolder: %v", err)
+	}
+	// Updated times descend with i, so the expected order is i = 0, 1, 2, ...
+	var want []string
+	for i := 0; i < 25; i++ {
+		parent := folder.ID
+		title := "common title"
+		body := "common body"
+		switch {
+		case i == 23:
+			parent, title, body = other.ID, "common title", "common body" // another folder
+		case i == 24:
+			title, body = "unrelated", "nothing here" // no match at all
+		}
+		n := &models.Note{
+			ID:          "search-" + string(rune('a'+i)),
+			ParentID:    parent,
+			Title:       title,
+			Body:        body,
+			CreatedTime: int64(i),
+			UpdatedTime: int64(100000 - i),
+		}
+		if err := db.UpsertNote(n); err != nil {
+			t.Fatalf("UpsertNote: %v", err)
+		}
+		want = append(want, n.ID)
+	}
+	// The unrelated note never matches; the other-folder note matches but is
+	// filtered out below.
+	want = want[:24]
+
+	got := pageIDs(t, db, NoteQuery{Query: "common"}, 4)
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("search pages = %v, want %v", got, want)
+	}
+
+	// The folder filter is ANDed with the search, and paging still holds.
+	wantFolder := want[:23]
+	gotFolder := pageIDs(t, db, NoteQuery{Query: "common", FolderID: folder.ID}, 4)
+	if strings.Join(gotFolder, ",") != strings.Join(wantFolder, ",") {
+		t.Fatalf("search in folder = %v, want %v", gotFolder, wantFolder)
+	}
+
+	// has_more and the cursor stay consistent with the row count.
+	_, hasMore, next, err := db.ListNoteSummaries(NoteQuery{Query: "common"}, 4, "")
+	if err != nil {
+		t.Fatalf("ListNoteSummaries: %v", err)
+	}
+	if !hasMore || next == "" {
+		t.Fatalf("first search page hasMore=%v next=%q, want a next page", hasMore, next)
+	}
+}
+
+func TestSearchNegativeRowid(t *testing.T) {
+	db := testDB(t)
+	if _, err := db.Exec(`INSERT INTO notes(rowid, id, title) VALUES (-1, 'a', 'haystack'), (1, 'b', 'needle')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, term := range []string{"haystack", "needle"} {
+		notes, _, err := db.SearchNotes(term, 10, 0)
+		if err != nil || len(notes) != 1 || notes[0].Title != term {
+			t.Errorf("SearchNotes(%q) = %v, %v", term, notes, err)
+		}
+		sums, _, _, err := db.ListNoteSummaries(NoteQuery{Query: term}, 10, "")
+		if err != nil || len(sums) != 1 || sums[0].Title != term {
+			t.Errorf("ListNoteSummaries(%q) = %v, %v", term, sums, err)
+		}
+	}
+}
+
+func TestSearchDuringEdit(t *testing.T) {
+	db := testDB(t)
+	if _, err := db.Exec(`INSERT INTO notes(id, body) VALUES ('a', 'needle'), ('b', 'straw')`); err != nil {
+		t.Fatal(err)
+	}
+	// Every committed snapshot contains exactly one matching note. Swap the
+	// bodies atomically while both search entry points read from the WAL.
+	stop := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				done <- nil
+				return
+			default:
+			}
+			if _, err := db.Exec(`UPDATE notes SET body = CASE body WHEN 'needle' THEN 'straw' ELSE 'needle' END`); err != nil {
+				done <- err
+				return
+			}
+		}
+	}()
+	defer func() {
+		close(stop)
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	for range 100 {
+		notes, _, err := db.SearchNotes("needle", 10, 0)
+		if err != nil || len(notes) != 1 {
+			t.Fatalf("SearchNotes returned %d notes, err=%v", len(notes), err)
+		}
+		if notes[0].Body != "needle" {
+			t.Fatalf("search returned body %q", notes[0].Body)
+		}
+		sums, _, _, err := db.ListNoteSummaries(NoteQuery{Query: "needle"}, 10, "")
+		if err != nil || len(sums) != 1 {
+			t.Fatalf("ListNoteSummaries returned %d summaries, err=%v", len(sums), err)
+		}
+		if sums[0].Excerpt != "needle" {
+			t.Fatalf("search returned excerpt %q", sums[0].Excerpt)
+		}
+	}
+}

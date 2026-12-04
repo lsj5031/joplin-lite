@@ -126,6 +126,28 @@ func parseNoteCursor(c string) (noteCursorPos, bool) {
 	return noteCursorPos{ParseNoteSort(parts[0]), string(value), parts[2]}, true
 }
 
+const matchingNoteRowids = `n.rowid IN (SELECT rowid FROM jl_notes_fts WHERE jl_notes_fts MATCH ?)`
+
+// searchNotesTable selects a query plan. For up to 200 matches, NOT INDEXED
+// makes SQLite look up matching notes by rowid. A broad search can walk the
+// sort index in order and stop after one page. Both plans evaluate the FTS
+// predicate in the same statement that reads the note contents, so concurrent
+// edits can only affect the plan choice.
+func (db *DB) searchNotesTable(fts string) (string, error) {
+	stmt, err := db.prepared(`SELECT EXISTS(SELECT 1 FROM jl_notes_fts WHERE jl_notes_fts MATCH ? LIMIT 1 OFFSET 200)`)
+	if err != nil {
+		return "", err
+	}
+	var broad bool
+	if err := stmt.QueryRow(fts).Scan(&broad); err != nil {
+		return "", err
+	}
+	if broad {
+		return "notes n", nil
+	}
+	return "notes n NOT INDEXED", nil
+}
+
 // ListNoteSummaries returns one page of list rows in q.Sort order (newest
 // first by default). It never selects the full body: only a 320-byte prefix
 // reaches Go, which is trimmed to a single-line excerpt. limit+1 rows are
@@ -139,7 +161,7 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 		limit = 200
 	}
 
-	joins := strings.Builder{}
+	table := "notes n"
 	where := make([]string, 0, 6)
 	args := make([]any, 0, 8)
 
@@ -148,8 +170,12 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 		if fts == "" {
 			return []*models.NoteSummary{}, false, "", nil
 		}
-		joins.WriteString(" JOIN jl_notes_fts ON n.rowid = jl_notes_fts.rowid")
-		where = append(where, "jl_notes_fts MATCH ?")
+		var err error
+		table, err = db.searchNotesTable(fts)
+		if err != nil {
+			return nil, false, "", err
+		}
+		where = append(where, matchingNoteRowids)
 		args = append(args, fts)
 	}
 	if q.ConflictOnly {
@@ -192,7 +218,7 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 	sql := `SELECT n.id, n.parent_id, n.title, substr(n.body, 1, 320), n.created_time, n.updated_time,
 		n.is_conflict, n.is_todo, n.todo_due, n.todo_completed, n.conflict_original_id,
 		COALESCE((SELECT group_concat(nt.tag_id, ',') FROM note_tags nt WHERE nt.note_id = n.id), '')
-		FROM notes n` + joins.String()
+		FROM ` + table
 	if len(where) > 0 {
 		sql += " WHERE " + strings.Join(where, " AND ")
 	}

@@ -23,22 +23,22 @@ func (db *DB) SearchNotesFiltered(query string, limit, offset int, includeConfli
 		return []*models.Note{}, false, nil
 	}
 
-	where := `jl_notes_fts MATCH ?`
+	table, err := db.searchNotesTable(fts)
+	if err != nil {
+		return nil, false, err
+	}
+	where := matchingNoteRowids
 	if !includeConflicts {
 		where += ` AND n.is_conflict = 0`
 	}
 
-	// External-content FTS5 rows are joined by rowid, not by the content
-	// table's id: `id` is declared UNINDEXED, so `n.id = fts.id` forces a
-	// full scan of the index. rowid is the join key the table is built on.
 	rows, err := db.queryStmt(`SELECT n.id, n.parent_id, n.title, n.body, n.created_time, n.updated_time,
 		n.is_conflict, n.latitude, n.longitude, n.altitude, n.author, n.source_url,
 		n.is_todo, n.todo_due, n.todo_completed, n.source, n.source_application, n.application_data,
 		n."order", n.user_created_time, n.user_updated_time, n.encryption_cipher_text,
 		n.encryption_applied, n.markup_language, n.is_shared, n.share_id, n.conflict_original_id,
 		n.master_key_id, n.user_data, n.deleted_time
-		FROM notes n
-		JOIN jl_notes_fts ON n.rowid = jl_notes_fts.rowid
+		FROM `+table+`
 		WHERE `+where+`
 		ORDER BY n.updated_time DESC
 		LIMIT ? OFFSET ?`, fts, limit+1, offset)
@@ -64,6 +64,9 @@ func (db *DB) SearchNotesFiltered(query string, limit, offset int, includeConfli
 		notes = append(notes, n)
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
 	hasMore := len(notes) > limit
 	if hasMore {
 		notes = notes[:limit]
