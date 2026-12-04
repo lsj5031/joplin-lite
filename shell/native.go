@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -213,6 +214,7 @@ type nativeApp struct {
 	targetSet bool
 
 	md                  *markdown.Options
+	imageCache          *decodedImageCache
 	mdTheme             *markdown.Theme
 	mdThemeDark         bool
 	mdThemeWash         string
@@ -269,10 +271,15 @@ func newNativeApp(db *store.DB) *nativeApp {
 	}
 	// Screenshot attachments can decode to hundreds of MB; load one at a time.
 	var imageMu sync.Mutex
+	images := newDecodedImageCache()
+	app.imageCache = images
 	app.md = &markdown.Options{LoadImage: func(ref string) (ui.ImageSource, error) {
 		imageMu.Lock()
 		defer imageMu.Unlock()
 		start := time.Now()
+		var key, mime string
+		var data []byte
+		var attr slog.Attr
 		if id, ok := strings.CutPrefix(ref, ":/"); ok {
 			if len(id) != 32 {
 				return nil, fmt.Errorf("not a Joplin resource reference")
@@ -287,32 +294,43 @@ func newNativeApp(db *store.DB) *nativeApp {
 			if resource == nil || resource.EncryptionApplied != 0 || resource.EncryptionBlobEncrypted != 0 {
 				return nil, fmt.Errorf("resource is missing or encrypted")
 			}
-			data, err := os.ReadFile(db.GetResourceFile(id))
+			// Sync can deliver metadata and blob bytes in either order.
+			path := db.GetResourceFile(id)
+			info, err := os.Stat(path)
 			if err != nil {
 				return nil, err
 			}
-			defer func() {
-				app.metrics.observeAttrs(spanLoadImage, start,
-					slog.String("resource_id", id),
-					slog.Int("bytes", len(data)),
-				)
-			}()
-			return decodeImageData(data, resource.Mime)
-		}
-		if strings.HasPrefix(ref, "data:image/") {
-			mime, data, err := decodeImageDataURL(ref)
+			mime = resource.Mime
+			key = fmt.Sprintf("%s:%d:%d:%d:%t", id, resource.BlobUpdatedTime, info.Size(), info.ModTime().UnixNano(), strings.EqualFold(mime, "image/svg+xml"))
+			if src, ok := images.get(key); ok {
+				return src, nil
+			}
+			data, err = os.ReadFile(path)
 			if err != nil {
 				return nil, err
 			}
-			defer func() {
-				app.metrics.observeAttrs(spanLoadImage, start,
-					slog.String("source", "data"),
-					slog.Int("bytes", len(data)),
-				)
-			}()
-			return decodeImageData(data, mime)
+			attr = slog.String("resource_id", id)
+		} else if strings.HasPrefix(ref, "data:image/") {
+			digest := sha256.Sum256([]byte(ref))
+			key = string(digest[:])
+			if src, ok := images.get(key); ok {
+				return src, nil
+			}
+			var err error
+			mime, data, err = decodeImageDataURL(ref)
+			if err != nil {
+				return nil, err
+			}
+			attr = slog.String("source", "data")
+		} else {
+			return nil, fmt.Errorf("not a Joplin resource reference or image data URL")
 		}
-		return nil, fmt.Errorf("not a Joplin resource reference or image data URL")
+		src, err := decodeImageData(data, mime)
+		app.metrics.observeAttrs(spanLoadImage, start, attr, slog.Int("bytes", len(data)))
+		if err == nil {
+			images.put(key, src)
+		}
+		return src, err
 	}}
 	app.reloadNotebooks()
 	app.reloadTags()
@@ -367,7 +385,8 @@ func decodeImageData(data []byte, mime string) (ui.ImageSource, error) {
 	// Windows GPU's 8192px texture limit, including very tall screenshots.
 	scale := min(1.0, 1400.0/float64(config.Width), 8192.0/float64(config.Height))
 	if scale == 1 {
-		return ui.DecodeBitmap(data)
+		// This decoder keeps only pixels, so cached bitmaps release the input bytes.
+		return ui.DecodeBitmapScaled(data, 8192)
 	}
 	decoded, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
