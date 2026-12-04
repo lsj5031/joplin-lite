@@ -1,8 +1,8 @@
 diff --git a/ui/markdown/copy.go b/ui/markdown/copy.go
-index d07eec0..64f1a8f 100644
+index d0cfce7..0f3d561 100644
 --- a/ui/markdown/copy.go
 +++ b/ui/markdown/copy.go
-@@ -63,12 +63,12 @@ func (st *viewState) writeText(b *strings.Builder, inf elemInfo, p ui.SelectedTe
+@@ -64,12 +64,12 @@ func (st *viewState) writeText(b *strings.Builder, inf elemInfo, p ui.SelectedTe
  	r := p.Start
  	for _, c := range text {
  		if c == linkIconJoiner {
@@ -138,10 +138,10 @@ index 574237a..1abcef0 100644
 +// sentence does not run past the column.
 +const inlineImageMaxEm = 16
 diff --git a/ui/markdown/spans.go b/ui/markdown/spans.go
-index 719fd2d..f232884 100644
+index 68dd8a8..49f457a 100644
 --- a/ui/markdown/spans.go
 +++ b/ui/markdown/spans.go
-@@ -30,10 +30,11 @@ type runMark struct {
+@@ -32,10 +32,11 @@ type runMark struct {
  	exact          bool
  }
  
@@ -157,7 +157,7 @@ index 719fd2d..f232884 100644
  	rune, src, end int
  	draw           func(p *ui.Painter, r ui.Rect)
  }
-@@ -42,9 +43,9 @@ type mathObject struct {
+@@ -44,9 +45,9 @@ type mathObject struct {
  type para struct {
  	pieces []piece
  	marks  []runMark
@@ -170,37 +170,37 @@ index 719fd2d..f232884 100644
  	runes   int
  	fading  bool // its spans fade in: build them anew next frame
  	// refs are the inlines of its mentions, references and code, and
-@@ -54,6 +55,9 @@ type para struct {
- 	refs      []int
- 	resolved  []string
- 	resolvers uint8
+@@ -61,6 +62,9 @@ type para struct {
+ 	// builds anew when it answers otherwise.
+ 	colored   []coloredLink
+ 	linkColor bool
 +	// pendingImages are the images within its text that were still
 +	// loading when it was built: it builds anew once one is done.
 +	pendingImages []string
  	// width is the width of its text on one line, once measured.
  	width    float32
  	measured bool
-@@ -92,6 +96,8 @@ type spanBuilder struct {
+@@ -99,6 +103,8 @@ type spanBuilder struct {
  	math func(tex string, size float32) (InlineObject, bool)
  	// linkIcon makes the objects at the start of links (Options.LinkIcon).
  	linkIcon func(dest string, size float32) (InlineObject, bool)
 +	// image makes images within text objects, once loaded (Options.LoadImage).
 +	image func(in *parser.Inline, size float32) (InlineObject, bool)
+ 	// linkColor colors links (Options.LinkColor).
+ 	linkColor func(dest string) Color
  	// resolve makes mentions, references and code links (Options.Resolve
- 	// and CodeLink), and resolvers says which of those are set.
- 	resolve   func(in parser.Inline) (string, bool)
-@@ -100,7 +106,7 @@ type spanBuilder struct {
+@@ -127,7 +133,7 @@ func (sb *spanBuilder) colorLink(dest string) Color {
  
  // build makes the paragraph of block i, of base style s.
  func (sb *spanBuilder) build(p *para, base spanStyle) {
--	*p = para{pieces: p.pieces[:0], marks: p.marks[:0], refs: p.refs[:0], resolved: p.resolved[:0], resolvers: sb.resolvers}
-+	*p = para{pieces: p.pieces[:0], marks: p.marks[:0], refs: p.refs[:0], resolved: p.resolved[:0], pendingImages: p.pendingImages[:0], resolvers: sb.resolvers}
+-	*p = para{pieces: p.pieces[:0], marks: p.marks[:0], refs: p.refs[:0], resolved: p.resolved[:0], resolvers: sb.resolvers, colored: p.colored[:0], linkColor: sb.linkColor != nil}
++	*p = para{pieces: p.pieces[:0], marks: p.marks[:0], refs: p.refs[:0], resolved: p.resolved[:0], pendingImages: p.pendingImages[:0], resolvers: sb.resolvers, colored: p.colored[:0], linkColor: sb.linkColor != nil}
  	sb.p = p
  	sb.in = sb.d.Inlines(sb.block)
  	sb.html = sb.html[:0]
-@@ -365,11 +371,26 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
- 			sb.inlines(k+1, n.Next, cs)
- 			sb.linkIndex = save
+@@ -409,11 +415,26 @@ func (sb *spanBuilder) inlines(from, to int, s spanStyle) {
+ 				}
+ 			}
  		case parser.Image:
 -			// Images within text show their description; a paragraph of
 -			// images alone shows the images (see imagesOnly).
@@ -227,7 +227,7 @@ index 719fd2d..f232884 100644
  			if alt == "" {
  				alt = "image"
  			}
-@@ -430,7 +451,7 @@ func (sb *spanBuilder) addLinkIcon(n *parser.Inline, s spanStyle, k int) {
+@@ -474,7 +495,7 @@ func (sb *spanBuilder) addLinkIcon(n *parser.Inline, s spanStyle, k int) {
  		return
  	}
  	p := sb.p
@@ -236,7 +236,7 @@ index 719fd2d..f232884 100644
  	sp := ui.Span{Text: "\uFFFC", Size: size, ObjectWidth: o.Width, ObjectHeight: max(o.Height, 0), ObjectDescent: max(o.Depth, 0)}
  	if sb.fade != nil {
  		p.fading = p.fading || sb.fade(n.Start) < 1
-@@ -459,17 +480,23 @@ func (sb *spanBuilder) mathObject(n *parser.Inline, s spanStyle, link int) bool
+@@ -503,17 +524,23 @@ func (sb *spanBuilder) mathObject(n *parser.Inline, s spanStyle, link int) bool
  	if !ok || !(o.Width > 0) {
  		return false
  	}
@@ -263,7 +263,7 @@ index 719fd2d..f232884 100644
  }
  
  // codeStart returns where a code span's text starts in the source.
-@@ -557,13 +584,19 @@ func (sb *spanBuilder) htmlStyle(s spanStyle) spanStyle {
+@@ -601,13 +628,19 @@ func (sb *spanBuilder) htmlStyle(s spanStyle) spanStyle {
  }
  
  // imagesOnly reports whether the inlines are images, and the spaces
@@ -284,7 +284,7 @@ index 719fd2d..f232884 100644
  		case parser.SoftBreak, parser.LineBreak:
  		case parser.Text:
  			if strings.TrimSpace(in[k].Text) != "" {
-@@ -576,6 +609,30 @@ func imagesOnly(in []parser.Inline) bool {
+@@ -620,6 +653,30 @@ func imagesOnly(in []parser.Inline) bool {
  	return n > 0
  }
  
@@ -329,10 +329,10 @@ index e48bd0d..743fc20 100644
  				p.width, p.measured = 0, true
  				for _, pc := range p.pieces {
 diff --git a/ui/markdown/view.go b/ui/markdown/view.go
-index a89d1c4..aca9009 100644
+index cc09161..7f9ed0f 100644
 --- a/ui/markdown/view.go
 +++ b/ui/markdown/view.go
-@@ -561,7 +561,7 @@ func (st *viewState) fadeIn(el ui.Element, b *parser.Block) {
+@@ -582,7 +582,7 @@ func (st *viewState) fadeIn(el ui.Element, b *parser.Block) {
  
  // para returns the paragraph of block i in style base, built anew only
  // when it changed.
@@ -341,7 +341,7 @@ index a89d1c4..aca9009 100644
  	for len(st.paras) < st.doc.Len() {
  		st.paras = append(st.paras, paraCache{})
  	}
-@@ -569,7 +569,7 @@ func (st *viewState) para(i int, base spanStyle) *para {
+@@ -590,7 +590,7 @@ func (st *viewState) para(i int, base spanStyle) *para {
  	st.doc.Inlines(i) // their revision
  	pc := &st.paras[i]
  	fading := st.fade != nil && st.fade(max(b.End-1, b.Start)) < 1
@@ -350,10 +350,10 @@ index a89d1c4..aca9009 100644
  		return &pc.p
  	}
  	pc.start, pc.end, pc.kind, pc.rev, pc.base, pc.ok = b.Start, b.End, b.Kind, b.Revision(), base, true
-@@ -579,6 +579,33 @@ func (st *viewState) para(i int, base spanStyle) *para {
- 	sb.notes = st.noteNumber
- 	sb.math = st.o.InlineMath
- 	sb.linkIcon = st.o.LinkIcon
+@@ -604,6 +604,33 @@ func (st *viewState) para(i int, base spanStyle) *para {
+ 	if st.o.LinkColor != nil {
+ 		sb.linkColor = st.o.linkColor
+ 	}
 +	sb.image = nil
 +	if st.o.LoadImage != nil {
 +		p := &pc.p
@@ -384,7 +384,7 @@ index a89d1c4..aca9009 100644
  	sb.resolve, sb.resolvers = nil, st.o.resolvers()
  	if sb.resolvers != 0 {
  		sb.resolve = st.o.resolveInline
-@@ -587,6 +614,30 @@ func (st *viewState) para(i int, base spanStyle) *para {
+@@ -612,6 +639,30 @@ func (st *viewState) para(i int, base spanStyle) *para {
  	return &pc.p
  }
  
@@ -415,7 +415,7 @@ index a89d1c4..aca9009 100644
  // resolvers says which of Resolve and CodeLink are set, as bits.
  func (o *Options) resolvers() uint8 {
  	var r uint8
-@@ -643,7 +694,7 @@ func (st *viewState) sameResolved(i int, p *para) bool {
+@@ -685,7 +736,7 @@ func (st *viewState) sameResolved(i int, p *para) bool {
  
  // paragraph builds the text of block i: a paragraph, a heading or a cell.
  func (st *viewState) paragraph(c *ui.Context, i int, base spanStyle) ui.Element {
@@ -424,7 +424,7 @@ index a89d1c4..aca9009 100644
  	ps := p.pieces
  	var el ui.Element
  	switch {
-@@ -664,7 +715,7 @@ func (st *viewState) paragraph(c *ui.Context, i int, base spanStyle) ui.Element
+@@ -706,7 +757,7 @@ func (st *viewState) paragraph(c *ui.Context, i int, base spanStyle) ui.Element
  	}
  	if objects := p.objects; len(objects) > 0 {
  		el.DrawObjects(func(pa *ui.Painter, at int, r ui.Rect) {
@@ -433,10 +433,10 @@ index a89d1c4..aca9009 100644
  				objects[k].draw(pa, r)
  			}
  		})
-@@ -701,50 +752,70 @@ func (st *viewState) piece(c *ui.Context, block int, pc *piece) {
- 
- // link builds a link to in.Dest whose text children builds.
- func (st *viewState) link(c *ui.Context, in *parser.Inline, children func()) {
+@@ -744,53 +795,73 @@ func (st *viewState) piece(c *ui.Context, block int, pc *piece) {
+ // link builds a link to in.Dest whose text children builds, in color, or
+ // Theme.Link when it has none.
+ func (st *viewState) link(c *ui.Context, in *parser.Inline, color Color, children func()) {
 -	dest := in.Dest
 -	var l ui.Element
 -	switch {
@@ -465,7 +465,10 @@ index a89d1c4..aca9009 100644
 +	if st.o.LinkMenu != nil && !in.Pending && in.Dest != "" && !strings.HasPrefix(in.Dest, "#") {
 +		l.ContextMenu(func(m *ui.Menu) { st.o.LinkMenu(m, in.Dest) })
  	}
- 	l.TextColor(st.th.Link)
+ 	if color.A == 0 {
+ 		color = st.th.Link
+ 	}
+ 	l.TextColor(color)
  	l.Children(children)
 -	// What the tip says, which describes the link to assistive technology.
 -	tip := in.Title
@@ -534,7 +537,7 @@ index a89d1c4..aca9009 100644
  // linkAllowed reports whether a link's destination opens without
  // OnLink: one ui.SafeToOpen allows, or, in a router, a path without a
  // scheme, which goes there. Outside a router, a path would open as a file
-@@ -753,7 +824,7 @@ func linkAllowed(dest string, router bool) bool {
+@@ -799,7 +870,7 @@ func linkAllowed(dest string, router bool) bool {
  	if strings.ContainsAny(dest, "\\\x00") || strings.HasPrefix(dest, "//") {
  		return false
  	}

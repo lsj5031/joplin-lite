@@ -1,6 +1,6 @@
 # MyGO patches
 
-The shell pins MyGO v0.9.1 and replaces it with `tmp/mygo-patched`.
+The shell pins MyGO v0.11.1 and replaces it with `tmp/mygo-patched`.
 `bash shell/prepare-mygo.sh` copies that release from the verified Go module
 cache and applies `mygo-list-estimate.patch`, `mygo-tooltip-modal.patch` and
 `mygo-linked-images.patch`.
@@ -17,7 +17,8 @@ Earlier releases carried fixes this app had previously backported: the
 oversized text-layout budget, the hoisted inline-transform scan, and Reduce
 Transparency and High Contrast handling in `plugins/glass`. Those are upstream.
 The remaining patches add two APIs and a preview fix that upstream does not
-have.
+have. v0.11.1 added `Options.LinkColor`; `mygo-linked-images.patch` is rebased
+onto it and preserves the coloring.
 
 ### `mygo-list-estimate.patch`
 
@@ -31,15 +32,17 @@ is unset.
 
 ### `mygo-tooltip-modal.patch`
 
-Adds a `tipped` guard so a tooltip cannot remain above an open modal. The app
-opens confirmations and the command palette as modals; without the guard the
-tooltip for the control that opened them paints over the modal surface.
+Adds a `tipped` guard so a tooltip cannot remain above an open modal. v0.11.1
+clears the focus behind a dialog, which covers the app's dialogs because their
+primary action takes focus; the guard remains for a dialog with nothing
+focusable, where a background tip still flickers over it. It keeps background
+tips inert in any open modal.
 
 ### `mygo-linked-images.patch`
 
 Draws images in the preview instead of their descriptions, in every shape the
 web clipper writes. A paragraph whose only content is an image wrapped in a
-link, `[![Image](data:…)](…)`, showed `[Image]` text because v0.9.1's
+link, `[![Image](data:…)](…)`, showed `[Image]` text because upstream's
 `imagesOnly` rejected the link. An image within a sentence, a heading or a
 table cell, and an avatar within a link that also holds its author's name, had
 the same fallback because only a paragraph of images alone took the image path.
@@ -79,7 +82,7 @@ failure path.
 
 ## Upstream status
 
-Checked 2026-12-01 against v0.9.1. `EstimatedRowHeight`, the tooltip modal
+Checked 2026-12-05 against v0.11.1. `EstimatedRowHeight`, the tooltip modal
 guard and linked-image rendering are still absent upstream; `Options.OnTask` is
 present. If a later release adds one, delete that patch and its entry from
 `shell/prepare-mygo.sh`.

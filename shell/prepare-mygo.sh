@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
-version="v0.9.1"
+version="v0.11.1"
 patches=(
   "$root/shell/patches/mygo-list-estimate.patch"
   "$root/shell/patches/mygo-tooltip-modal.patch"

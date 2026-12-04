@@ -46,7 +46,7 @@ after dependency updates, and review new or changed license terms.
 - github.com/danieljoos/wincred@v1.2.3
 - github.com/dustin/go-humanize@v1.0.1
 - github.com/ebitengine/purego@v0.11.1
-- github.com/egoist/mygo@v0.9.1
+- github.com/egoist/mygo@v0.11.1
 - github.com/go-chi/chi/v5@v5.2.1
 - github.com/go-chi/cors@v1.2.1
 - github.com/go-logr/logr@v1.4.3
@@ -335,9 +335,9 @@ Applies to: github.com/ebitengine/purego@v0.11.1
 
 Source: github.com/ebitengine/purego@v0.11.1/LICENSE
 
-Applies to: github.com/egoist/mygo@v0.9.1
+Applies to: github.com/egoist/mygo@v0.11.1
 
-Source: github.com/egoist/mygo@v0.9.1/internal/shader/LICENSE
+Source: github.com/egoist/mygo@v0.11.1/internal/shader/LICENSE
 
 ~~~text
                                  Apache License
@@ -4452,9 +4452,9 @@ SOFTWARE.
 
 ### Notice 37
 
-Applies to: github.com/egoist/mygo@v0.9.1
+Applies to: github.com/egoist/mygo@v0.11.1
 
-Source: github.com/egoist/mygo@v0.9.1/LICENSE
+Source: github.com/egoist/mygo@v0.11.1/LICENSE
 
 ~~~text
 MIT License
