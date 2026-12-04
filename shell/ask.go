@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
@@ -73,8 +74,8 @@ type askState struct {
 	connection   string
 	connected    bool
 
-	md      *markdown.Options
-	mdTheme *markdown.Theme
+	md      markdown.Options
+	mdTheme markdown.Theme
 }
 
 func newAskState() askState {
@@ -687,91 +688,130 @@ func (a *nativeApp) askSettingsDialog(c *ui.Context, t *ui.Theme) {
 func (a *nativeApp) askPanel(c *ui.Context, _ *ui.Theme) {
 	panel := ui.Column(c).Shrink(0).Background(paperRaised)
 	windowWidth, _ := c.Size()
-	innerWidth := a.ask.width - 36
+	// Every row of the panel keeps the same 14 DIP gutter, so answers, controls
+	// and the composer share one measure instead of drifting 8 DIP apart.
+	innerWidth := a.ask.width - 28
 	if a.narrow {
 		panel.Grow(1).MinWidth(0).Clip().BorderWidth(1, 0, 0, 0).BorderColor(hairline)
-		innerWidth = max(1, windowWidth-36)
+		innerWidth = max(1, windowWidth-28)
 	} else {
 		if a.ask.width <= 0 {
 			a.ask.width = askPanelWidth
 		}
-		innerWidth = a.ask.width - 36
+		innerWidth = a.ask.width - 28
 		panel.Width(a.ask.width).Grow(1).MinHeight(0)
 		// Same floating card treatment as the editor pane.
 		elevateCard(panel)
 	}
+	idle := a.askIdle()
+	atBottom := idle || a.ask.scroll.Y >= a.ask.scroll.MaxY-2
+	if atBottom {
+		a.ask.scroll.Y = math.MaxFloat32
+	}
 	panel.Children(func() {
-		var historyButton ui.Element
-		ui.Row(c).Height(44).Shrink(0).Padding(0, 10, 0, 14).AlignItems(ui.Center).Gap(4).Children(func() {
-			ui.Text(c, "Ask").Font(fontHeading).FontSize(scaledText(c, 18)).TextColor(inkNavy)
-			ui.Spacer(c)
-			historyButton = chromeButton(c, "History").Tooltip("Open saved Ask chats")
-			if historyButton.Clicked() {
-				a.ask.historyOpen = !a.ask.historyOpen
-			}
-			if chromeButton(c, "New").Tooltip("Start a new Ask chat").Clicked() {
-				a.ask.historyOpen = false
-				a.newAskChat("Started a new chat.")
-			}
-			if chromeButton(c, "Model…").Tooltip("Connect or edit the model endpoint").Clicked() {
-				a.openAskSettings()
-			}
-			if iconButton(c, "ask-close", iconClose, "Close Ask", "Close the Ask panel").Clicked() {
-				a.toggleAsk()
-			}
-			a.askHistoryMenu(c, historyButton, innerWidth)
-		})
-		ui.Column(c).Shrink(0).Padding(0, 14, 6, 14).Gap(4).Children(func() {
-			if segmentedControl(c, "Search scope", &a.ask.scope, "This note", "Notebook", "All notes") {
-				a.resetAskConversation()
-			}
-			if a.ask.scope == 1 {
-				ui.Checkbox(c, &a.ask.includeDesc, "Include sub-notebooks")
-			}
-			ui.Text(c, "Only readable, non-conflict notes are included. Notes never change.").
-				FontSize(sizeSmall).TextColor(inkSoft).MaxWidth(innerWidth)
-			if a.ask.connection != "" {
-				color := inkSoft
-				if !a.ask.connected {
-					color = amberInk
-				}
-				ui.Text(c, a.ask.connection).FontSize(sizeSmall).TextColor(color).MaxWidth(innerWidth)
-			}
-		})
-		atBottom := a.ask.scroll.Y >= a.ask.scroll.MaxY-2
-		if atBottom {
-			a.ask.scroll.Y = math.MaxFloat32
+		a.askHeader(c, innerWidth)
+		a.askScopeRow(c, innerWidth)
+		if idle {
+			a.askEmpty(c, innerWidth)
+		} else {
+			a.askTranscript(c, innerWidth)
 		}
-		ui.Scroll(c.Key("ask-scroll")).TrackScroll(&a.ask.scroll).Grow(1).MinHeight(0).Padding(0, 14, 10, 14).Children(func() {
+		a.askComposer(c, innerWidth, atBottom)
+	})
+}
+
+// askHeader names the surface and the chat being read. Its management actions
+// are the same quiet 28 DIP icon buttons the list and editor headers use, so a
+// 400 DIP reading pane is not a row of text links.
+func (a *nativeApp) askHeader(c *ui.Context, innerWidth float32) {
+	var historyButton ui.Element
+	ui.Row(c).Height(44).Shrink(0).Padding(0, 10, 0, 14).AlignItems(ui.Center).Gap(2).Children(func() {
+		ui.Text(c, "Ask").Font(fontHeading).FontSize(scaledText(c, 18)).TextColor(inkNavy)
+		if title := a.currentAskTitle(); title != "New chat" && (len(a.ask.messages) > 0 || a.ask.answer != "") {
+			ui.Text(c, title).FontSize(sizeSmall).TextColor(inkSoft).
+				SingleLine().MinWidth(0).Shrink(1).Padding(0, 0, 0, 8)
+		}
+		ui.Spacer(c)
+		historyButton = iconButton(c, "ask-history", iconHistory, "History", "Open saved Ask chats")
+		if historyButton.Clicked() {
+			a.ask.historyOpen = !a.ask.historyOpen
+		}
+		if iconButton(c, "ask-new", iconPlus, "New", "Start a new Ask chat").Clicked() {
+			a.ask.historyOpen = false
+			a.newAskChat("Started a new chat.")
+		}
+		if iconButton(c, "ask-model", iconLink, "Model…", "Connect or edit the model endpoint").Clicked() {
+			a.openAskSettings()
+		}
+		if iconButton(c, "ask-close", iconClose, "Close Ask", "Close the Ask panel").Clicked() {
+			a.toggleAsk()
+		}
+		a.askHistoryMenu(c, historyButton, innerWidth)
+	})
+}
+
+// askScopeRow is the one control that decides which notes a question may read.
+// The caveat it used to print above every answer belongs to the empty state,
+// where it is read once.
+func (a *nativeApp) askScopeRow(c *ui.Context, innerWidth float32) {
+	ui.Column(c).Shrink(0).Padding(0, 14, 8, 14).Gap(6).Children(func() {
+		if segmentedControl(c, "Search scope", &a.ask.scope, "This note", "Notebook", "All notes") {
+			a.resetAskConversation()
+		}
+		if a.ask.scope == 1 {
+			ui.Checkbox(c, &a.ask.includeDesc, "Include sub-notebooks")
+		}
+		if a.ask.connection != "" {
+			color := inkSoft
+			if !a.ask.connected {
+				color = amberInk
+			}
+			ui.Text(c, a.ask.connection).FontSize(sizeLabel).TextColor(color).MaxWidth(innerWidth)
+		}
+	})
+}
+
+// askIdle reports a panel with nothing in it yet: no turn, no live answer and
+// no run activity, so the first-run surface replaces the transcript.
+func (a *nativeApp) askIdle() bool {
+	return len(a.ask.messages) == 0 && a.ask.answer == "" && a.ask.thinking == "" && a.ask.activity == ""
+}
+
+// askEmpty is the first-run surface of the panel: what Ask reads, and the one
+// caveat that has to be said. It is the list and editor empty state's
+// vocabulary — a centred statement, never a blank column.
+func (a *nativeApp) askEmpty(c *ui.Context, innerWidth float32) {
+	measure := max(160, innerWidth-32)
+	ui.Column(c).Grow(1).MinHeight(0).Justify(ui.Center).Children(func() {
+		ui.Scroll(c.Key("ask-empty")).Shrink(1).MinHeight(0).AlignItems(ui.Center).
+			Gap(6).Padding(24).Children(func() {
+			if a.ask.err != "" {
+				ui.Text(c, a.ask.err).FontSize(sizeSmall).TextColor(signalRed).MaxWidth(measure)
+			}
+			ui.Text(c, "Ask across your notes.").FontSize(sizeBody).TextColor(inkNavy).TextAlign(ui.Center)
+			ui.Text(c, "Answers are written from the notes in this scope and cite the ones they used.").
+				FontSize(sizeUI).TextColor(inkSoft).MaxWidth(measure).TextAlign(ui.Center)
+			ui.Text(c, "Only readable, non-conflict notes are included. Notes never change.").
+				FontSize(sizeLabel).TextColor(inkSoft).MaxWidth(measure).TextAlign(ui.Center)
+			if a.ask.notice != "" {
+				ui.Text(c, a.ask.notice).FontSize(sizeSmall).TextColor(inkSoft).MaxWidth(measure)
+			}
+		})
+	})
+}
+
+// askTranscript is the running conversation: stored turns, the streamed
+// answer, and the status lines under it.
+func (a *nativeApp) askTranscript(c *ui.Context, innerWidth float32) {
+	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+		ui.Scroll(c.Key("ask-scroll")).TrackScroll(&a.ask.scroll).Grow(1).MinHeight(0).
+			Padding(0, 14, 10, 14).Children(func() {
 			ui.Column(c).Gap(10).Width(innerWidth).Children(func() {
 				for i, message := range a.ask.messages {
-					role, color := "You", inkSoft
-					if message.Role == "assistant" {
-						role, color = "Answer", inkNavy
-					} else if message.Role == "error" {
-						role, color = "Could not answer", signalRed
-					}
-					ui.Text(c, role).FontSize(sizeSmall).Bold().TextColor(color)
-					if message.Role == "assistant" {
-						a.askAnswer(c, message.Text, message.Citations, strconv.Itoa(i), innerWidth)
-						a.askCitationButtons(c, message.Citations, innerWidth)
-					} else {
-						ui.Text(c, message.Text).FontSize(scaledText(c, 15)).LineHeight(1.5).TextColor(inkNavy).MaxWidth(innerWidth)
-					}
+					a.askTurn(c, i, message, innerWidth)
 				}
 				if a.ask.thinking != "" {
-					caption := "Show reasoning"
-					if a.ask.showThinking {
-						caption = "Hide reasoning"
-					}
-					if chromeButton(c, caption).Clicked() {
-						a.ask.showThinking = !a.ask.showThinking
-					}
-					if a.ask.showThinking {
-						ui.Scroll(c.Key("ask-reasoning")).MaxHeight(120).Children(func() {
-							ui.Text(c, a.ask.thinking).FontSize(sizeSmall).LineHeight(1.45).TextColor(inkSoft).MaxWidth(innerWidth)
-						})
-					}
+					a.askReasoning(c, innerWidth)
 				}
 				if a.ask.answer != "" {
 					ui.Text(c, "Answer").FontSize(sizeSmall).Bold().TextColor(inkNavy)
@@ -789,48 +829,123 @@ func (a *nativeApp) askPanel(c *ui.Context, _ *ui.Theme) {
 				}
 			})
 		})
-		ui.Column(c).Shrink(0).Padding(0, 14, 12, 14).Gap(6).Children(func() {
-			if !atBottom {
+		// Answers scroll under the scope row; fade the cut the way the preview
+		// fades under the editor header instead of slicing a line in half.
+		if a.ask.scroll.MaxY > 0 && a.ask.scroll.Y > 0 && !c.Preferences().ReduceTransparency {
+			ui.Box(c.Key("ask-edge")).Absolute().Top(0).Left(0).Right(0).Height(16).PassThrough().
+				Material(glass.ScrollEdge{Background: paperRaised})
+		}
+	})
+}
+
+// askTurn renders one stored turn. A question sits on the same sunken tonal
+// surface the app uses for its input tracks, so the answer beneath it reads as
+// the reply rather than as more of the same paragraph.
+func (a *nativeApp) askTurn(c *ui.Context, index int, message assistant.Message, innerWidth float32) {
+	switch message.Role {
+	case "assistant":
+		ui.Text(c, "Answer").FontSize(sizeSmall).Bold().TextColor(inkNavy)
+		a.askAnswer(c, message.Text, message.Citations, strconv.Itoa(index), innerWidth)
+		a.askCitationButtons(c, message.Citations, innerWidth)
+	case "error":
+		ui.Text(c, "Could not answer").FontSize(sizeSmall).Bold().TextColor(signalRed)
+		ui.Text(c, message.Text).FontSize(scaledText(c, 15)).LineHeight(1.5).
+			TextColor(signalRed).MaxWidth(innerWidth)
+	default:
+		ui.Text(c, "You").FontSize(sizeSmall).Bold().TextColor(inkSoft)
+		ui.Column(c).Width(innerWidth).Background(paperSunken).Radius(radiusControl).
+			Padding(8, 10).Children(func() {
+			ui.Text(c, message.Text).FontSize(scaledText(c, 15)).LineHeight(1.5).
+				TextColor(inkNavy).MaxWidth(innerWidth - 20)
+		})
+	}
+}
+
+// askReasoning keeps a long trace collapsed to one control, and shows it on a
+// sunken block so it can never be mistaken for the answer.
+func (a *nativeApp) askReasoning(c *ui.Context, innerWidth float32) {
+	caption := "Show reasoning"
+	if a.ask.showThinking {
+		caption = "Hide reasoning"
+	}
+	ui.Row(c).Children(func() {
+		if chromeButton(c, caption).Clicked() {
+			a.ask.showThinking = !a.ask.showThinking
+		}
+	})
+	if !a.ask.showThinking {
+		return
+	}
+	ui.Column(c).Width(innerWidth).Background(paperSunken).Radius(radiusControl).
+		Padding(10).Children(func() {
+		ui.Scroll(c.Key("ask-reasoning")).MaxHeight(140).Children(func() {
+			ui.Text(c, a.ask.thinking).FontSize(sizeSmall).LineHeight(1.45).
+				TextColor(inkSoft).MaxWidth(innerWidth - 20)
+		})
+	})
+}
+
+// askComposer is the question surface: a sunken input track, the same shape and
+// fill as the scope control above it, closed by one quiet action row.
+func (a *nativeApp) askComposer(c *ui.Context, innerWidth float32, atBottom bool) {
+	ui.Column(c).Shrink(0).BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).
+		Padding(8, 14, 12, 14).Gap(6).Children(func() {
+		if !atBottom {
+			ui.Row(c).Justify(ui.Center).Children(func() {
 				if chromeButton(c, "Jump to latest").Clicked() {
 					a.ask.scroll.Y = math.MaxFloat32
 				}
-			}
+			})
+		}
+		box := ui.Column(c.Key("ask-question-box")).Width(innerWidth).Background(paperSunken).
+			Radius(radiusControl+2).Border(1, hairline)
+		var focused bool
+		box.Children(func() {
+			// The question is composed at the size it will be read back, like
+			// the editor's own writing and preview.
 			area := ui.TextArea(c.Key("ask-input"), &a.ask.input).
 				Bind(&a.ask.questionFocus).
 				Placeholder("Ask across your notes…").
 				Label("Question").
 				Font(fontSans).
-				FontSize(sizeUI).
+				FontSize(scaledText(c, 15)).
 				LineHeight(1.45).
-				Height(78).
-				Width(innerWidth)
+				Height(72).
+				Padding(8, 10).
+				Background(ui.Transparent).
+				Border(0, ui.Transparent).
+				FillWidth()
 			area.OnTextKey(a.askToggleKey)
 			if area.Shortcut(ui.Cmd, ui.KeyEnter) {
 				a.askSend()
 			}
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				shortcut := "Ctrl+Enter to send"
-				if runtime.GOOS == "darwin" {
-					shortcut = "⌘Enter to send"
+			focused = area.Focused()
+		})
+		if focused {
+			box.Border(1, routeBlue)
+		}
+		ui.Row(c.Key("ask-composer-actions")).Gap(8).AlignItems(ui.Center).Children(func() {
+			shortcut := "Ctrl+Enter to send"
+			if runtime.GOOS == "darwin" {
+				shortcut = "⌘Enter to send"
+			}
+			kbdHint(c, shortcut)
+			ui.Spacer(c)
+			if a.ask.busy {
+				if chromeButton(c, "Stop").Clicked() {
+					a.askStop()
 				}
-				ui.Text(c, shortcut).FontSize(sizeSmall).TextColor(inkSoft)
-				ui.Spacer(c)
-				if a.ask.busy {
-					if chromeButton(c, "Stop").Clicked() {
-						a.askStop()
-					}
+			}
+			mgr := a.askManager()
+			if mgr == nil || !mgr.Configured() {
+				if primaryAction(c, "Connect model").Clicked() {
+					a.openAskSettings()
 				}
-				mgr := a.askManager()
-				if mgr == nil || !mgr.Configured() {
-					if primaryAction(c, "Connect model").Clicked() {
-						a.openAskSettings()
-					}
-					return
-				}
-				if primaryAction(c, "Send").Disabled(a.ask.busy || a.ask.historyBusy || strings.TrimSpace(a.ask.input) == "").Clicked() {
-					a.askSend()
-				}
-			})
+				return
+			}
+			if primaryAction(c, "Send").Disabled(a.ask.busy || a.ask.historyBusy || strings.TrimSpace(a.ask.input) == "").Clicked() {
+				a.askSend()
+			}
 		})
 	})
 }
