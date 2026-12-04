@@ -18,29 +18,22 @@ func askCitationKey(citation assistant.Citation) string {
 }
 
 func (a *nativeApp) askMarkdownOptions(c *ui.Context) *markdown.Options {
-	if a.ask.md == nil {
-		a.ask.md = &markdown.Options{}
+	a.ask.mdTheme = markdown.Theme{
+		FontSize:       scaledText(c, 15),
+		LineHeight:     1.55,
+		Text:           inkNavy,
+		Muted:          inkSoft,
+		Link:           routeBlue,
+		Strong:         inkNavy,
+		Code:           inkNavy,
+		CodeBackground: paperSunken,
+		QuoteBar:       hairline,
+		QuoteText:      inkSoft,
+		Rule:           hairline,
 	}
-	if a.ask.mdTheme == nil {
-		a.ask.mdTheme = &markdown.Theme{
-			FontSize:       scaledText(c, 15),
-			LineHeight:     1.55,
-			Text:           inkNavy,
-			Muted:          inkSoft,
-			Link:           routeBlue,
-			Strong:         inkNavy,
-			Code:           inkNavy,
-			CodeBackground: paperSunken,
-			QuoteBar:       hairline,
-			QuoteText:      inkSoft,
-			Rule:           hairline,
-		}
-	}
-	// Answers read as body text, and follow the text scale live.
-	a.ask.mdTheme.FontSize = scaledText(c, 15)
-	a.ask.md.Theme = a.ask.mdTheme
+	a.ask.md.Theme = &a.ask.mdTheme
 	a.ask.md.OnLink = a.openAskMarkdownLink
-	return a.ask.md
+	return &a.ask.md
 }
 
 // askCitationMarkdown turns only verified citation tokens into links. Unknown
@@ -71,22 +64,30 @@ func (a *nativeApp) askCitationStale(citation assistant.Citation) bool {
 	return known && !current
 }
 
+// askCitationButtons lists the verified sources of an answer as the editor
+// header's own pills: a chip that hugs its text, wraps onto a second line when
+// a 400 DIP panel runs out of room, and opens the same note as the inline
+// token in the answer. Full-width buttons made sources look like form actions.
 func (a *nativeApp) askCitationButtons(c *ui.Context, citations []assistant.Citation, width float32) {
 	if len(citations) == 0 {
 		return
 	}
 	ui.Text(c, "Sources").FontSize(sizeSmall).Bold().TextColor(inkSoft)
 	stale := 0
-	for _, citation := range citations {
-		label := fmt.Sprintf("[%s] %s", citation.Token, clip(citation.Title, 34))
-		if a.askCitationStale(citation) {
-			label += " · changed"
-			stale++
+	ui.Row(c).Wrap().GapX(6).GapY(4).Width(width).Children(func() {
+		for _, citation := range citations {
+			text := fmt.Sprintf("[%s] %s", citation.Token, clip(citation.Title, 30))
+			name := "Source " + citation.Token + ": " + citation.Title
+			if a.askCitationStale(citation) {
+				text += " · changed"
+				name += ", changed since this answer"
+				stale++
+			}
+			if toolbarIconButton(c, "cite:"+citation.Token, iconNotes, text, name, citation.Excerpt).MaxWidth(width).Clicked() {
+				a.openAskCitation(citation)
+			}
 		}
-		if actionButton(c, label).Tooltip(citation.Excerpt).Clicked() {
-			a.openAskCitation(citation)
-		}
-	}
+	})
 	if stale > 0 {
 		ui.Text(c, "A cited note changed since this answer. Open it to review the current text; the saved excerpt is shown on the source.").
 			FontSize(sizeSmall).TextColor(amberInk).MaxWidth(width)

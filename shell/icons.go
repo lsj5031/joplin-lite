@@ -47,4 +47,11 @@ var (
 	iconAlert = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M7.13 2.75a1 1 0 0 1 1.74 0l5.18 9a1 1 0 0 1-.87 1.5H2.82a1 1 0 0 1-.87-1.5z"/><line x1="8" y1="6.5" x2="8" y2="9.25"/><circle cx="8" cy="11.35" r="0.6" fill="currentColor"/></svg>`))
 
 	iconHelp = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.75"/><path d="M6.3 6.1a1.75 1.75 0 1 1 2.45 1.6c-.45.2-.75.6-.75 1.1v.3"/><circle cx="8" cy="11.3" r="0.65" fill="currentColor"/></svg>`))
+
+	// iconHistory is saved Ask chats: a clock face with the hand that sweeps
+	// back to an earlier state.
+	iconHistory = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M13.25 8.25a5.25 5.25 0 1 1-1.72-3.88"/><polyline points="13.35 2.9 13.35 5.4 10.85 5.4"/><polyline points="8 5.4 8 8.35 10.25 9.6"/></svg>`))
+
+	// iconLink is the Ask model connection: the endpoint an answer comes from.
+	iconLink = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 9.4a2.6 2.6 0 0 0 3.68 0l2.2-2.2A2.6 2.6 0 0 0 8.8 3.5L7.7 4.6"/><path d="M9.4 6.6a2.6 2.6 0 0 0-3.68 0l-2.2 2.2a2.6 2.6 0 0 0 3.68 3.7l1.1-1.1"/></svg>`))
 )

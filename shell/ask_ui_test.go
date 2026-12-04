@@ -137,12 +137,18 @@ func TestAskStreamFollowsBottomAndAllowsReadingAbove(t *testing.T) {
 	if latest.H < 10 {
 		t.Fatalf("new content did not follow bottom: %+v", latest)
 	}
+	click(t, tt, "Question")
+	tt.Type("Draft")
 	tt.Scroll(latest.X+20, latest.Y, 0, -300)
 	prior := app.ask.scroll.Y
 	app.ask.answer += "\n\nMore streamed content."
 	tt.Frame()
 	if app.ask.scroll.Y != prior || !tt.HasText("Jump to latest") {
 		t.Fatal("streaming interrupted deliberate reading above")
+	}
+	tt.Type(" follow-up")
+	if !tt.Focused("Question") || app.ask.input != "Draft follow-up" {
+		t.Fatalf("showing Jump to latest interrupted typing: %q", app.ask.input)
 	}
 	if err := tt.Click("Jump to latest"); err != nil {
 		t.Fatal(err)
@@ -302,6 +308,29 @@ func TestAskWidthAndVisibleConnectionLabels(t *testing.T) {
 	}
 }
 
+func TestAskEmptyFeedbackFitsAboveComposer(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.ask.open, app.ask.width, app.ask.scope = true, askMinWidth, 1
+	app.ask.connection = "Last test failed · " + strings.Repeat("Unable to connect. ", 5)
+	app.ask.err = "Choose a notebook first, or ask across all notes."
+	app.ask.notice = "Started a new chat."
+	tt := ui.NewTester(app.view, 1280, 600)
+	tt.SetPreferences(ui.Preferences{TextScale: 2, HighContrast: true, ReduceTransparency: true})
+	question, _ := tt.Find("Question")
+	feedback, ok := tt.Find(app.ask.err)
+	if !ok || feedback.H < 20 || feedback.Y+feedback.H > question.Y {
+		t.Fatalf("error not readable above composer: error=%v question=%v", feedback, question)
+	}
+	tt.Scroll(feedback.X+8, feedback.Y+8, 0, 1000)
+	notice, ok := tt.Find(app.ask.notice)
+	if !ok || notice.H < 20 || notice.Y+notice.H > question.Y {
+		t.Fatalf("cannot scroll to last notice above composer: notice=%v question=%v", notice, question)
+	}
+	if tt.HasText("Jump to latest") {
+		t.Fatal("empty chat displayed transcript navigation")
+	}
+}
+
 func TestAskTemporarilyCollapsesRail(t *testing.T) {
 	app, db := openNativeTestApp(t)
 	note := addTestNote(t, service.New(db), "", "Ask layout", "The editor keeps its measure.")
@@ -447,6 +476,19 @@ data: [DONE]
 	}
 }
 
+func TestAskAnswerFollowsAppearanceChange(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.ask.open = true
+	app.ask.answer = "A readable answer."
+	tt := ui.NewTester(app.view, 1280, 600)
+	lightInk := app.ask.mdTheme.Text
+	app.dark = true
+	tt.Frame()
+	if app.ask.mdTheme.Text != inkNavy || app.ask.mdTheme.Text == lightInk || app.ask.mdTheme.Link != routeBlue {
+		t.Fatal("open answer retained the previous appearance")
+	}
+}
+
 func TestAskCitationMarkdownOnlyLinksVerifiedTokens(t *testing.T) {
 	text := "Approved [E1]. Invented [E9]."
 	got := askCitationMarkdown(text, []assistant.Citation{{Token: "E1", NoteID: "a", Version: "v"}}, "0")
@@ -526,5 +568,24 @@ func TestAskInlineCitationOpensNote(t *testing.T) {
 	}
 	if app.note == nil || app.note.ID != cited.ID {
 		t.Fatalf("inline citation opened %v, want %s", app.note, cited.ID)
+	}
+
+	// The standalone source button keeps the full accessible title when the
+	// visible label has to truncate in a minimum-width Ask panel.
+	app.showNote(first.ID)
+	app.ask.width = askMinWidth
+	citation := &app.ask.messages[0].Citations[0]
+	citation.Title = strings.Repeat("相機維修", 10)
+	citation.Excerpt = "The camera repair was approved."
+	tt.SetPreferences(ui.Preferences{TextScale: 2, HighContrast: true, ReduceTransparency: true})
+	name := "Source E1: " + citation.Title
+	button, ok := tt.AccessByRole(ui.RoleButton, name)
+	question, _ := tt.Find("Question")
+	if !ok || !button.Focusable || button.Description != citation.Excerpt || button.Bounds.W > question.W+2 {
+		t.Fatalf("source does not fit the panel or expose the full citation: %+v", button)
+	}
+	click(t, tt, name)
+	if app.note == nil || app.note.ID != cited.ID {
+		t.Fatalf("source button opened %v, want %s", app.note, cited.ID)
 	}
 }
