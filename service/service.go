@@ -91,11 +91,12 @@ type SummaryPage struct {
 // filter precedence as ListNotes: Query, then ConflictOnly, then FolderID/TagID.
 func (s *Service) ListNoteSummaries(f NoteFilter) (SummaryPage, error) {
 	q := store.NoteQuery{
-		FolderID:     f.FolderID,
-		TagID:        f.TagID,
-		Query:        f.Query,
-		ConflictOnly: f.ConflictOnly,
-		Sort:         store.ParseNoteSort(f.Sort),
+		FolderID:         f.FolderID,
+		TagID:            f.TagID,
+		Query:            f.Query,
+		WithMatchSnippet: f.Query != "",
+		ConflictOnly:     f.ConflictOnly,
+		Sort:             store.ParseNoteSort(f.Sort),
 	}
 	notes, hasMore, next, err := s.db.ListNoteSummaries(q, f.Page.Limit, f.Cursor)
 	if err != nil {

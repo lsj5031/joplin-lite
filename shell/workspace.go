@@ -1478,23 +1478,33 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		}
 
 		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-			var name ui.Element
-			if a.query != "" {
-				name = ui.RichText(c, highlightSpans(title, a.query)...).
-					FontSize(sizeUI).LineHeight(1.25).SingleLine().Grow(1).MinWidth(0)
-			} else {
-				name = ui.Text(c, title).FontSize(sizeUI).LineHeight(1.25).SingleLine().Grow(1).MinWidth(0)
-			}
-			name.Tooltip(title)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+				var name ui.Element
+				if a.query != "" {
+					name = ui.RichText(c, highlightSpans(title, a.query)...).
+						FontSize(sizeUI).LineHeight(1.25).SingleLine().Grow(1).MinWidth(0)
+				} else {
+					name = ui.Text(c, title).FontSize(sizeUI).LineHeight(1.25).SingleLine().Grow(1).MinWidth(0)
+				}
+				name.Tooltip(title)
+				if current {
+					name.FontWeight(600).TextColor(inkNavy)
+				} else {
+					name.TextColor(inkNavy.Alpha(0.86))
+				}
+				// When only the body matched, the row shows the passage, so two
+				// similarly titled notes are distinguishable before opening.
+				if snippet := n.MatchSnippet; a.query != "" && snippet != "" {
+					ui.RichText(c, highlightSpans(snippet, a.query)...).
+						FontSize(sizeSmall).TextColor(inkSoft).SingleLine().MinWidth(0).Tooltip(snippet)
+				}
+			})
 			timeColor := inkSoft
-			if current || bulk {
-				name.FontWeight(600).TextColor(inkNavy)
+			if current {
 				// The chosen pill is tinted; secondary ink can fall below the
 				// small-text contrast floor on it, so the timestamp follows the
 				// row's primary ink instead.
 				timeColor = inkNavy
-			} else {
-				name.TextColor(inkNavy.Alpha(0.86))
 			}
 			ui.Text(c, noteTime(n.UpdatedTime)).Font(fontMono).FontFeatures("tnum").
 				FontSize(sizeMonoSm).TextColor(timeColor).Shrink(0)

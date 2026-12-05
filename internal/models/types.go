@@ -61,6 +61,7 @@ type NoteSummary struct {
 	ParentID           string   `json:"parent_id"`
 	Title              string   `json:"title"`
 	Excerpt            string   `json:"excerpt"`
+	MatchSnippet       string   `json:"-"` // Search context for a body-only match in the native list.
 	CreatedTime        int64    `json:"created_time"`
 	UpdatedTime        int64    `json:"updated_time"`
 	IsConflict         int      `json:"is_conflict"`

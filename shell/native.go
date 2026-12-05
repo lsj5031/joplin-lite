@@ -653,12 +653,33 @@ func (a *nativeApp) noteFilter(cursor string) service.NoteFilter {
 // reloadNotes refreshes the loaded pages for the current filter, keeping the
 // selected note when it is still in the results.
 func (a *nativeApp) reloadNotes() {
+	if !a.reloadNoteRows() {
+		return
+	}
+	idx := a.rowOf(a.selectedID)
+	if idx < 0 && len(a.notes) > 0 {
+		idx = 0
+	}
+	a.selectedNote = idx
+	if idx == 0 {
+		a.list.ScrollTo(0, ui.Start)
+	} else if idx > 0 {
+		a.list.ScrollIntoView(idx)
+	}
+	// Keep the open document when the search has no results.
+	if idx >= 0 || a.query == "" || a.note == nil {
+		a.loadNote()
+	}
+}
+
+// reloadNoteRows refreshes the loaded pages independently of the open editor.
+func (a *nativeApp) reloadNoteRows() bool {
 	start := time.Now()
 	pages := 1
 	page, err := a.svc.ListNoteSummaries(a.noteFilter(""))
 	if err != nil {
 		a.saveErr = err.Error()
-		return
+		return false
 	}
 	// Preserve the loaded window so a palette result on a later page does not
 	// disappear on the next sync refresh.
@@ -666,7 +687,7 @@ func (a *nativeApp) reloadNotes() {
 		next, err := a.svc.ListNoteSummaries(a.noteFilter(page.NextCursor))
 		if err != nil {
 			a.saveErr = err.Error()
-			return
+			return false
 		}
 		pages++
 		page.Notes = append(page.Notes, next.Notes...)
@@ -683,33 +704,12 @@ func (a *nativeApp) reloadNotes() {
 	}
 	a.pruneSelection()
 
-	idx := -1
-	for i, n := range a.notes {
-		if n.ID == a.selectedID {
-			idx = i
-			break
-		}
-	}
-	if idx < 0 && len(a.notes) > 0 {
-		idx = 0
-	}
-	a.selectedNote = idx
-	if idx == 0 {
-		a.list.ScrollTo(0, ui.Start)
-	} else if idx > 0 {
-		a.list.ScrollIntoView(idx)
-	}
-	// A search that matches nothing should not discard the note the reader
-	// was already reading. The empty list still explains the query; only an
-	// explicit selection or a new note replaces the editor.
-	if !(idx < 0 && len(a.notes) == 0 && a.query != "" && a.note != nil) {
-		a.loadNote()
-	}
 	a.metrics.observeAttrs(spanReloadNotes, start,
 		slog.Int("rows", len(a.notes)),
 		slog.Int("pages", pages),
 		slog.Int("query_len", len(a.query)),
 	)
+	return true
 }
 
 // pruneSelection drops chosen keys the current rows no longer show, so the
@@ -994,13 +994,15 @@ func (a *nativeApp) flush() {
 	a.paletteEntries = nil
 	a.savedAt = time.Now()
 	a.saveErr = ""
-	for _, row := range a.notes {
-		if row.ID == n.ID {
-			row.Title = n.Title
-			row.Excerpt = excerpt(n.Body)
-			row.UpdatedTime = n.UpdatedTime
-			break
+	if a.query != "" {
+		if a.reloadNoteRows() {
+			a.selectedNote = a.rowOf(n.ID)
 		}
+	} else if i := a.rowOf(n.ID); i >= 0 {
+		row := a.notes[i]
+		row.Title = n.Title
+		row.Excerpt = excerpt(n.Body)
+		row.UpdatedTime = n.UpdatedTime
 	}
 	a.metrics.observeAttrs(spanFlushSave, start, slog.Int("body_bytes", len(n.Body)))
 }

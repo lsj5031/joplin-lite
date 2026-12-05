@@ -20,6 +20,7 @@ type NoteQuery struct {
 	FolderID         string
 	TagID            string
 	Query            string
+	WithMatchSnippet bool
 	ConflictOnly     bool
 	IncludeConflicts bool
 	Sort             NoteSort
@@ -162,6 +163,7 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 	}
 
 	table := "notes n"
+	matchSnippet := `''`
 	where := make([]string, 0, 6)
 	args := make([]any, 0, 8)
 
@@ -176,6 +178,17 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 			return nil, false, "", err
 		}
 		where = append(where, matchingNoteRowids)
+		if q.WithMatchSnippet {
+			// FTS handles case, diacritics and token boundaries. The first
+			// inserted marker gives the character offset in the original body.
+			// Return a bounded window even if a single token is very long.
+			matchSnippet = `CASE WHEN n.rowid IN (SELECT rowid FROM jl_notes_fts WHERE jl_notes_fts MATCH ?)
+				THEN '' ELSE (SELECT CASE WHEN length(substr(n.body, 1, 97)) <= 96 THEN n.body
+					ELSE substr(n.body, max(1, instr(highlight(jl_notes_fts, 2, char(31), ''), char(31)) - 12), 96) END
+				FROM jl_notes_fts WHERE rowid = n.rowid AND jl_notes_fts MATCH ?) END`
+			titleMatch := "title : (" + strings.Join(quotedFTSTerms(q.Query), " OR ") + ")"
+			args = append(args, titleMatch, fts)
+		}
 		args = append(args, fts)
 	}
 	if q.ConflictOnly {
@@ -215,7 +228,7 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 		}
 	}
 
-	sql := `SELECT n.id, n.parent_id, n.title, substr(n.body, 1, 320), n.created_time, n.updated_time,
+	sql := `SELECT n.id, n.parent_id, n.title, substr(n.body, 1, 320), ` + matchSnippet + `, n.created_time, n.updated_time,
 		n.is_conflict, n.is_todo, n.todo_due, n.todo_completed, n.conflict_original_id,
 		COALESCE((SELECT group_concat(nt.tag_id, ',') FROM note_tags nt WHERE nt.note_id = n.id), '')
 		FROM ` + table
@@ -244,13 +257,16 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 		s := &models.NoteSummary{}
 		var tagIDs string
 		if err := rows.Scan(
-			&s.ID, &s.ParentID, &s.Title, &s.Excerpt, &s.CreatedTime, &s.UpdatedTime,
+			&s.ID, &s.ParentID, &s.Title, &s.Excerpt, &s.MatchSnippet, &s.CreatedTime, &s.UpdatedTime,
 			&s.IsConflict, &s.IsTodo, &s.TodoDue, &s.TodoCompleted, &s.ConflictOriginalID,
 			&tagIDs,
 		); err != nil {
 			return nil, false, "", err
 		}
 		s.Excerpt = noteExcerpt(s.Excerpt)
+		if s.MatchSnippet != "" {
+			s.MatchSnippet = strings.Join(strings.Fields(s.MatchSnippet), " ")
+		}
 		if tagIDs != "" {
 			s.TagIDs = strings.Split(tagIDs, ",")
 		}
@@ -338,15 +354,15 @@ func needsSpaceCollapse(s string) bool {
 // syntax (a stray "-", ":" or unbalanced quote makes MATCH fail), and phrase
 // semantics on the whole string would require words to be adjacent.
 func ftsQuery(s string) string {
-	fields := strings.Fields(s)
-	if len(fields) == 0 {
-		return ""
+	return strings.Join(quotedFTSTerms(s), " AND ")
+}
+
+func quotedFTSTerms(s string) []string {
+	terms := strings.Fields(s)
+	for i, term := range terms {
+		terms[i] = `"` + strings.ReplaceAll(term, `"`, `""`) + `"`
 	}
-	parts := make([]string, 0, len(fields))
-	for _, f := range fields {
-		parts = append(parts, `"`+strings.ReplaceAll(f, `"`, `""`)+`"`)
-	}
-	return strings.Join(parts, " AND ")
+	return terms
 }
 
 // String makes NoteQuery easy to log without dumping every field by hand.
