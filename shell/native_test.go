@@ -1598,6 +1598,64 @@ func TestNativeLocalOnlyFooterOffersSetup(t *testing.T) {
 	}
 }
 
+func TestSyncDetailsAndRetry(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	st := &syncStatus{}
+	app.be = &backend{status: st, cfg: &config.Config{SyncTarget: 7}}
+	tt := ui.NewTester(app.view, 1200, 800)
+	for _, tc := range []struct {
+		err    error
+		detail string
+		retry  bool
+	}{
+		{jsync.ErrDropboxReauthorize, "run gojoplin dropbox-auth", false},
+		{jsync.ErrSyncTargetUnsupported, jsync.ErrSyncTargetUnsupported.Error(), false},
+		{errors.New("sync refused: permission denied"), "sync refused: permission denied", true},
+	} {
+		st.finish(tc.err)
+		tt.Frame()
+		_, retry := tt.AccessByRole(ui.RoleButton, "Sync now")
+		if retry != tc.retry {
+			t.Fatalf("Sync now present = %v for %v", retry, tc.err)
+		}
+		click(t, tt, "Details…")
+		if !app.modalOpen() || app.settingsOpen || !tt.HasText(tc.detail) {
+			t.Fatalf("details for %v: %v", tc.err, tt.Texts())
+		}
+		click(t, tt, "Close")
+		if app.modalOpen() {
+			t.Fatal("sync details stayed open")
+		}
+	}
+}
+
+func TestMarkdownToolbarKeepsTypingAtCaret(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.newNote()
+	tt := ui.NewTester(app.view, 1280, 800)
+	click(t, tt, "Note body")
+	click(t, tt, "Insert heading")
+	tt.Type("Title")
+	app.flush()
+	n, err := app.svc.GetNote(app.note.ID)
+	if err != nil || n == nil || n.Body != "## Title" {
+		t.Fatalf("typed heading: note=%+v err=%v", n, err)
+	}
+}
+
+func TestMetadataTypeFollowsTextScale(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	tt := ui.NewTester(app.view, 1280, 800)
+	for _, scale := range []float32{1, 1.25, 2, 1} {
+		tt.SetPreferences(ui.Preferences{TextScale: scale})
+		tt.Frame()
+		want := 12 * scale
+		if sizeLabel != want || sizeMono != want || sizeMonoSm != want {
+			t.Fatalf("at scale %g, metadata sizes = %g, %g, %g; want %g", scale, sizeLabel, sizeMono, sizeMonoSm, want)
+		}
+	}
+}
+
 // TestNativeFooterShowsPausedStates drives the real footer through a backend's
 // status: a lock and a lost connection read as paused with the retry time, and
 // a finished pass goes back to Synced.
