@@ -1627,6 +1627,7 @@ func (a *nativeApp) editorPane(c *ui.Context, t *ui.Theme) {
 			return
 		}
 		if a.editing {
+			a.writingTools(c)
 			// The native text field belongs to the note. The fade belongs to
 			// the mode, so stepping through notes never fades the editor.
 			paneBody(c, "writing").Children(func() { a.writingBody(c) })
@@ -1644,6 +1645,27 @@ func paneBody(c *ui.Context, key string) ui.Element {
 	return ui.Column(c.Key(key)).Grow(1).MinHeight(0).Transition(paneFade(c))
 }
 
+// writingTools is the quiet Markdown strip above the writing surface: the
+// syntax a notes app uses most, inserted at the caret by the editor itself.
+func (a *nativeApp) writingTools(c *ui.Context) {
+	pad := a.contentPadding()
+	ui.Row(c.Key("writing-tools")).Shrink(0).Padding(2, pad, 0, pad).Gap(2).
+		AlignItems(ui.Center).Children(func() {
+		for _, tool := range []struct{ text, label, insert string }{
+			{"H2", "Insert heading", "## "},
+			{"•", "Insert bullet", "- "},
+			{"☐", "Insert to-do", "- [ ] "},
+			{"❝", "Insert quote", "> "},
+		} {
+			btn := actionButton(c, tool.text).Label(tool.label).Tooltip(tool.label)
+			btn.Padding(1, 7).Radius(radiusControl)
+			if btn.Clicked() {
+				a.pendingInsert = tool.insert
+			}
+		}
+	})
+}
+
 func (a *nativeApp) writingBody(c *ui.Context) {
 	// Keep the writing surface quiet; code remains monospace in preview.
 	svc := c.Services()
@@ -1654,11 +1676,15 @@ func (a *nativeApp) writingBody(c *ui.Context) {
 		FontSize(sizeBody).
 		LineHeight(1.6).
 		Padding(18, a.contentPadding(), 32, a.contentPadding()).
-		Background(paperRaised).
+		// Inherit the card so the writing column and the card are one surface.
+		Background(ui.Transparent).
 		Border(0, ui.Transparent).
 		FillWidth().
 		MaxWidth(contentMeasure + 2*a.contentPadding()).
-		Grow(1)
+		Grow(1).
+		// A document should read as one unbroken sheet: the scroll thumb that
+		// hovered the writing column drew a hairline seam inside the card.
+		Scrollbars(false)
 	a.askEditorFocus(editor, &a.ask.bodyFocus)
 	editor.OnPaste(func(text string) bool {
 		if text != "" {
@@ -1673,28 +1699,17 @@ func (a *nativeApp) writingBody(c *ui.Context) {
 		}
 		return false
 	})
-	if a.pendingCaret != nil {
-		editor.SetTextSelection(*a.pendingCaret, *a.pendingCaret)
-		a.pendingCaret = nil
-	}
-	if a.pendingInsert != "" {
-		start, end := editor.TextSelection()
-		body := []rune(a.body)
-		a.body = string(body[:start]) + a.pendingInsert + string(body[end:])
-		caret := start + len([]rune(a.pendingInsert))
-		a.pendingCaret = &caret
-		a.pendingInsert = ""
-		a.markDirty()
-		a.flush()
-		// The next build loads the replacement into the native editor,
-		// then places its caret after the inserted reference.
-		svc.Invalidate()
-	}
 	if a.focusBody {
 		editor.SetTextSelection(0, 0).AutoFocus()
 		a.focusBody = false
 	}
-	if editor.Changed() {
+	if a.pendingInsert != "" {
+		start, end := editor.TextSelection()
+		editor.ReplaceText(start, end, a.pendingInsert).Focus()
+		a.pendingInsert = ""
+		a.markDirty()
+		a.flush()
+	} else if editor.Changed() {
 		a.markDirty()
 	}
 }
@@ -1909,22 +1924,30 @@ func (a *nativeApp) noteActionsMenu(c *ui.Context, t *ui.Theme) {
 	}
 }
 
-// emptyEditor is the editor with no note open.
+// emptyEditor is the editor with no note open. The empty vault is the one
+// place the folded-ribbon mark has room and a reason, so it carries the only
+// invitation: one heading, one sentence, one New note action and its chord.
 func (a *nativeApp) emptyEditor(c *ui.Context, t *ui.Theme) {
-	paneBody(c, "empty-editor").AlignItems(ui.Center).Justify(ui.Center).Gap(10).Padding(24).Children(func() {
-		// The header no longer prints a heading, so the body states the state
-		// once and offers the way out.
-		if len(a.notes) == 0 && a.query == "" && a.selectedNotebook == "" && a.selectedTag == "" {
-			ui.Text(c, "Your notes start here.").FontSize(sizeBody).TextColor(inkNavy)
-			ui.Text(c, "Use New note above to write. Notes save automatically on this device; set up sync when you’re ready to keep another copy.").
-				FontSize(sizeUI).TextColor(inkSoft)
-		} else {
-			ui.Text(c, "Pick a note from the list, or use New note above.").FontSize(sizeUI).TextColor(inkSoft)
-		}
-		if primaryAction(c, "+ New note").Label("Create note").Clicked() {
-			a.newNote()
-		}
-		kbdHint(c, shortcutN())
+	paneBody(c, "empty-editor").AlignItems(ui.Center).Justify(ui.Center).Padding(24).Children(func() {
+		emptyVault := len(a.notes) == 0 && a.query == "" && a.selectedNotebook == "" && a.selectedTag == ""
+		ui.Column(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			if emptyVault {
+				markSized(c, 52)
+				ui.Text(c, "Your notes start here.").Font(fontHeading).FontSize(sizeTitle).
+					TextColor(inkNavy).TextAlign(ui.Center)
+				ui.Text(c, "One quiet place to write, read, and keep your Joplin notes. They save on this device; set up sync when you want another copy.").
+					MaxWidth(360).FontSize(sizeUI).TextColor(inkSoft).TextAlign(ui.Center)
+			} else {
+				ui.Text(c, "Pick a note from the list, or start a new one.").
+					MaxWidth(360).FontSize(sizeUI).TextColor(inkSoft).TextAlign(ui.Center)
+			}
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				if primaryAction(c, "+ New note").Label("Create note").Clicked() {
+					a.newNote()
+				}
+				kbdHint(c, shortcutN())
+			})
+		})
 	})
 }
 

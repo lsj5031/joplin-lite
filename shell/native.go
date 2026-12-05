@@ -146,7 +146,6 @@ type nativeApp struct {
 	conflictOriginal        *models.Note
 	pickAttachmentPaths     func() ([]string, error)
 	pendingInsert           string
-	pendingCaret            *int
 	pendingOpen             string
 	notebookOpen            bool
 	notebookRename          bool
