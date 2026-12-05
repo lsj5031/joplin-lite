@@ -61,6 +61,9 @@ for (const [filename, item] of files) {
 // Historical tooling is not included in application binaries.
 for (const [owner, source] of [
   ['MingCute icon embedded in MyGO ui/combobox.go (Apache-2.0)', 'https://raw.githubusercontent.com/Richard9394/MingCute/ca98bb55513a22ff0dab713aaf7870b512944653/LICENSE'],
+  // Pinned to the last Apache-2.0 release (4.9.0 relicensed to the Remix Icon
+  // License v1.0); every path in shell/icons.go matches this tag exactly.
+  ['Remix Icon v4.8.0 embedded in shell/icons.go (Apache-2.0)', 'https://raw.githubusercontent.com/Remix-Design/RemixIcon/v4.8.0/License'],
   ['Historical Impeccable development tooling (Apache-2.0)', 'https://raw.githubusercontent.com/pbakaus/impeccable/main/LICENSE'],
   ['Historical modern-screenshot development tooling (MIT)', 'https://raw.githubusercontent.com/qq15725/modern-screenshot/master/LICENSE'],
   ['TanStack starter source and historical starter artwork (MIT)', 'https://raw.githubusercontent.com/TanStack/router/main/LICENSE'],

@@ -2,8 +2,9 @@ package main
 
 import "github.com/egoist/mygo/ui"
 
-// Embedded 24×24 vector icons from Remix Icon (https://remixicon.com/,
-// Apache-2.0), line style, for native chrome, navigation, and actions.
+// Embedded 24×24 vector icons from Remix Icon v4.8.0 (https://remixicon.com/,
+// Apache-2.0; the last release under that license), line style, for native
+// chrome, navigation, and actions.
 // Each SVG is parsed once at startup and rendered through ui.Icon so it
 // inherits the active text color and scales cleanly at any DPI.
 var (

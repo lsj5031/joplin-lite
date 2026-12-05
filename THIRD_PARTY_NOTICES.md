@@ -20,6 +20,7 @@ after dependency updates, and review new or changed license terms.
 - MingCute icon embedded in MyGO ui/combobox.go (Apache-2.0)
 - Overpass and Overpass Mono fonts
 - PDFium Chromium 8111 (embedded WebAssembly)
+- Remix Icon v4.8.0 embedded in shell/icons.go (Apache-2.0)
 - TanStack starter source and historical starter artwork (MIT)
 - github.com/JohannesKaufmann/dom@v0.2.0
 - github.com/JohannesKaufmann/html-to-markdown/v2@v2.3.0
@@ -2958,6 +2959,10 @@ Source: github.com/go-logr/stdr@v1.2.2/LICENSE
 Applies to: go.opentelemetry.io/auto/sdk@v1.2.1
 
 Source: go.opentelemetry.io/auto/sdk@v1.2.1/LICENSE
+
+Applies to: Remix Icon v4.8.0 embedded in shell/icons.go (Apache-2.0)
+
+Source: https://raw.githubusercontent.com/Remix-Design/RemixIcon/v4.8.0/License
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
