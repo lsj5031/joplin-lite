@@ -9,7 +9,8 @@ the theme wash.
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Paper / editor | `#F9FAF5` | `#20271F` |
+| Paper | `#F9FAF5` | `#20271F` |
+| Editor / Ask card | `#FCFCF8` | `#262E26` |
 | Binding / navigation | `#E9EEE3` | `#151B14` |
 | Ink | `#344238` | `#E8ECDF` |
 | Secondary ink | `#606F5A` | `#AFBAA5` |
@@ -26,8 +27,13 @@ The native shell supports the light and dark palettes.
 - **Optima** for editorial headings: regular weight, restrained tracking. Native note
   titles start at 24 DIP.
 - **Avenir Next** for reading and writing: native body text starts at 17 DIP with
-  1.6 line height; controls 13–14 DIP; secondary labels 11–12 DIP. These are baseline
-  sizes subject to OS accessibility text scaling, not fixed physical pixels.
+  1.6 line height; controls 13–14 DIP; section labels, timestamps, counts and helper
+  text never fall below 12 DIP. These are baseline sizes subject to OS accessibility
+  text scaling, not fixed physical pixels.
+- **CJK** glyphs missing from the reading, heading or code font use the platform's
+  language-aware fallback so shared Han characters take their regional forms.
+- Preview headings use 600 weight at every level; size, not weight, carries the
+  hierarchy. Ask answers use a gentler heading scale (1.25em down to 0.95em).
 - **Overpass Mono** for code and compact machine data such as timestamps and counts.
 - Labels use sentence case. Avoid heavy, widely spaced uppercase navigation.
 
@@ -61,7 +67,11 @@ The integrated Windows chrome changes the window structure, not the product them
 Keep the same palette roles, action hierarchy, humanist content families and reading
 measure across native platforms. Native note rows are compact and title-only, with
 updated time and a to-do control where applicable. Selection must remain clear without
-relying on color alone.
+relying on color alone: the open note is a tinted bordered pill, while multi-selection
+is a leading 3 DIP rail and a light tint, never a heavier title or a checkbox. The
+rail and the note list share one navigation backdrop; the editor card is the raised
+surface above it. When a search matches only a note's body, its row adds a one-line
+excerpt around the match; ordinary rows stay title-only.
 
 Native writing and preview content share a 700 DIP maximum measure, shrinking with the
 pane and responsive side padding. A maximum is a ceiling, not a required width. Favor
@@ -89,8 +99,8 @@ Management, search, and recovery controls must remain reachable at compact heigh
 ### Material roles
 
 Use small radii for controls, tonal surfaces and hairlines. Native floating editor/Ask
-cards use the shared 11 DIP card radius, a fine border and soft ambient shadow to separate
-them from the wash. Windows cards stay opaque for ClearType; macOS cards normally
+cards use the raised card color, the shared 11 DIP card radius, a fine border and soft
+ambient shadow to separate them from the wash. Windows cards stay opaque for ClearType; macOS cards normally
 use 92% light / 90% dark paper, becoming opaque with Reduce Transparency. This is
 an intentional text-rendering exception.
 Transient menus/popovers use the shared elevated surface treatment.
@@ -120,12 +130,16 @@ setting; Linux does not populate this preference. CPU pixel tests cover all six 
 live OS preference toggles, Mica/vibrancy behavior or actual macOS rendering. Native
 backdrop requests are unchanged. Current-guide Clarity/native-webview-glass APIs are
 not available in this pin. See `shell/patches/README.md` for maintained patch details.
-Status remains real text and controls in a compact footer.
+
+The footer shows sync status in text. On failure, Details opens the error or the
+Dropbox reconnection instructions. Sync now stays available for retryable failures.
 
 ## Mark and assets
 
 The mark is a folded-ribbon J monogram in sage, formed from a few flat polygons. Keep it small
 beside the wordmark (editorial font where used, system UI font in the Windows header).
+The empty vault gives it a second home above the single New note invitation, where the
+platform's traffic-light inset leaves the title bar without it.
 Platform application icons place the same mark on paper for legibility.
 Keep PNG, ICO, ICNS, and Windows executable resources consistent.
 
@@ -141,3 +155,12 @@ Compare native platforms using the same commit, disposable notes, theme, wash, v
 in DIPs and scale. Simulated macOS screenshots are presentation fixtures, not live Mac
 evidence. Headless app-content images cannot prove Windows non-client geometry or OS
 caption removal; retain separate hidden-HWND checks.
+
+## Reviews
+
+[`docs/award-tier-ux-review.md`](docs/award-tier-ux-review.md) is the dated visual and UX
+evaluation, rendered from the real workspace with the MyGO render plugin
+(`shell/render_test.go`). Read it before changing materials, the note list, the editor, or
+empty and error states. It is a snapshot whose evidence and limits are stated inside it,
+not a second specification: when a finding changes a rule here, update this file in the
+same change. Its status section records which findings the implementation pass closed.
