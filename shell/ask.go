@@ -43,6 +43,7 @@ type askState struct {
 	busy         bool
 	runID        string
 	answer       string
+	answerAt     time.Time // last streamed chunk, for the settle
 	thinking     string
 	activity     string
 	err          string
@@ -212,6 +213,7 @@ func (a *nativeApp) applyAskEvent(event assistant.Event) {
 		}
 	case "answer.delta":
 		a.ask.answer += event.Text
+		a.ask.answerAt = time.Now()
 		a.ask.activity = ""
 	case "thinking.delta":
 		a.ask.thinking += event.Text
@@ -223,6 +225,9 @@ func (a *nativeApp) applyAskEvent(event assistant.Event) {
 		a.ask.activity = ""
 	case "answer.snapshot":
 		if event.Text != "" || a.ask.answer == "" {
+			if event.Text != a.ask.answer {
+				a.ask.answerAt = time.Now()
+			}
 			a.ask.answer = event.Text
 		}
 	case "citation.resolved":
@@ -815,7 +820,14 @@ func (a *nativeApp) askTranscript(c *ui.Context, innerWidth float32) {
 				}
 				if a.ask.answer != "" {
 					ui.Text(c, "Answer").FontSize(sizeSmall).Bold().TextColor(inkNavy)
-					a.askAnswer(c, a.ask.answer, a.ask.citations, "live", innerWidth)
+					// Each streamed chunk settles a few DIP into place instead of
+					// appearing as a hard cut. The block is keyed so this is the
+					// live answer, never a stored turn.
+					settle := loadProgress(c, a.ask.answerAt, 180*time.Millisecond)
+					ui.Column(c.Key("ask-live-answer")).Translate(0, (1-settle)*3).
+						Opacity(0.90 + 0.10*settle).Children(func() {
+						a.askAnswer(c, a.ask.answer, a.ask.citations, "live", innerWidth)
+					})
 					a.askCitationButtons(c, a.ask.citations, innerWidth)
 				}
 				if a.ask.activity != "" {
