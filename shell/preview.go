@@ -64,26 +64,21 @@ func (a *nativeApp) previewMarkdown(c *ui.Context, source string, start int, top
 	}
 }
 
-// The preview only inserts spaces before line endings. Map the clicked marker
-// by line and byte column, not by searching task text (which may be duplicated).
+// Preview formatting and attachment rewrites preserve lines but can change
+// their length. Map the clicked marker by line and byte column.
 // Chunk offsets refer to the complete preview, including off-screen paragraphs.
 func previewSourceOffset(raw, preview string, offset int) int {
 	if offset < 0 || offset >= len(preview) {
 		return -1
 	}
-	rawStart, previewStart := 0, 0
-	for {
-		nl := strings.IndexByte(preview[previewStart:offset], '\n')
-		if nl < 0 {
-			return rawStart + offset - previewStart
-		}
-		rawNL := strings.IndexByte(raw[rawStart:], '\n')
-		if rawNL < 0 {
-			return -1
-		}
-		rawStart += rawNL + 1
-		previewStart += nl + 1
+	prefix := preview[:offset]
+	line := 1 + strings.Count(prefix, "\n") + strings.Count(prefix, "\r") - strings.Count(prefix, "\r\n")
+	rawStart, ok := previewLineStart(raw, line)
+	if !ok {
+		return -1
 	}
+	previewStart := strings.LastIndexAny(prefix, "\r\n") + 1
+	return rawStart + offset - previewStart
 }
 
 // previewLineStart returns the byte offset in src where a 1-based line starts,

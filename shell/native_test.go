@@ -1885,31 +1885,28 @@ func TestNativeAttachmentLinkOpensNamedCopy(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", home)
 	app, db := openNativeTestApp(t)
 	id := "dddddddddddddddddddddddddddddddd"
-	pdf := []byte("%PDF-1.4\n% synthetic")
+	pdf := testPDF(t)
 	if err := db.CreateResource(&models.Resource{ID: id, Title: "Field guide.pdf", Mime: "application/pdf", FileExtension: "pdf"}); err != nil {
 		t.Fatalf("CreateResource: %v", err)
 	}
 	if err := db.SaveResourceFile(id, pdf); err != nil {
 		t.Fatalf("SaveResourceFile: %v", err)
 	}
-	note := addTestNote(t, app.svc, "", "Reading list", "[Field guide](:/"+id+")")
-	app.reloadNotes()
-	app.showNote(note.ID)
-
-	tt := ui.NewTester(app.view, 1280, 800)
-	tt.Frame()
-	r, ok := tt.Find("Field guide")
-	if !ok {
-		t.Fatal("preview did not show the attachment link")
-	}
-	tt.ClickAt(r.X+20, r.Y+r.H/2)
-	tt.Frame()
-	opened := tt.OpenedURLs()
-	if len(opened) != 1 {
-		t.Fatalf("opened URLs = %q, want the attachment once", opened)
-	}
-	if !strings.HasSuffix(opened[0], "/Field%20guide.pdf") {
-		t.Fatalf("opened %q, want a file URL with the original .pdf name", opened[0])
+	for _, body := range []string{"[Field guide](:/" + id + ")", "![Field guide]( :/" + id + " )"} {
+		note := addTestNote(t, app.svc, "", "Reading list", body)
+		app.reloadNotes()
+		app.showNote(note.ID)
+		tt := ui.NewTester(app.view, 1280, 800)
+		r, ok := waitForImage(t, tt, "Field guide")
+		if !ok || r.W <= 400 {
+			t.Fatalf("%q did not paint the PDF page", body)
+		}
+		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.Frame()
+		opened := tt.OpenedURLs()
+		if len(opened) != 1 || !strings.HasSuffix(opened[0], "/Field%20guide.pdf") {
+			t.Fatalf("clicking %q opened %q, want the named PDF once", body, opened)
+		}
 	}
 	cache, err := os.UserCacheDir()
 	if err != nil {

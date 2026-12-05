@@ -216,6 +216,7 @@ type nativeApp struct {
 
 	md                  *markdown.Options
 	imageCache          *decodedImageCache
+	pdf                 pdfRenderer
 	mdTheme             *markdown.Theme
 	mdThemeDark         bool
 	mdThemeWash         string
@@ -304,6 +305,22 @@ func newNativeApp(db *store.DB) *nativeApp {
 			mime = resource.Mime
 			key = fmt.Sprintf("%s:%d:%d:%d:%t", id, resource.BlobUpdatedTime, info.Size(), info.ModTime().UnixNano(), strings.EqualFold(mime, "image/svg+xml"))
 			if src, ok := images.get(key); ok {
+				return src, nil
+			}
+			// A PDF shows its first page, laid out once like an image, rather
+			// than as an attachment link that leaves the app to open it.
+			if isPDFResource(resource) {
+				file, err := os.Open(path)
+				if err != nil {
+					return nil, err
+				}
+				defer file.Close()
+				src, err := app.pdf.page(file, info.Size())
+				app.metrics.observeAttrs(spanLoadImage, start, attr, slog.Int("bytes", int(info.Size())))
+				if err != nil {
+					return nil, err
+				}
+				images.put(key, src)
 				return src, nil
 			}
 			data, err = os.ReadFile(path)
@@ -2376,7 +2393,11 @@ func formatMarkdownPreviewWithDoc(d *parser.Document, src string) string {
 	if !strings.Contains(src, "\n") {
 		return src
 	}
-	d.Set(src)
+	// The preview's source is the note's unless previewSource rewrote it, in
+	// which case it was parsed there already.
+	if d.Source() != src {
+		d.Set(src)
+	}
 	var breaks []int
 	for i := 1; i < d.Len(); i++ {
 		if d.Block(i).Kind != parser.Paragraph {
@@ -2637,7 +2658,11 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 		if a.previewDoc == nil {
 			a.previewDoc = parser.New(parser.Default)
 		}
-		a.previewBody = formatMarkdownPreviewWithDoc(a.previewDoc, a.body)
+		source := previewSource(a.previewDoc, a.body, func(id string) bool {
+			r, err := a.db.GetResource(id)
+			return err == nil && r != nil && isPDFResource(r)
+		})
+		a.previewBody = formatMarkdownPreviewWithDoc(a.previewDoc, source)
 		pieces := previewChunksAbove(a.previewDoc, a.previewBody, previewChunkRunes, previewVirtualizeRunes, a.mdTheme)
 		a.previewChunks = nil
 		a.previewChunkStarts = a.previewChunkStarts[:0]
@@ -2658,7 +2683,8 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 	a.md.OnLink = nil
 	// Taking the links means heading anchors and joplin:// links reach
 	// openLink too, which scrolls anchors and opens the named note.
-	if strings.Contains(a.body, "](:/") || strings.Contains(a.body, "joplin://") {
+	// A rewritten <img> or PDF figure is a link too, which opens its file.
+	if strings.Contains(a.previewBody, "](:/") || strings.Contains(a.body, "joplin://") {
 		a.md.OnLink = a.openLink
 	}
 	return a.previewBody

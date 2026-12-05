@@ -69,6 +69,20 @@ func TestPreviewTaskToggleSavesOriginalMarkdown(t *testing.T) {
 	}
 }
 
+func TestPreviewTaskAfterMultilineImage(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	raw := "before <img alt=\"Photo\ncaption\" src=\":/aaaabbbbccccddddeeeeffff00001111\"> after\n\n- [ ] First\n- [ ] Second"
+	note := addTestNote(t, app.svc, "", "Tasks", raw)
+	app.showNote(note.ID)
+	tt := ui.NewTester(app.previewContent, 900, 600)
+	click(t, tt, "Second")
+	app.flush()
+	saved, err := app.svc.GetNote(note.ID)
+	if err != nil || saved.Body != strings.Replace(raw, "[ ] Second", "[x] Second", 1) {
+		t.Fatalf("toggling Second changed the wrong source bytes: note=%+v err=%v", saved, err)
+	}
+}
+
 func TestPreviewTaskToggleAtVirtualizedEndKeepsScroll(t *testing.T) {
 	app, _ := openNativeTestApp(t)
 	raw := "- [ ] duplicate\n\n" + longPreviewFixture() + "\n\n- [ ] duplicate\n"
