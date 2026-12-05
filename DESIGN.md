@@ -73,6 +73,14 @@ rail and the note list share one navigation backdrop; the editor card is the rai
 surface above it. When a search matches only a note's body, its row adds a one-line
 excerpt around the match; ordinary rows stay title-only.
 
+The rail scrolls as one surface: tags follow the notebook tree instead of pinning to
+the bottom of a growing pane. Editor context (notebook and tags) is a quiet text
+control, not one of the header's action capsules; structural actions stay behind the
+overflow menu. Above the writing surface, a quiet Markdown strip inserts a heading,
+bullet, to-do or quote at the caret, and the writing column shares the card surface
+with no inner scrollbar seam. An empty note list states where writing starts; only the
+narrow layout offers its own New note action.
+
 Native writing and preview content share a 700 DIP maximum measure, shrinking with the
 pane and responsive side padding. A maximum is a ceiling, not a required width. Favor
 space around the document over increasing line length in wide windows.
@@ -86,7 +94,9 @@ list-local header and reserves traffic-light space; its wide inset layout curren
 omits the brand group.
 Windows has the global integrated header described above, with logo/name first,
 then the notebook action. Both preserve the same primary
-actions. Keep system menus, caption controls, Cmd/Ctrl conventions and native font
+actions. At enlarged text or a narrow list column, the labelled New note and Ask
+actions fall back to their icons, with the same tooltips and chords, so Settings stays
+reachable. Keep system menus, caption controls, Cmd/Ctrl conventions and native font
 rasterization. Mica and macOS sidebar vibrancy are platform backdrops, not shared
 shader glass. Native corner rendering can differ with the platform renderer.
 
@@ -101,7 +111,7 @@ Management, search, and recovery controls must remain reachable at compact heigh
 Use small radii for controls, tonal surfaces and hairlines. Native floating editor/Ask
 cards use the raised card color, the shared 11 DIP card radius, a fine border and soft
 ambient shadow to separate them from the wash. Windows cards stay opaque for ClearType; macOS cards normally
-use 92% light / 90% dark paper, becoming opaque with Reduce Transparency. This is
+use 96% light / 94% dark card color, becoming opaque with Reduce Transparency. This is
 an intentional text-rendering exception.
 Transient menus/popovers use the shared elevated surface treatment.
 
@@ -138,7 +148,7 @@ Dropbox reconnection instructions. Sync now stays available for retryable failur
 
 The mark is a folded-ribbon J monogram in sage, formed from a few flat polygons. Keep it small
 beside the wordmark (editorial font where used, system UI font in the Windows header).
-The empty vault gives it a second home above the single New note invitation, where the
+The empty vault gives the mark a second home above one New note invitation, where the
 platform's traffic-light inset leaves the title bar without it.
 Platform application icons place the same mark on paper for legibility.
 Keep PNG, ICO, ICNS, and Windows executable resources consistent.
@@ -149,6 +159,9 @@ Preserve keyboard navigation, visible focus, dialog dismissal/return, explicit d
 confirmation, save errors, and no-sync operation. Typography and layout changes must not
 change note persistence or hide controls. Test both writing and reading, empty/error states,
 notebook management, and compact windows using rendered screens.
+Event-driven motion may settle a state into place: streamed Ask answers use a short
+translate-and-fade (about 180ms), and state entrances settle immediately when Reduce
+Motion is on.
 No idle animation or new runtime dependency is needed for this visual language.
 
 Compare native platforms using the same commit, disposable notes, theme, wash, viewport
