@@ -73,4 +73,17 @@ func TestBulkSelectionKeepsTodosOpen(t *testing.T) {
 	if app.selection.Len() != 2 {
 		t.Fatalf("cancelling deletion cleared the selection: %d notes left", app.selection.Len())
 	}
+	app.railOpen = false
+	app.listW = listMinWidth
+	tt.SetPreferences(ui.Preferences{TextScale: 2})
+	for _, name := range []string{"Move selected notes", "Delete selected notes", "Clear selection"} {
+		btn, ok := tt.AccessByRole(ui.RoleButton, name)
+		if !ok || btn.Bounds.W < 28 || btn.Bounds.X+btn.Bounds.W > listMinWidth {
+			t.Fatalf("%s outside %g DIP list: %+v", name, listMinWidth, btn.Bounds)
+		}
+	}
+	click(t, tt, "Clear selection")
+	if app.selection.Len() != 0 {
+		t.Fatal("Clear did not clear the selection at 200% text size")
+	}
 }

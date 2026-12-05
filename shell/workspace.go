@@ -25,10 +25,53 @@ const navRowHeight = float32(32)
 const contentMeasure = float32(700)
 
 func (a *nativeApp) contentPadding() float32 {
-	if a.narrow {
+	if a.narrow || (a.panes.editor > 0 && a.panes.editor < 600) {
 		return 24
 	}
 	return 48
+}
+
+const minEditorWidth = float32(360)
+
+// paneWidths are the widths available this frame. Divider preferences survive a
+// smaller window, so expanding it restores the user's layout.
+type paneWidths struct {
+	rail, list, editor, ask float32
+}
+
+func (a *nativeApp) fitPanes(width float32) {
+	wasNarrow := a.narrow
+	a.narrow = width < narrowWidth
+	if !a.ask.open && a.askRailCollapsed && !a.narrow {
+		a.railOpen = true
+		a.askRailCollapsed = false
+	}
+	// The list divider and editor's trailing gap are always present on desktop.
+	room := width - 2*cardGap
+	p := paneWidths{list: a.listW}
+	if a.ask.open {
+		room -= 2 * cardGap // Ask divider and trailing gap
+		if a.railOpen && (!a.narrow || !wasNarrow) && room-p.list-a.railW-4-a.ask.width < minEditorBesideAsk {
+			a.railOpen = false
+			a.askRailCollapsed = true
+		}
+		askLimit := room - p.list - minEditorWidth
+		a.narrow = a.narrow || askLimit < askMinWidth
+		p.ask = min(a.ask.width, askLimit)
+		room -= p.ask
+	}
+	if a.narrow {
+		a.panes = paneWidths{list: width, editor: width, ask: width}
+		return
+	}
+	if a.railOpen {
+		room -= 4 // rail divider
+		p.rail = min(a.railW, room-listMinWidth-minEditorWidth)
+		room -= p.rail
+	}
+	p.list = min(p.list, room-minEditorWidth)
+	p.editor = room - p.list
+	a.panes = p
 }
 
 // Announce transitions, not every frame or streaming token. Snapshot keys may
@@ -201,100 +244,47 @@ func (a *nativeApp) view(c *ui.Context) {
 		}
 	}
 
-	width, height := c.Size()
-	a.narrow = width < narrowWidth
-	if a.railW <= 0 {
-		a.railW = railWidth
-	}
-	if a.listW <= 0 {
-		a.listW = listWidth
-	}
-	// Keep at least 360 DIP of editor content beside Ask. If even the
-	// minimum Ask width cannot fit, use the existing single-pane layout.
-	askLimit := width - a.listW - 360 - 4*cardGap
-	if a.railOpen {
-		askLimit -= a.railW + 4
-	}
-	if a.ask.open {
-		a.narrow = a.narrow || askLimit < askMinWidth
-		if !a.narrow {
-			a.ask.width = min(max(a.ask.width, askMinWidth), min(askMaxWidth, askLimit))
-		}
-	}
-	// Ask is a reading companion, not a reason to squeeze the note below a
-	// readable measure. If the rail is the pressure, hide it for the duration
-	// of Ask and put it back when Ask closes. The extra 360 is the editor
-	// floor already reserved by askLimit above.
-	if a.ask.open && a.railOpen && !a.narrow &&
-		360+(askLimit-a.ask.width) < minEditorBesideAsk {
-		a.railOpen = false
-		a.askRailCollapsed = true
-	} else if !a.ask.open && a.askRailCollapsed {
-		if !a.narrow {
-			a.railOpen = true
-		}
-		a.askRailCollapsed = false
-	}
-	// The workspace fills the window height cleanly so the floating editor card
-	// reaches the bottom edge without a full-width footer bar cutting across.
-	body := height
+	width, _ := c.Size()
+	a.fitPanes(width)
 	if windowsChrome {
-		body -= a.windowsTitleBar(c, t)
+		a.windowsTitleBar(c, t)
 	} else if a.narrow {
-		body -= topBarHeight
-	}
-	if body < 0 {
-		body = 0
-	}
-
-	if a.narrow && !windowsChrome {
 		a.topBar(c, t)
 	}
-	// Status strips go under the workspace: the macOS window uses a hidden
-	// inset title bar, so a strip emitted first would sit under the traffic
-	// lights. Reserve their height here and draw them after the main row.
-	statusH := float32(0)
-	if a.saveErr != "" {
-		statusH += 28
-	}
-	if a.moveNotice != "" {
-		statusH += 28
-	}
-	if line, _ := a.backupStatus(); line != "" {
-		statusH += 28
-	}
-	body = max(0, body-statusH)
-	mainRow := ui.Row(c).Height(body).Shrink(0).AlignItems(ui.Stretch).Clip()
+	// Status strips take their measured height below the workspace.
+	mainRow := ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Clip()
 	backdrop(c, mainRow)
 	mainRow.Children(func() {
 		switch {
 		case !a.narrow:
+			p := a.panes
+			spare := p.editor - minEditorWidth
 			if a.railOpen {
 				a.railPane(c, t)
-				a.paneSplitter(c, "rail", &a.railW, railWidth, railMinWidth, railMaxWidth, true)
+				a.paneSplitter(c, "rail", &a.railW, p.rail, railWidth, railMinWidth, min(railMaxWidth, p.rail+spare), true)
 			}
-			ui.Column(c.Key("list-column")).Width(a.listW).Shrink(0).Children(func() {
+			ui.Column(c.Key("list-column")).Width(p.list).Shrink(0).Children(func() {
 				if !windowsChrome {
 					a.topBar(c, t)
 				}
 				a.notesPane(c, t)
 			})
-			a.paneSplitter(c, "list", &a.listW, listWidth, listMinWidth, listMaxWidth, false)
+			a.paneSplitter(c, "list", &a.listW, p.list, listWidth, listMinWidth, min(listMaxWidth, p.list+spare), false)
 			ui.Column(c.Key("editor-column")).Grow(1).MinWidth(0).Padding(cardGap, cardGap, cardGap, 0).Children(func() {
 				a.editorPane(c, t)
 			})
 			if a.ask.open {
-				a.paneSplitter(c, "ask", &a.ask.width, askPanelWidth, askMinWidth, min(askMaxWidth, askLimit), false)
+				a.paneSplitter(c, "ask", &a.ask.width, p.ask, askPanelWidth, askMinWidth, min(askMaxWidth, p.ask+spare), false)
 				// The Ask panel is a floating workspace card like the
 				// editor: it sits on the gradient backdrop with the same
 				// card gap on its top, right and bottom edges.
-				ui.Column(c).Width(a.ask.width+cardGap).Shrink(0).
+				ui.Column(c).Width(p.ask+cardGap).Shrink(0).
 					Padding(cardGap, cardGap, cardGap, 0).Children(func() {
-					a.askPanel(c, t)
+					a.askPanel(c, a.panes.ask)
 				})
 			}
 		case a.ask.open:
-			a.askPanel(c, t)
+			a.askPanel(c, a.panes.ask)
 		default:
 			// Returning from Ask remounts this workspace immediately. Only
 			// switching between its list and editor crossfades the panes.
@@ -308,12 +298,12 @@ func (a *nativeApp) view(c *ui.Context) {
 		}
 	})
 	if a.saveErr != "" {
-		ui.Text(c, a.statusText()).Height(28).Shrink(0).Padding(4, 14).
+		ui.Text(c, a.statusText()).MinHeight(28).Shrink(0).Padding(4, 14).
 			TextColor(signalRed).Background(paperRaised).SingleLine().Tooltip(a.statusText())
 	}
 	if a.moveNotice != "" {
 		ui.Row(c.Key("move-result:"+a.moveNotice)).
-			Height(28).Shrink(0).AlignItems(ui.Center).Gap(7).Padding(0, 14).
+			MinHeight(28).Shrink(0).AlignItems(ui.Center).Gap(7).Padding(0, 14).
 			Background(paperRaised).
 			Transition(paneFade(c)).Children(func() {
 			ui.Icon(c, iconCheck).Size(12, 12).TextColor(moss).Shrink(0).AccessHidden(true)
@@ -324,7 +314,7 @@ func (a *nativeApp) view(c *ui.Context) {
 		})
 	}
 	if line, tone := a.backupStatus(); line != "" {
-		ui.Text(c, line).Height(28).Shrink(0).Padding(4, 14).
+		ui.Text(c, line).MinHeight(28).Shrink(0).Padding(4, 14).
 			TextColor(tone).Background(paperRaised).SingleLine().Tooltip(line)
 	}
 	if a.narrow && a.railOpen {
@@ -334,7 +324,7 @@ func (a *nativeApp) view(c *ui.Context) {
 
 // paneSplitter draws an interactive vertical resize handle between columns.
 // Double-clicking resets the column width to its default.
-func (a *nativeApp) paneSplitter(c *ui.Context, key string, w *float32, def, minW, maxW float32, drawLine bool) {
+func (a *nativeApp) paneSplitter(c *ui.Context, key string, w *float32, actual, def, minW, maxW float32, drawLine bool) {
 	width := float32(cardGap)
 	if drawLine {
 		width = 4
@@ -353,18 +343,18 @@ func (a *nativeApp) paneSplitter(c *ui.Context, key string, w *float32, def, min
 		split.BorderStartWidth(1).BorderColor(hairline)
 	}
 	if dx, _, ok := split.Dragged(); ok {
-		*w = min(max(*w+direction*dx, minW), maxW)
+		*w = min(max(actual+direction*dx, minW), maxW)
 	}
 	if split.Shortcut(0, ui.KeyLeft) {
-		*w = min(max(*w-direction*step, minW), maxW)
+		*w = min(max(actual-direction*step, minW), maxW)
 	}
 	if split.Shortcut(0, ui.KeyRight) {
-		*w = min(max(*w+direction*step, minW), maxW)
+		*w = min(max(actual+direction*step, minW), maxW)
 	}
 	if split.DoubleClicked() || split.Shortcut(0, ui.KeyHome) {
 		*w = min(max(def, minW), maxW)
 	}
-	split.Range(float64(minW), float64(maxW), float64(*w)).Step(float64(step)).Value(fmt.Sprintf("%.0f DIP", *w))
+	split.Range(float64(minW), float64(maxW), float64(actual)).Step(float64(step)).Value(fmt.Sprintf("%.0f DIP", actual))
 	if split.Hovered() || split.Pressed() || split.FocusVisible() {
 		split.Background(routeBlue.Alpha(0.24))
 	}
@@ -389,7 +379,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 		// The list column is fixed and narrow. At enlarged text or its minimum
 		// width, the two labelled actions would push Settings out of the pane,
 		// so they fall back to their icons with the same tooltips and chords.
-		compact := designPreferences.TextScale > 1.2 || a.listW < listWidth
+		compact := designPreferences.TextScale > 1.2 || a.panes.list < listWidth
 		ui.Column(c).Padding(0, 0, 4, 0).Gap(4).Children(func() {
 			ui.Row(c).Height(headerH).Padding(0, 12, 0, leftPad).Gap(4).
 				AlignItems(ui.Center).DragWindow().Children(func() {
@@ -405,25 +395,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 						a.railOpen = true
 					}
 				}
-				if compact {
-					if iconButton(c, "top-new-note", iconPlus, "New note", "Create a new note (Cmd/Ctrl+N)").
-						KeyShortcuts(ui.Cmd, ui.KeyN).Clicked() {
-						a.newNote()
-					}
-					if chromeButton(c, "Ask").Label("Ask").Tooltip("Ask across your notes (Cmd/Ctrl+Shift+A)").
-						KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA).Clicked() {
-						a.toggleAsk()
-					}
-				} else {
-					if toolbarIconButton(c, "top-new-note", iconPlus, "New note", "New note", "Create a new note (Cmd/Ctrl+N)").
-						KeyShortcuts(ui.Cmd, ui.KeyN).Clicked() {
-						a.newNote()
-					}
-					if toolbarIconButton(c, "top-ask", iconAsk, "Ask", "Ask", "Ask across your notes (Cmd/Ctrl+Shift+A)").
-						KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA).Clicked() {
-						a.toggleAsk()
-					}
-				}
+				a.noteToolbarActions(c, compact)
 				if iconButton(c, "top-settings", iconSettings, "Settings", "Sync target, master password and clipper token (Cmd/Ctrl+,)").
 					KeyShortcuts(ui.Cmd, ui.KeyComma).Clicked() {
 					a.openSettings()
@@ -460,21 +432,31 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 		}
 		a.searchField(c, t)
 		ui.Spacer(c)
-		primary := primaryAction(c, "New note").KeyShortcuts(ui.Cmd, ui.KeyN)
-		if a.narrow {
-			primary.Label("New note")
-		}
-		if primary.Clicked() {
-			a.newNote()
-		}
-		if chromeButton(c, "Ask").KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA).Clicked() {
-			a.toggleAsk()
-		}
+		a.noteToolbarActions(c, false)
 		if iconButton(c, "narrow-settings", iconSettings, "Settings", "Sync target, master password and clipper token").
 			KeyShortcuts(ui.Cmd, ui.KeyComma).Clicked() {
 			a.openSettings()
 		}
 	})
+}
+
+// noteToolbarActions keeps New note primary and Ask secondary at both widths.
+func (a *nativeApp) noteToolbarActions(c *ui.Context, compact bool) {
+	var create, ask ui.Element
+	if compact {
+		create = primaryAction(c.Key("top-new-note"), "").Size(28, 28).Padding(0)
+		create.Children(func() { ui.Icon(c, iconPlus).Size(15, 15) })
+		ask = iconButton(c, "top-ask", iconAsk, "Ask", "Ask across your notes (Cmd/Ctrl+Shift+A)")
+	} else {
+		create = primaryAction(c.Key("top-new-note"), "New note")
+		ask = chromeButton(c.Key("top-ask"), "Ask")
+	}
+	if create.Label("New note").Tooltip("Create a new note (Cmd/Ctrl+N)").KeyShortcuts(ui.Cmd, ui.KeyN).Clicked() {
+		a.newNote()
+	}
+	if ask.Label("Ask").Tooltip("Ask across your notes (Cmd/Ctrl+Shift+A)").KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA).Clicked() {
+		a.toggleAsk()
+	}
 }
 
 // mark is the folded-ribbon J monogram beside the Humanist wordmark.
@@ -647,33 +629,38 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 	st := a.syncState()
 	notice := syncNoticeFor(st)
 
-	ui.Row(c).Height(32).Shrink(0).AlignItems(ui.Center).Gap(8).Padding(0, 12).
+	textW, _ := c.MeasureText(0, ui.Span{Text: notice.Line, Size: sizeSmall})
+	ui.Row(c).MinHeight(32).Shrink(0).Wrap().AlignItems(ui.Center).Gap(8).Padding(3, 12).
 		BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).Children(func() {
-		dot := ui.Box(c).Size(7, 7).Radius(3.5).Shrink(0)
-		dot.Background(dot.AnimateColor("state", statusDotColor(st, notice), motionFade))
-		line := ui.Text(c, notice.Line).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().MinWidth(0).Grow(1)
-		if notice.Hint != "" {
-			dot.Label(notice.Hint).Tooltip(notice.Hint)
-			line.Tooltip(notice.Hint)
-		}
-		if !st.Enabled {
-			if footerAction(c, "Set up sync", "Choose a sync target").Clicked() {
-				a.openSettings()
+		ui.Row(c).MinWidth(min(textW+16, a.panes.list-24)).Grow(1).Gap(8).AlignItems(ui.Center).Children(func() {
+			dot := ui.Box(c).Size(7, 7).Radius(3.5).Shrink(0)
+			dot.Background(dot.AnimateColor("state", statusDotColor(st, notice), motionFade))
+			line := ui.Text(c, notice.Line).FontSize(sizeSmall).TextColor(inkSoft).MinWidth(0).Grow(1)
+			if notice.Hint != "" {
+				dot.Label(notice.Hint).Tooltip(notice.Hint)
+				line.Tooltip(notice.Hint)
 			}
-		} else {
-			if notice.Err {
-				if footerAction(c, "Details…", "Show sync error and recovery instructions").Clicked() {
-					a.syncDetailsOpen = true
+		})
+		ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
+			if !st.Enabled {
+				if footerAction(c, "Set up sync", "Choose a sync target").Clicked() {
+					a.openSettings()
 				}
-				if st.Kind == syncFailureAuth || st.Kind == syncFailureTarget {
-					return
+			} else {
+				if notice.Err {
+					if footerAction(c, "Details…", "Show sync error and recovery instructions").Clicked() {
+						a.syncDetailsOpen = true
+					}
+					if st.Kind == syncFailureAuth || st.Kind == syncFailureTarget {
+						return
+					}
+				}
+				if iconButton(c, "footer-sync-now", iconSync, "Sync now", "Synchronize now (Cmd/Ctrl+R)").
+					KeyShortcuts(ui.Cmd, ui.KeyR).Disabled(st.Running || st.Pending).Clicked() {
+					a.syncNow()
 				}
 			}
-			if iconButton(c, "footer-sync-now", iconSync, "Sync now", "Synchronize now (Cmd/Ctrl+R)").
-				KeyShortcuts(ui.Cmd, ui.KeyR).Disabled(st.Running || st.Pending).Clicked() {
-				a.syncNow()
-			}
-		}
+		})
 	})
 }
 
@@ -711,7 +698,7 @@ func (a *nativeApp) chosenRail() string {
 // the counts in mono at the end of each row.
 func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 	defer a.metrics.observe(spanUIRailPane, time.Now())
-	w := a.railW
+	w := a.panes.rail
 	if w <= 0 || a.narrow {
 		w = railWidth
 	}
@@ -1049,7 +1036,7 @@ func (a *nativeApp) railOverlay(c *ui.Context, t *ui.Theme) {
 		// inside it paints, and the rest of the row is the way out, as a
 		// backdrop is for a dialog. Sliding the rail itself, rather than an
 		// absolutely placed panel, keeps the list behind it laid out as it is.
-		top := float32(0)
+		top := c.TitleBar().Height
 		if windowsChrome {
 			// The drawer slides below the titlebar instead of trapping it
 			// behind a full-window backdrop.
@@ -1058,7 +1045,7 @@ func (a *nativeApp) railOverlay(c *ui.Context, t *ui.Theme) {
 		scrim := inkNavy.Alpha(0.24 * v)
 		back.Absolute().Left(0).Top(top).Right(0).Bottom(0).
 			Background(scrim)
-		panel.Absolute().Left(0).Top(top).Right(0).Bottom(0).
+		panel.Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Background(ui.Transparent).Radius(0)
 		panel.Children(func() {
 			ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
@@ -1085,7 +1072,7 @@ func (a *nativeApp) railOverlay(c *ui.Context, t *ui.Theme) {
 // rows are chosen, and the rows themselves.
 func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 	defer a.metrics.observe(spanUINotesPane, time.Now())
-	width := a.listW
+	width := a.panes.list
 	if width <= 0 {
 		width = listWidth
 	}
@@ -1112,28 +1099,23 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 			if sortButton.Clicked() {
 				a.sortOpen = !a.sortOpen
 			}
-			a.menu(c, sortButton, &a.sortOpen, "sort", 190, func() { a.sortMenu(c, t) })
+			choiceMenu(c, sortButton, &a.sortOpen, "sort", "Sort by", 190, func(opening bool) { a.sortMenu(c, opening) })
 		})
 		if n := a.selection.Len(); n > 1 {
 			ui.Row(c).Key("bulk-bar").Padding(2, 12, 6, 12).Gap(4).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf("%d selected", n)).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).
 					TextColor(violet).Grow(1)
-				move := actionButton(c, "Move…").Label("Move selected notes").
-					Tooltip("Move the selected notes")
-				move.Padding(4, 8)
+				move := iconButton(c, "bulk-move-button", iconMove, "Move selected notes", "Move selected notes…")
 				if move.Clicked() {
 					a.moveFilter = ""
 					a.bulkMoveOpen = !a.bulkMoveOpen
 				}
 				a.menu(c, move, &a.bulkMoveOpen, "bulk-move", 240, func() { a.bulkMoveMenu(c, t) })
-				deleteBtn := actionButton(c, "Delete…").Label("Delete selected notes").
-					Tooltip("Delete the selected notes")
-				deleteBtn.Padding(4, 8)
+				deleteBtn := iconButton(c, "bulk-delete-button", iconTrash, "Delete selected notes", "Delete selected notes…")
 				if deleteBtn.Clicked() {
 					a.confirmBulkDelete = true
 				}
-				clear := actionButton(c, "Clear").Label("Clear selection")
-				clear.Padding(4, 8)
+				clear := iconButton(c, "bulk-clear", iconClose, "Clear selection", "Clear selection")
 				if clear.Clicked() {
 					a.selection.Clear()
 				}
@@ -1649,16 +1631,18 @@ func paneBody(c *ui.Context, key string) ui.Element {
 // syntax a notes app uses most, inserted at the caret by the editor itself.
 func (a *nativeApp) writingTools(c *ui.Context) {
 	pad := a.contentPadding()
-	ui.Row(c.Key("writing-tools")).Shrink(0).Padding(2, pad, 0, pad).Gap(2).
+	ui.Row(c.Key("writing-tools")).Shrink(0).Padding(2, pad, 0, pad).Gap(4).
 		AlignItems(ui.Center).Children(func() {
-		for _, tool := range []struct{ text, label, insert string }{
-			{"H2", "Insert heading", "## "},
-			{"•", "Insert bullet", "- "},
-			{"☐", "Insert to-do", "- [ ] "},
-			{"❝", "Insert quote", "> "},
+		for _, tool := range []struct {
+			icon *ui.SVG
+			label, insert string
+		}{
+			{iconHeading, "Insert heading", "## "},
+			{iconBulletList, "Insert bullet", "- "},
+			{iconCheckbox, "Insert to-do", "- [ ] "},
+			{iconQuote, "Insert quote", "> "},
 		} {
-			btn := actionButton(c, tool.text).Label(tool.label).Tooltip(tool.label)
-			btn.Padding(1, 7).Radius(radiusControl)
+			btn := iconButton(c, tool.label, tool.icon, tool.label, tool.label)
 			if btn.Clicked() {
 				a.pendingInsert = tool.insert
 			}
@@ -1738,95 +1722,102 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	}
 
 	var move, tags ui.Element
-	ui.Row(c).Padding(12, pad, 4, pad).Gap(6).AlignItems(ui.Center).Children(func() {
-		if a.narrow {
-			if iconButton(c, "narrow-back-notes", iconChevronLeft, "Back to notes", "Back to the note list").Clicked() {
-				a.flush()
-				a.narrowEditor = false
-				a.selectedNote = -1
+	row := ui.Row(c).Padding(12, pad, 4, pad).Gap(6).AlignItems(ui.Center).Justify(ui.SpaceBetween)
+	if a.panes.editor < scaledText(c, 360) {
+		row.Column().AlignItems(ui.Stretch)
+	}
+	row.Children(func() {
+		ui.Row(c).MinWidth(0).Shrink(1).Gap(6).AlignItems(ui.Center).Children(func() {
+			if a.narrow {
+				if iconButton(c, "narrow-back-notes", iconChevronLeft, "Back to notes", "Back to the note list").Clicked() {
+					a.flush()
+					a.narrowEditor = false
+					a.selectedNote = -1
+				}
 			}
-		}
-		nbName := "Unfiled"
-		if nb := a.notebookByID(a.note.ParentID); nb != nil {
-			nbName = clip(nb.Title, 22)
-		}
-		// No Grow: each pill hugs its text instead of splitting the row in
-		// half and leaving a hollow bar.
-		move = contextPill(c, "hdr-move", iconFolder, nbName, "Move note", "Move to another notebook").Shrink(1).MinWidth(0)
-		if move.Clicked() {
-			a.moveFilter = ""
-			a.moveOpen = !a.moveOpen
-		}
+			nbName := "Unfiled"
+			if nb := a.notebookByID(a.note.ParentID); nb != nil {
+				nbName = clip(nb.Title, 22)
+			}
+			// No Grow: each pill hugs its text instead of splitting the row in
+			// half and leaving a hollow bar.
+			move = contextPill(c, "hdr-move", iconFolder, nbName, "Move note", "Move to another notebook").Shrink(1).MinWidth(0)
+			if move.Clicked() {
+				a.moveFilter = ""
+				a.moveOpen = !a.moveOpen
+			}
 
-		if len(a.noteTags) == 0 {
-			// Nothing to show yet: a quiet ghost trigger, not a bordered pill
-			// whose weight competes with the notebook name.
-			tags = chromeButton(c, "+ Tag")
-			tags.Label("Note tags").Tooltip("Add tags to this note")
-		} else {
-			tagLabel := "# " + clip(a.noteTags[0].Title, 18)
-			if len(a.noteTags) == 2 {
-				tagLabel = "# " + clip(a.noteTags[0].Title, 12) + " · " + clip(a.noteTags[1].Title, 12)
-			} else if len(a.noteTags) > 2 {
-				tagLabel = fmt.Sprintf("# %s +%d", clip(a.noteTags[0].Title, 14), len(a.noteTags)-1)
+			if len(a.noteTags) == 0 {
+				// Nothing to show yet: a quiet ghost trigger, not a bordered pill
+				// whose weight competes with the notebook name.
+				tags = chromeButton(c.Key("hdr-tags"), "+ Tag")
+				tags.Label("Note tags").Tooltip("Add tags to this note")
+			} else {
+				tagLabel := "# " + clip(a.noteTags[0].Title, 18)
+				if len(a.noteTags) == 2 {
+					tagLabel = "# " + clip(a.noteTags[0].Title, 12) + " · " + clip(a.noteTags[1].Title, 12)
+				} else if len(a.noteTags) > 2 {
+					tagLabel = fmt.Sprintf("# %s +%d", clip(a.noteTags[0].Title, 14), len(a.noteTags)-1)
+				}
+				tags = contextPill(c, "hdr-tags", iconTag, tagLabel, "Note tags", "Tags on this note").Shrink(1).MinWidth(0)
 			}
-			tags = contextPill(c, "hdr-tags", iconTag, tagLabel, "Note tags", "Tags on this note").Shrink(1).MinWidth(0)
-		}
-		if tags.Clicked() {
-			a.tagFilter = ""
-			a.tagMenuOpen = !a.tagMenuOpen
-		}
+			if tags.Clicked() {
+				a.tagFilter = ""
+				a.tagMenuOpen = !a.tagMenuOpen
+			}
 
-		// A todo shows its state here and can be checked off in place; the ⋯
-		// menu converts a regular note into one.
-		if a.note.IsTodo != 0 {
-			done := a.note.TodoCompleted != 0
-			todoText := "☐ To-do"
-			if done {
-				todoText = "☑ Done"
+			// A todo shows its state here and can be checked off in place; the ⋯
+			// menu converts a regular note into one.
+			if a.note.IsTodo != 0 {
+				done := a.note.TodoCompleted != 0
+				todoText := "☐ To-do"
+				if done {
+					todoText = "☑ Done"
+				}
+				pill := chromeButton(c, todoText)
+				pill.Label("Todo").Tooltip("Toggle task done")
+				if done {
+					pill.Background(violet.Alpha(0.18)).Border(1, violet.Alpha(0.38))
+				}
+				if pill.Clicked() {
+					a.setTodoCompleted(a.note.ID, !done)
+				}
 			}
-			pill := chromeButton(c, todoText)
-			pill.Label("Todo").Tooltip("Toggle task done")
-			if done {
-				pill.Background(violet.Alpha(0.18)).Border(1, violet.Alpha(0.38))
-			}
-			if pill.Clicked() {
-				a.setTodoCompleted(a.note.ID, !done)
-			}
-		}
 
-		ui.Spacer(c)
-		if !a.narrow {
-			words := a.bodyWordCount()
-			wordUnit := "words"
-			if words == 1 {
-				wordUnit = "word"
+		})
+		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Justify(ui.End).Children(func() {
+			if !a.narrow && a.panes.editor >= scaledText(c, 480) {
+				words := a.bodyWordCount()
+				wordUnit := "words"
+				if words == 1 {
+					wordUnit = "word"
+				}
+				meta := fmt.Sprintf("%s · %d %s", noteTime(a.note.UpdatedTime), words, wordUnit)
+				if a.railOpen {
+					meta = noteTime(a.note.UpdatedTime)
+				}
+				ui.Text(c, meta).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).
+					TextColor(inkSoft).SingleLine().Shrink(0)
 			}
-			meta := fmt.Sprintf("%s · %d %s", noteTime(a.note.UpdatedTime), words, wordUnit)
-			if a.railOpen {
-				meta = noteTime(a.note.UpdatedTime)
+
+			modeIcon := iconEdit
+			if a.editing {
+				modeIcon = iconEye
 			}
-			ui.Text(c, meta).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).
-				TextColor(inkSoft).SingleLine().Shrink(0)
-		}
+			// Reading and writing is the primary editor action, so it keeps a
+			// label instead of being one more symbol among four.
+			mode := toolbarIconButton(c, "hdr-mode", modeIcon, a.modeLabel(), a.modeLabel(), "Edit/Preview (Cmd/Ctrl+E)").
+				KeyShortcuts(ui.Cmd, ui.KeyE)
+			if mode.Clicked() {
+				a.toggleEdit()
+			}
 
-		modeIcon := iconEdit
-		if a.editing {
-			modeIcon = iconEye
-		}
-		// Reading and writing is the primary editor action, so it keeps a
-		// label instead of being one more symbol among four.
-		mode := toolbarIconButton(c, "hdr-mode", modeIcon, a.modeLabel(), a.modeLabel(), "Edit/Preview (Cmd/Ctrl+E)").
-			KeyShortcuts(ui.Cmd, ui.KeyE)
-		if mode.Clicked() {
-			a.toggleEdit()
-		}
-
-		more := iconButton(c, "note-actions", iconMore, "Note actions", "More note actions")
-		if more.Clicked() {
-			a.noteMenuOpen = !a.noteMenuOpen
-		}
-		a.menu(c, more, &a.noteMenuOpen, "note-actions", 200, func() { a.noteActionsMenu(c, t) })
+			more := iconButton(c, "note-actions", iconMore, "Note actions", "More note actions")
+			if more.Clicked() {
+				a.noteMenuOpen = !a.noteMenuOpen
+			}
+			a.menu(c, more, &a.noteMenuOpen, "note-actions", 200, func() { a.noteActionsMenu(c, t) })
+		})
 	})
 
 	// The title sits on the same 48px spine as the row above and the body below.
@@ -1835,7 +1826,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 			Placeholder("Untitled").
 			Label("Note title").
 			FontSize(sizeTitle).
-			Font(fontHeading).
+			Font(fontSans).
 			Padding(0).
 			Background(ui.Transparent).
 			Border(0, ui.Transparent).
@@ -1847,7 +1838,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	})
 
 	if a.note.IsConflict != 0 {
-		ui.Row(c).Padding(4, 48, 4, 48).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(4, pad, 4, pad).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
 			chip := ui.Row(c).Gap(4).AlignItems(ui.Center).Radius(radiusControl).
 				Border(1, amberInk).Padding(2, 8).Shrink(0)
 			chip.Children(func() {
@@ -1881,7 +1872,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	}
 	// These actions may clear a.note. Build them after the last dereference.
 	a.menu(c, move, &a.moveOpen, "move", 240, func() { a.moveMenu(c, t) })
-	a.menu(c, tags, &a.tagMenuOpen, "note-tags", 240, func() { a.tagMenu(c, t) })
+	choiceMenu(c, tags, &a.tagMenuOpen, "note-tags", "Tags on this note", 240, func(opening bool) { a.tagMenu(c, opening) })
 }
 
 // noteTime is the header and list row's compact stamp: the time for today's
@@ -1970,6 +1961,10 @@ func shortcutN() string {
 // panel with the popover shadow, fading and rising once as it opens, placed
 // below its anchor.
 func (a *nativeApp) menu(c *ui.Context, anchor ui.Element, open *bool, key string, width float32, fn func()) ui.Element {
+	return menuPanel(c, anchor, open, key, width, func(ui.Element) { fn() })
+}
+
+func menuPanel(c *ui.Context, anchor ui.Element, open *bool, key string, width float32, build func(ui.Element)) ui.Element {
 	if !*open {
 		return ui.Element{}
 	}
@@ -1977,13 +1972,33 @@ func (a *nativeApp) menu(c *ui.Context, anchor ui.Element, open *bool, key strin
 		panel.Padding(6).Gap(2).MinWidth(width)
 		panelStyle(panel, width)
 		panelIn(panel)
-		fn()
+		build(panel)
+	})
+}
+
+// Choice menus own the arrow keys while open. A click outside leaves focus
+// with the clicked control; a choice or Escape returns it to the opener.
+func choiceMenu(c *ui.Context, anchor ui.Element, open *bool, key, name string, width float32, build func(bool)) {
+	anchor.HasPopup(ui.PopupMenu).Expanded(*open)
+	menuPanel(c, anchor, open, key, width, func(panel ui.Element) {
+		panel.Role(ui.RoleMenu).Label(name).FocusGroup(ui.Vertical)
+		opened := ui.Local(panel, "opened", func() bool { return false })
+		build(!*opened && anchor.FocusVisible())
+		*opened = true
+		if panel.OverlayShortcut(0, ui.KeyEscape) {
+			*open = false
+		}
+		if !*open {
+			anchor.Focus()
+		} else if panel.FocusLeft() {
+			*open = false
+		}
 	})
 }
 
 // sortMenu sets the note-list order. The default is updated_time descending,
 // as before; the choice is per-window state, not a saved setting.
-func (a *nativeApp) sortMenu(c *ui.Context, t *ui.Theme) {
+func (a *nativeApp) sortMenu(c *ui.Context, opening bool) {
 	options := []struct {
 		label string
 		value string
@@ -1998,7 +2013,11 @@ func (a *nativeApp) sortMenu(c *ui.Context, t *ui.Theme) {
 	label(c, "Sort by")
 	for _, opt := range options {
 		chosen := a.sort == opt.value
-		if menuItem(c, "sort:"+opt.value, opt.label, chosen) {
+		row := labelledMenuRow(c, "sort:"+opt.value, opt.label, chosen).Role(ui.RoleMenuItemRadio).Checked(chosen)
+		if opening && chosen {
+			row.Focus()
+		}
+		if row.Clicked() {
 			a.sortOpen = false
 			if !chosen {
 				a.sort = opt.value
@@ -2010,16 +2029,18 @@ func (a *nativeApp) sortMenu(c *ui.Context, t *ui.Theme) {
 
 // tagMenu toggles the tags of the open note. The menu stays open so several
 // tags can be added in one go.
-func (a *nativeApp) tagMenu(c *ui.Context, t *ui.Theme) {
+func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
 	label(c, "Tags on this note")
 	if len(a.tags) == 0 {
 		ui.Text(c, "No tags yet").FontSize(sizeSmall).TextColor(inkSoft).Padding(4, 6)
 	} else {
+		focusFirst := false
 		if len(a.tags) > 1 {
-			ui.TextInput(c.Key("tag-filter"), &a.tagFilter).
+			filter := ui.TextInput(c.Key("tag-filter"), &a.tagFilter).
 				Placeholder("Filter tags…").
 				Label("Filter tags").
 				Width(228)
+			focusFirst = filter.Shortcut(0, ui.KeyDown)
 		}
 		needle := strings.ToLower(strings.TrimSpace(a.tagFilter))
 		filtered := make([]*models.Tag, 0, len(a.tags))
@@ -2037,11 +2058,23 @@ func (a *nativeApp) tagMenu(c *ui.Context, t *ui.Theme) {
 			}
 			ui.Scroll(c).Width(228).Height(height).Children(func() {
 				ui.Column(c).Gap(2).Children(func() {
-					for _, tag := range filtered {
+					initial := 0
+					if opening {
+						for i, tag := range filtered {
+							if a.hasNoteTag(tag.ID) {
+								initial = i
+								break
+							}
+						}
+					}
+					for i, tag := range filtered {
 						on := a.hasNoteTag(tag.ID)
 						this := tag
 						row := menuRow(c, "note-tag:"+tag.ID, on)
-						row.Label("Tag: " + this.Title)
+						row.Label("Tag: " + this.Title).Role(ui.RoleMenuItemCheckBox).Checked(on)
+						if opening && i == initial || focusFirst && i == 0 {
+							row.Focus()
+						}
 						clicked := row.Clicked()
 						row.Children(func() {
 							ui.Text(c, this.Title).Grow(1).SingleLine()
@@ -2058,7 +2091,11 @@ func (a *nativeApp) tagMenu(c *ui.Context, t *ui.Theme) {
 		}
 	}
 	ui.Divider(c)
-	if menuItem(c, "note-tag:new", "New tag…", false) {
+	newTag := labelledMenuRow(c, "note-tag:new", "New tag…", false).Role(ui.RoleMenuItem)
+	if opening && len(a.tags) == 0 {
+		newTag.Focus()
+	}
+	if newTag.Clicked() {
 		a.openNewTagForNote()
 	}
 }
@@ -2139,15 +2176,18 @@ func (a *nativeApp) bulkMoveMenu(c *ui.Context, t *ui.Theme) {
 
 // menuItem is one row of a menu. It returns whether the row was clicked.
 func menuItem(c *ui.Context, key, text string, chosen bool) bool {
-	row := menuRow(c, key, chosen)
-	clicked := row.Clicked()
+	return labelledMenuRow(c, key, text, chosen).Clicked()
+}
+
+func labelledMenuRow(c *ui.Context, key, text string, chosen bool) ui.Element {
+	row := menuRow(c, key, chosen).Label(text)
 	row.Children(func() {
 		ui.Text(c, text).Grow(1).SingleLine()
 		if chosen {
 			ui.Text(c, "✓").TextColor(violet)
 		}
 	})
-	return clicked
+	return row
 }
 
 type paletteEntry struct {
@@ -2265,23 +2305,27 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 
 	a.modal(c, "palette", &a.paletteOpen, func() {
 		var entries []paletteEntry
+		var input ui.Element
+		var reveal bool
 		ui.Column(c).Width(480).Gap(8).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(4, 8).
 				Background(paperSunken).Border(1, hairlineStrong).Radius(radiusControl).Children(func() {
 				ui.Icon(c, iconSearch).Size(15, 15).TextColor(inkSoft).Shrink(0)
-				in := ui.TextInput(c.Key("palette-input"), &a.paletteQuery).
+				input = ui.TextInput(c.Key("palette-input"), &a.paletteQuery).
 					Placeholder("Type a note title or command…").
 					Label("Command palette search").
+					Role(ui.RoleComboBox).HasPopup(ui.PopupListBox).Expanded(true).
 					Background(ui.Transparent).
 					Padding(4, 2).
 					Grow(1).
 					AutoFocus()
 				if a.paletteFocus {
-					in.Focus()
+					input.Focus()
 					a.paletteFocus = false
 				}
-				if in.Changed() {
+				if input.Changed() {
 					a.paletteIndex = 0
+					reveal = true
 				}
 				// Entrance and hover frames reuse the results. A query change,
 				// save, or library refresh invalidates them.
@@ -2292,18 +2336,29 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 				entries = a.paletteEntries
 				if a.paletteIndex >= len(entries) {
 					a.paletteIndex = max(0, len(entries)-1)
+					reveal = true
 				}
 				if c.Shortcut(0, ui.KeyDown) && len(entries) > 0 {
 					a.paletteIndex = min(a.paletteIndex+1, len(entries)-1)
+					reveal = true
 				} else if c.Shortcut(0, ui.KeyUp) && len(entries) > 0 {
 					a.paletteIndex = max(a.paletteIndex-1, 0)
+					reveal = true
 				}
-				if in.Submitted() && a.paletteIndex >= 0 && a.paletteIndex < len(entries) {
+				if input.Submitted() && a.paletteIndex >= 0 && a.paletteIndex < len(entries) {
 					entries[a.paletteIndex].run()
 				}
 			})
 
-			ui.Scroll(c.Key("palette-results")).MaxHeight(320).Children(func() {
+			results := ui.Scroll(c.Key("palette-results")).MaxHeight(320).Role(ui.RoleListBox).Label("Palette results")
+			input.Controls(results)
+			// A parked pointer must not replace the keyboard choice when the list scrolls.
+			x, y, inside := results.PointerPosition()
+			position := [2]float32{x, y}
+			previous := ui.Local(results, "pointer", func() [2]float32 { return position })
+			pointerMoved := inside && position != *previous
+			*previous = position
+			results.Children(func() {
 				ui.Column(c).Gap(2).Children(func() {
 					if len(entries) == 0 {
 						ui.Text(c, "No matching notes or commands").Padding(12, 10).FontSize(sizeSmall).TextColor(inkSoft)
@@ -2311,13 +2366,20 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 					}
 					for idx, item := range entries {
 						idx, item := idx, item
-						chosen := idx == a.paletteIndex
 						row := ui.Row(c.Key("palette:"+item.key)).AlignItems(ui.Center).Gap(8).
 							Padding(7, 10).Radius(radiusControl).Cursor(ui.CursorPointer).
-							Label(item.title)
-						chosenPill(row, chosen, row.Hovered())
-						if row.Hovered() {
+							Role(ui.RoleOption).Label(item.title).PositionInSet(idx+1, len(entries)).TabStop(false)
+						if pointerMoved && row.Hovered() && !reveal && a.paletteIndex != idx {
 							a.paletteIndex = idx
+							c.Invalidate()
+						}
+						chosen := idx == a.paletteIndex
+						chosenPill(row.Checked(chosen), chosen, row.Hovered())
+						if chosen {
+							input.ActiveDescendant(row)
+							if reveal {
+								row.ScrollIntoView()
+							}
 						}
 						if row.Clicked() {
 							item.run()

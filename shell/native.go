@@ -177,6 +177,7 @@ type nativeApp struct {
 	railOpen     bool
 	railW        float32
 	listW        float32
+	panes        paneWidths
 	// askRailCollapsed records that opening Ask temporarily hid the rail;
 	// closing Ask restores it.
 	askRailCollapsed bool
@@ -224,7 +225,7 @@ type nativeApp struct {
 	mdTheme             *markdown.Theme
 	mdThemeDark         bool
 	mdThemeWash         string
-	mdThemeInit         bool
+	mdThemeBodySize     float32
 	previewDoc          *parser.Document
 	previewRaw          string
 	previewBody         string
@@ -573,11 +574,17 @@ func (a *nativeApp) tagDialogs(c *ui.Context, t *ui.Theme) {
 			Label("Tag name").
 			Width(280).
 			AutoFocus()
+		if input.Changed() {
+			a.tagErr = ""
+		}
 		if input.Submitted() {
 			a.submitTag()
 		}
 		if a.tagErr != "" {
-			ui.Text(c, a.tagErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
+			message := ui.Text(c, a.tagErr).FontSize(scaledText(c, 12)).TextColor(t.Danger).Role(ui.RoleAlert)
+			if strings.TrimSpace(a.tagTitle) == "" {
+				input.Invalid(true).ErrorMessage(message)
+			}
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if actionButton(c, "Cancel").Clicked() {
@@ -1264,11 +1271,17 @@ func (a *nativeApp) notebookDialogs(c *ui.Context, t *ui.Theme) {
 			if parentChanged {
 				input.Focus()
 			}
+			if input.Changed() {
+				a.notebookErr = ""
+			}
 			if input.Submitted() {
 				a.submitNotebook()
 			}
 			if a.notebookErr != "" {
-				ui.Text(c, a.notebookErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
+				message := ui.Text(c, a.notebookErr).FontSize(scaledText(c, 12)).TextColor(t.Danger).Role(ui.RoleAlert)
+				if strings.TrimSpace(a.notebookTitle) == "" {
+					input.Invalid(true).ErrorMessage(message)
+				}
 			}
 			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 				if actionButton(c, "Cancel").Clicked() {
@@ -2447,7 +2460,7 @@ const previewVirtualizeRunes = 12000
 const previewEstimatedRowHeight = 500
 
 // previewChunk is one Markdown view of a virtualized preview: its source, the
-// byte where it starts in the full preview, and the block spacing in DIPs its
+// byte where it starts in the full preview, and the block spacing in ems its
 // first block loses by starting a new view.
 type previewChunk struct {
 	src   string
@@ -2545,7 +2558,7 @@ func previewChunksAbove(doc *parser.Document, src string, limit, threshold int, 
 	return pieces
 }
 
-// blockTop returns the top spacing in DIPs markdown.View gives cur after prev:
+// blockTop returns the top spacing in ems markdown.View gives cur after prev:
 // the block spacing, a heading's Bottom after it, and its Top before it.
 func blockTop(th *markdown.Theme, prev previewBlock, hasPrev bool, cur previewBlock) float32 {
 	if th == nil || !hasPrev {
@@ -2558,7 +2571,7 @@ func blockTop(th *markdown.Theme, prev previewBlock, hasPrev bool, cur previewBl
 	if cur.kind == parser.Heading && cur.level >= 1 && cur.level <= 6 {
 		top = max(top, th.Headings[cur.level-1].Top)
 	}
-	return top * th.FontSize
+	return top
 }
 
 // paragraphCuts returns the offsets in src where the block's paragraph can
@@ -2621,7 +2634,7 @@ func paragraphCuts(doc *parser.Document, src string, block, limit int) []int {
 // the current note body and palette without allocating a new Theme or
 // re-formatting unchanged Markdown on every frame.
 func (a *nativeApp) prepareMarkdownOptions() string {
-	if !a.mdThemeInit || a.mdThemeDark != a.dark || a.mdThemeWash != activeWash {
+	if a.mdThemeBodySize != sizeBody || a.mdThemeDark != a.dark || a.mdThemeWash != activeWash {
 		a.mdTheme = &markdown.Theme{
 			Font:           fontSans,
 			FontSize:       sizeBody,
@@ -2664,7 +2677,7 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 		}
 		a.mdThemeDark = a.dark
 		a.mdThemeWash = activeWash
-		a.mdThemeInit = true
+		a.mdThemeBodySize = sizeBody
 	}
 	if !a.previewReady || a.previewRaw != a.body {
 		a.previewRaw = a.body

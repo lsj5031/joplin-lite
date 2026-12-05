@@ -245,3 +245,68 @@ func TestWorkspaceSavedSearchTextScale(t *testing.T) {
 	app.query = ""
 	tt.Frame()
 }
+
+func TestWorkspaceEditorFloorAfterResizeAndDrag(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	n := addTestNote(t, service.New(db), "", "Writing space", "A note with a to-do and both header actions.")
+	app.showNote(n.ID)
+	app.setTodo(true)
+	app.editing, app.railOpen = true, true
+	app.railW, app.listW = railMaxWidth, listMaxWidth
+	tt := ui.NewTester(app.view, 1800, 800)
+	tt.SetSize(1024, 600)
+	tt.SetPreferences(ui.Preferences{TextScale: 2})
+	body, ok := tt.Find("Note body")
+	if !ok || body.W-2*app.contentPadding() < 310 {
+		t.Fatalf("text measure after resize: body=%+v padding=%v", body, app.contentPadding())
+	}
+	click(t, tt, "Note actions")
+	if !app.noteMenuOpen {
+		t.Fatal("narrowed card lost its overflow action")
+	}
+	tt.Key(0, ui.KeyEscape)
+	click(t, tt, "Preview")
+	if app.editing {
+		t.Fatal("narrowed card lost its mode switch")
+	}
+	tt.SetSize(1800, 800)
+	if app.panes.rail != railMaxWidth || app.panes.list != listMaxWidth {
+		t.Fatalf("resizing overwrote preferred widths: %+v", app.panes)
+	}
+	app.listW = listMinWidth
+	tt.SetSize(1024, 600)
+	split, _ := tt.Find("Note list width")
+	x := split.X + split.W/2
+	tt.Press(x, 300)
+	tt.Move(x+120, 300)
+	tt.Release(x+120, 300)
+	if app.panes.editor < minEditorWidth || app.listW <= listMinWidth || app.listW >= listMaxWidth {
+		t.Fatalf("drag failed to stop at the editor floor: list=%v panes=%+v", app.listW, app.panes)
+	}
+}
+
+func TestWorkspaceStatusAndDrawerAtEnlargedText(t *testing.T) {
+	forceMacChrome(t)
+	app, _ := openNativeTestApp(t)
+	app.listW = listMinWidth
+	app.saveErr = "Disk full while writing this note"
+	tt := ui.NewTester(app.view, 1280, 600)
+	setCaptureTitleBar(tt)
+	tt.SetPreferences(ui.Preferences{TextScale: 2})
+	errLine, ok := tt.Find(app.statusText())
+	if !ok || errLine.H < 38 || errLine.Y+errLine.H > 600.1 {
+		t.Fatalf("clipped save error: %+v", errLine)
+	}
+	state, _ := tt.Find("Local only")
+	action, _ := tt.Find("Set up sync")
+	if state.W < 100 || state.Y+state.H > action.Y || action.Y+action.H > errLine.Y {
+		t.Fatalf("sync status needs its own line: state=%+v action=%+v error=%+v", state, action, errLine)
+	}
+	tt.SetSize(900, 600)
+	click(t, tt, "Open notebooks")
+	screen(tt)
+	heading, ok := tt.Find("Notebooks")
+	if !ok || heading.Y < 46 {
+		t.Fatalf("drawer heading intersects titlebar: %+v", heading)
+	}
+}

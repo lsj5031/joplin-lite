@@ -26,7 +26,7 @@ func (a *nativeApp) previewContent(c *ui.Context) {
 				ui.Column(c).Grow(1).MaxWidth(contentMeasure).Children(func() {
 					var top float32
 					if row < len(a.previewChunkTops) {
-						top = a.previewChunkTops[row]
+						top = a.previewChunkTops[row] * a.mdTheme.FontSize
 					}
 					a.previewMarkdown(c, a.previewChunks[row], a.previewChunkStarts[row], top)
 				})

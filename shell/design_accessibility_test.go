@@ -95,6 +95,26 @@ func TestSharedSegmentedPickerKeyboard(t *testing.T) {
 	}
 }
 
+func TestAskScopeReflowsAtLargeText(t *testing.T) {
+	selected := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		applyPalette(false)
+		applyDesignPreferences(c)
+		c.SetTheme(designTheme())
+		segmentedControl(c, "Search scope", &selected, "This note", "Notebook", "All notes")
+	}, 292, 180)
+	tt.SetPreferences(ui.Preferences{TextScale: 2})
+	first, ok := tt.AccessByRole(ui.RoleRadio, "This note")
+	last, found := tt.AccessByRole(ui.RoleRadio, "All notes")
+	if !ok || !found || last.Bounds.Y < first.Bounds.Y+first.Bounds.H {
+		t.Fatalf("scope did not wrap in the 320 DIP pane: first=%v last=%v", first.Bounds, last.Bounds)
+	}
+	click(t, tt, "All notes")
+	if selected != 2 {
+		t.Fatalf("scope selection after reflow = %d", selected)
+	}
+}
+
 func TestFieldNotesThemeFollowsPreferences(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(map[bool]string{false: "light", true: "dark"}[dark], func(t *testing.T) {

@@ -28,7 +28,7 @@ func (a *nativeApp) uiReviewDialog(c *ui.Context, t *ui.Theme) {
 	bodyH := min(float32(560), max(float32(200), height-200))
 	a.modal(c, "ui-review", &a.uiReviewOpen, func() {
 		ui.Column(c).Width(panelW).Gap(12).Children(func() {
-			ui.Text(c, "UI review").FontSize(scaledText(c, 19)).Bold().
+			ui.Text(c, "UI review").FontSize(sizeBody).Bold().
 				Role(ui.RoleHeading).Level(2)
 			ui.Scroll(c.Key("ui-review-body")).Height(bodyH).Shrink(0).Children(func() {
 				ui.Column(c).Width(panelW - 32).PaddingEnd(14).Children(func() {

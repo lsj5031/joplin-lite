@@ -125,12 +125,10 @@ func (a *nativeApp) shortcutsDialog(c *ui.Context, t *ui.Theme) {
 		listH := min(float32(360), max(float32(160), height-320))
 		groups := shortcutGroups()
 		ui.Column(c).Width(panelW).Gap(12).Children(func() {
-			ui.Text(c, "Keyboard shortcuts").FontSize(scaledText(c, 19)).Bold().
+			ui.Text(c, "Keyboard shortcuts").FontSize(sizeBody).Bold().
 				Role(ui.RoleHeading).Level(2)
-			ui.Text(c, "Keys for this computer. Press Esc to close.").
-				FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 			ui.Scroll(c.Key("shortcuts-list")).Height(listH).Shrink(0).Children(func() {
-				if panelW < 460 {
+				if panelW < scaledText(c, 460) {
 					shortcutGroupStack(c, t, groups, 14)
 					return
 				}
@@ -147,7 +145,7 @@ func (a *nativeApp) shortcutsDialog(c *ui.Context, t *ui.Theme) {
 					}
 				})
 			})
-			ui.Text(c, "Delete always asks first. While you are typing, the editor keeps its own delete keys.").
+			ui.Text(c, "While typing, Delete edits text.").
 				FontSize(sizeSmall).TextColor(t.TextMuted)
 			ui.Row(c).Justify(ui.End).Children(func() {
 				if primaryAction(c, "Done").AutoFocus().Clicked() {
@@ -179,7 +177,7 @@ func shortcutGroupStack(c *ui.Context, t *ui.Theme, groups []shortcutGroup, gap 
 func shortcutRow(c *ui.Context, entry shortcutEntry) {
 	ui.Row(c).MinHeight(26).AlignItems(ui.Center).Gap(12).Children(func() {
 		ui.Text(c, entry.action).FontSize(sizeUI).TextColor(inkNavy).
-			Grow(1).MinWidth(0).SingleLine()
+			Grow(1).MinWidth(0)
 		ui.Row(c).Shrink(0).Radius(radiusSmall).Border(1, hairlineStrong).
 			Padding(1, 7).Children(func() {
 			ui.Text(c, entry.keys).Font(fontMono).FontFeatures("tnum").

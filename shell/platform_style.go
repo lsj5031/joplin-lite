@@ -37,12 +37,7 @@ func (a *nativeApp) windowsTitleBar(c *ui.Context, t *ui.Theme) float32 {
 		ui.Spacer(c)
 		a.searchField(c, t)
 		ui.Spacer(c)
-		if primaryAction(c, "New note").KeyShortcuts(ui.Cmd, ui.KeyN).Clicked() {
-			a.newNote()
-		}
-		if chromeButton(c, "Ask").KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA).Clicked() {
-			a.toggleAsk()
-		}
+		a.noteToolbarActions(c, false)
 		if iconButton(c, "window-settings", iconSettings, "Settings", "Settings (Ctrl+,)").
 			KeyShortcuts(ui.Cmd, ui.KeyComma).Clicked() {
 			a.openSettings()

@@ -392,9 +392,9 @@ Joplin treats the missing values as defaults on import.
 ## Visual contract and capture scope
 
 [DESIGN.md](../DESIGN.md) describes Field Notes palette roles, spacing and platform
-exceptions. Native reading/writing use installed Avenir Next, falling back to
-bundled Overpass, at baseline 17 DIP / 1.6 line height; titles use installed Optima
-or Overpass at baseline 24 DIP. OS accessibility text scaling adjusts these
+exceptions. Note titles and body text use installed Avenir Next with bundled
+Overpass as the fallback. Titles start at 24 DIP and body text at 17 DIP with
+1.6 line height. OS accessibility text scaling adjusts these
 baselines. Writing and preview share a 700 DIP maximum content measure with
 responsive padding. Compact native rows show titles and timestamps; editor/Ask
 cards float over the wash with a subtle border/shadow. Windows paper cards stay

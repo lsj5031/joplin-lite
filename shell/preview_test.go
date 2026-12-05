@@ -32,6 +32,20 @@ func TestPreviewShortAndInlineBodiesUnsplit(t *testing.T) {
 	}
 }
 
+func TestOpenPreviewFollowsTextScale(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	note := addTestNote(t, app.svc, "", "Reading size", "An open paragraph")
+	app.showNote(note.ID)
+	tt := ui.NewTester(app.view, 1280, 800)
+	for _, scale := range []float32{1, 2, 1} {
+		tt.SetPreferences(ui.Preferences{TextScale: scale})
+		tt.Frame()
+		if !tt.HasText(note.Body) || app.md.Theme.FontSize != 17*scale {
+			t.Fatalf("preview at scale %g: want visible body at %g DIP", scale, 17*scale)
+		}
+	}
+}
+
 func manyParagraphFixture() string {
 	var b strings.Builder
 	for i := range 600 {

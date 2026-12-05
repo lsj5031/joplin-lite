@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -70,6 +69,7 @@ type askState struct {
 	contextText  string
 	maxText      string
 	settingsErr  string
+	invalidField string // key of the connection field rejected by draft validation
 	testNotice   string
 	testing      bool
 	connection   string
@@ -93,6 +93,9 @@ func newAskState() askState {
 func (a *nativeApp) toggleAsk() {
 	a.ask.open = !a.ask.open
 	if a.ask.open {
+		if a.narrow {
+			a.railOpen = false
+		}
 		a.focusBody, a.focusSearch = false, false
 		a.refreshAsk()
 		a.ask.questionFocus.Focus()
@@ -534,6 +537,7 @@ func (a *nativeApp) openAskSettings() {
 	a.ask.rememberKey = settings.RememberKey
 	a.ask.contextText = strconv.Itoa(settings.ContextWindow)
 	a.ask.maxText = strconv.Itoa(settings.MaxOutput)
+	a.ask.invalidField = ""
 	a.ask.settingsErr = ""
 	a.ask.testNotice = ""
 	a.ask.testing = false
@@ -541,21 +545,36 @@ func (a *nativeApp) openAskSettings() {
 }
 
 func (a *nativeApp) askSettingsDraft() (assistant.Settings, error) {
+	a.ask.invalidField = ""
 	settings := a.ask.settings
 	settings.APIKey = strings.TrimSpace(a.ask.key)
 	settings.RememberKey = a.ask.rememberKey
 	contextWindow, err := strconv.Atoi(strings.TrimSpace(a.ask.contextText))
 	if err != nil {
+		a.ask.invalidField = "ask-context"
 		return settings, fmt.Errorf("context window must be a number")
 	}
 	maxOutput, err := strconv.Atoi(strings.TrimSpace(a.ask.maxText))
 	if err != nil {
+		a.ask.invalidField = "ask-max-output"
 		return settings, fmt.Errorf("maximum output must be a number")
 	}
 	settings.ContextWindow = contextWindow
 	settings.MaxOutput = maxOutput
 	settings.Normalize()
 	if err := settings.Validate(); err != nil {
+		// Settings.Validate returns plain errors. Associate its field-specific
+		// messages here and leave provider or transport failures on the form.
+		switch message := err.Error(); {
+		case strings.HasPrefix(message, "the model base URL "):
+			a.ask.invalidField = "ask-base-url"
+		case strings.HasPrefix(message, "the model ID "):
+			a.ask.invalidField = "ask-model-id"
+		case strings.HasPrefix(message, "the context window "):
+			a.ask.invalidField = "ask-context"
+		case strings.HasPrefix(message, "the maximum output "):
+			a.ask.invalidField = "ask-max-output"
+		}
 		return settings, err
 	}
 	return settings, nil
@@ -587,9 +606,13 @@ func (a *nativeApp) testAskSettings() {
 			a.ask.connection = "Last test: connected to " + settings.ModelID + " · " + time.Now().Format("15:04")
 			if err != nil {
 				a.ask.settingsErr = err.Error()
+				a.ask.invalidField = ""
 				a.ask.connection = "Last test failed · " + clip(err.Error(), 110)
 			} else {
 				a.ask.testNotice = "Connection succeeded. Save to use this endpoint."
+				if a.ask.settingsOpen {
+					a.ask.announcement = a.ask.testNotice
+				}
 			}
 			if a.invalidate != nil {
 				a.invalidate()
@@ -627,17 +650,29 @@ func (a *nativeApp) saveAskSettings() {
 
 func (a *nativeApp) askSettingsDialog(c *ui.Context, t *ui.Theme) {
 	a.modal(c, "ask-settings", &a.ask.settingsOpen, func() {
+		var invalid ui.Element
+		field := func(key string, value *string) ui.Element {
+			input := ui.TextInput(c.Key(key), value)
+			if key == a.ask.invalidField {
+				if input.Changed() {
+					a.ask.invalidField, a.ask.settingsErr = "", ""
+				} else {
+					invalid = input
+				}
+			}
+			return input
+		}
 		ui.Text(c, "Ask model connection").FontSize(sizeBody).Bold()
 		ui.Text(c, "Questions and the note passages the agent reads are sent to this model endpoint, even when Joplin sync uses end-to-end encryption. The API key is never written to the note database.").
 			FontSize(sizeSmall).TextColor(inkSoft).MaxWidth(460)
 		ui.Scroll(c.Key("ask-settings-fields")).Width(480).MaxHeight(330).Children(func() {
 			label(c, "Base URL (OpenAI-compatible, usually ends in /v1)")
-			ui.TextInput(c.Key("ask-base-url"), &a.ask.settings.BaseURL).
+			field("ask-base-url", &a.ask.settings.BaseURL).
 				Label("Base URL (OpenAI-compatible, usually ends in /v1)").
 				Placeholder("http://127.0.0.1:8080/v1").
 				Width(460)
 			label(c, "Model ID")
-			ui.TextInput(c.Key("ask-model-id"), &a.ask.settings.ModelID).
+			field("ask-model-id", &a.ask.settings.ModelID).
 				Label("Model ID").
 				Placeholder("model-name").
 				Width(460)
@@ -653,12 +688,12 @@ func (a *nativeApp) askSettingsDialog(c *ui.Context, t *ui.Theme) {
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Column(c).Gap(4).Children(func() {
 					label(c, "Context window (tokens)")
-					ui.TextInput(c.Key("ask-context"), &a.ask.contextText).
+					field("ask-context", &a.ask.contextText).
 						Label("Context window (tokens)").Width(210)
 				})
 				ui.Column(c).Gap(4).Children(func() {
 					label(c, "Max output (tokens)")
-					ui.TextInput(c.Key("ask-max-output"), &a.ask.maxText).
+					field("ask-max-output", &a.ask.maxText).
 						Label("Max output (tokens)").Width(210)
 				})
 			})
@@ -672,7 +707,10 @@ func (a *nativeApp) askSettingsDialog(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, a.ask.testNotice).FontSize(sizeSmall).TextColor(inkNavy).MaxWidth(460)
 		}
 		if a.ask.settingsErr != "" {
-			ui.Text(c, a.ask.settingsErr).FontSize(sizeSmall).TextColor(signalRed).MaxWidth(460)
+			message := ui.Text(c, a.ask.settingsErr).FontSize(sizeSmall).TextColor(signalRed).MaxWidth(460).Role(ui.RoleAlert)
+			if invalid.Valid() {
+				invalid.Invalid(true).ErrorMessage(message)
+			}
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if actionButton(c, "Cancel").Clicked() {
@@ -690,21 +728,13 @@ func (a *nativeApp) askSettingsDialog(c *ui.Context, t *ui.Theme) {
 
 // askPanel is the collapsible native Ask surface. It never renders HTML; the
 // answer is text and verified citations are buttons that open their note.
-func (a *nativeApp) askPanel(c *ui.Context, _ *ui.Theme) {
+func (a *nativeApp) askPanel(c *ui.Context, width float32) {
 	panel := ui.Column(c).Shrink(0).Background(paperRaised)
-	windowWidth, _ := c.Size()
-	// Every row of the panel keeps the same 14 DIP gutter, so answers, controls
-	// and the composer share one measure instead of drifting 8 DIP apart.
-	innerWidth := a.ask.width - 28
+	innerWidth := max(1, width-28)
 	if a.narrow {
 		panel.Grow(1).MinWidth(0).Clip().BorderWidth(1, 0, 0, 0).BorderColor(hairline)
-		innerWidth = max(1, windowWidth-28)
 	} else {
-		if a.ask.width <= 0 {
-			a.ask.width = askPanelWidth
-		}
-		innerWidth = a.ask.width - 28
-		panel.Width(a.ask.width).Grow(1).MinHeight(0)
+		panel.Width(width).Grow(1).MinHeight(0)
 		// Same floating card treatment as the editor pane.
 		elevateCard(panel)
 	}
@@ -731,7 +761,7 @@ func (a *nativeApp) askPanel(c *ui.Context, _ *ui.Theme) {
 func (a *nativeApp) askHeader(c *ui.Context, innerWidth float32) {
 	var historyButton ui.Element
 	ui.Row(c).Height(44).Shrink(0).Padding(0, 10, 0, 14).AlignItems(ui.Center).Gap(2).Children(func() {
-		ui.Text(c, "Ask").Font(fontHeading).FontSize(scaledText(c, 18)).TextColor(inkNavy)
+		ui.Text(c, "Ask").FontSize(scaledText(c, 18)).TextColor(inkNavy)
 		if title := a.currentAskTitle(); title != "New chat" && (len(a.ask.messages) > 0 || a.ask.answer != "") {
 			ui.Text(c, title).FontSize(sizeSmall).TextColor(inkSoft).
 				SingleLine().MinWidth(0).Shrink(1).Padding(0, 0, 0, 8)
@@ -793,10 +823,9 @@ func (a *nativeApp) askEmpty(c *ui.Context, innerWidth float32) {
 			if a.ask.err != "" {
 				ui.Text(c, a.ask.err).FontSize(sizeSmall).TextColor(signalRed).MaxWidth(measure)
 			}
-			ui.Text(c, "Ask across your notes.").FontSize(sizeBody).TextColor(inkNavy).TextAlign(ui.Center)
-			ui.Text(c, "Answers are written from the notes in this scope and cite the ones they used.").
+			ui.Text(c, "Answers cite notes in the selected scope.").
 				FontSize(sizeUI).TextColor(inkSoft).MaxWidth(measure).TextAlign(ui.Center)
-			ui.Text(c, "Only readable, non-conflict notes are included. Notes never change.").
+			ui.Text(c, "Ask skips unreadable notes and conflicts. Your notes stay unchanged.").
 				FontSize(sizeLabel).TextColor(inkSoft).MaxWidth(measure).TextAlign(ui.Center)
 			if a.ask.notice != "" {
 				ui.Text(c, a.ask.notice).FontSize(sizeSmall).TextColor(inkSoft).MaxWidth(measure)
@@ -867,7 +896,7 @@ func (a *nativeApp) askTurn(c *ui.Context, index int, message assistant.Message,
 		ui.Text(c, "You").FontSize(sizeSmall).Bold().TextColor(inkSoft)
 		ui.Column(c).Width(innerWidth).Background(paperSunken).Radius(radiusControl).
 			Padding(8, 10).Children(func() {
-			ui.Text(c, message.Text).FontSize(scaledText(c, 15)).LineHeight(1.5).
+			ui.Text(c, message.Text).Font(fontSans).FontSize(scaledText(c, 15)).LineHeight(1.5).
 				TextColor(inkNavy).MaxWidth(innerWidth - 20)
 		})
 	}
@@ -937,25 +966,24 @@ func (a *nativeApp) askComposer(c *ui.Context, innerWidth float32, atBottom bool
 			box.Border(1, routeBlue)
 		}
 		ui.Row(c.Key("ask-composer-actions")).Gap(8).AlignItems(ui.Center).Children(func() {
-			shortcut := "Ctrl+Enter to send"
-			if runtime.GOOS == "darwin" {
-				shortcut = "⌘Enter to send"
+			mgr := a.askManager()
+			connected := mgr != nil && mgr.Configured()
+			if connected && !a.ask.busy {
+				kbdHint(c, shortcutKey("Enter"))
 			}
-			kbdHint(c, shortcut)
 			ui.Spacer(c)
 			if a.ask.busy {
 				if chromeButton(c, "Stop").Clicked() {
 					a.askStop()
 				}
 			}
-			mgr := a.askManager()
-			if mgr == nil || !mgr.Configured() {
+			if !connected {
 				if primaryAction(c, "Connect model").Clicked() {
 					a.openAskSettings()
 				}
 				return
 			}
-			if primaryAction(c, "Send").Disabled(a.ask.busy || a.ask.historyBusy || strings.TrimSpace(a.ask.input) == "").Clicked() {
+			if primaryAction(c, "Send").KeyShortcuts(ui.Cmd, ui.KeyEnter).Disabled(a.ask.busy || a.ask.historyBusy || strings.TrimSpace(a.ask.input) == "").Clicked() {
 				a.askSend()
 			}
 		})

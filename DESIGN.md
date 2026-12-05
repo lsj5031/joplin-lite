@@ -24,10 +24,9 @@ The native shell supports the light and dark palettes.
 
 ## Typography
 
-- **Optima** for editorial headings: regular weight, restrained tracking. Native note
-  titles start at 24 DIP.
-- **Avenir Next** for reading and writing: native body text starts at 17 DIP with
-  1.6 line height; controls 13–14 DIP; section labels, timestamps, counts and helper
+- **Optima** for the editorial wordmark and empty-vault welcome heading, in regular weight.
+- **Avenir Next** for note titles and body text. Titles start at 24 DIP and body text
+  at 17 DIP with 1.6 line height. Controls use 13–14 DIP. Section labels, timestamps, counts and helper
   text never fall below 12 DIP. These are baseline sizes subject to OS accessibility
   text scaling, not fixed physical pixels.
 - **CJK** glyphs missing from the reading, heading or code font use the platform's
@@ -39,7 +38,7 @@ The native shell supports the light and dark palettes.
 
 Optima and Avenir Next are requested from installed system fonts; Apple font files are never
 redistributed. Native builds fall back to bundled Overpass when those families are absent.
-Native controls/chrome use the platform UI font (default theme size 14 DIP on Windows,
+Native controls, chrome and the Ask panel heading use the platform UI font (default theme size 14 DIP on Windows,
 13 DIP on macOS); the Windows header uses that font too. OS scaling must preserve
 reachable controls and readable text.
 
@@ -115,14 +114,22 @@ use 96% light / 94% dark card color, becoming opaque with Reduce Transparency. T
 an intentional text-rendering exception.
 Transient menus/popovers use the shared elevated surface treatment.
 
-The [MyGO Glass guide](https://github.com/egoist/mygo/blob/main/docs/plugins/glass.md)
+Use a solid accent for the primary action and a solid danger fill for destructive
+confirmation. Secondary toolbar capsules may use Regular glass at rest. Quiet
+icon buttons reveal their lens on hover or press. Use the existing Remix Icon
+line set for familiar actions such as formatting, moving, and deleting. Each
+icon button has an accessible name and a tooltip. Keep visible words for scope
+choices, sync states, and confirmation actions.
+
+The [MyGO Glass guide](https://mygo.run/docs/plugins/glass)
 assigns Regular glass to readable bars/buttons/panels and Clear to content that brings
 its own contrast. Use glass for controls, selection and transient/navigation surfaces,
 not document text. The current native rail uses Clear; contrast across theme washes
 still needs visual review before changing its material. Extra app shadows are an
 application treatment: the guide's glass rim itself is shadowless. Adding more glass
 does not establish platform consistency. `Glass{Native: true}` samples a webview on
-supported Macs; this native workspace has no webview and uses shader glass.
+supported Macs. This workspace draws its controls with MyGO's cross-platform
+renderer on macOS, Windows, and Linux.
 
 The [Native UI index](https://github.com/egoist/mygo/blob/main/docs/ui/README.md)
 defines the native widget, focus, overlay and accessibility contracts. Consult the
@@ -138,8 +145,7 @@ decorative glow can remain above the wash.
 The pinned platform backends read macOS Reduce Transparency and Windows' transparency
 setting; Linux does not populate this preference. CPU pixel tests cover all six materials in light/dark and changing backdrops; they do not verify
 live OS preference toggles, Mica/vibrancy behavior or actual macOS rendering. Native
-backdrop requests are unchanged. Current-guide Clarity/native-webview-glass APIs are
-not available in this pin. See `shell/patches/README.md` for maintained patch details.
+backdrop requests are unchanged. See `shell/patches/README.md` for maintained patch details.
 
 The footer shows sync status in text. On failure, Details opens the error or the
 Dropbox reconnection instructions. Sync now stays available for retryable failures.

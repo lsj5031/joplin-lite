@@ -14,3 +14,12 @@ diff --git a/ui/tooltip.go b/ui/tooltip.go
  	}
  	var hover uint64
  	for _, id := range rt.hover {
+@@ -141,7 +143,7 @@ func (rt *engine) showTooltip(c *context) uint64 {
+ 		// A disabled element shows its tip under the pointer too, as
+ 		// AppKit's and GTK's do, to tell why it is disabled; it takes
+ 		// no click and no focus all the same.
+-		if s := rt.states[id]; s != nil && s.tip {
++		if s := rt.states[id]; s != nil && s.tip && (rt.modal == 0 || s.scope == rt.modal) {
+ 			hover = id
+ 			break
+ 		}

@@ -9,7 +9,7 @@ import (
 )
 
 func TestControlColorFeedback(t *testing.T) {
-	for _, name := range []string{"Action", "Primary", "Chrome", "Icon", "Toolbar", "Apply saved search Work", "Save current search", "Second", "Pill"} {
+	for _, name := range []string{"Action", "Primary", "Chrome", "Icon", "Toolbar", "Footer", "Apply saved search Work", "Save current search", "Second", "Pill"} {
 		t.Run(name, func(t *testing.T) {
 			app := &nativeApp{query: "tag:work", savedSearches: []savedSearch{{Name: "Work", Query: "tag:work"}}}
 			selected := 0
@@ -30,13 +30,15 @@ func TestControlColorFeedback(t *testing.T) {
 						iconButton(c, name, iconPlus, name, "")
 					case "Toolbar":
 						toolbarIconButton(c, name, iconPlus, "New", name, "")
+					case "Footer":
+						footerAction(c, name, "")
 					case "Second":
 						segmentedControl(c, "Pick", &selected, "First", name)
 					case "Pill":
 						row := ui.Row(c.Key(name)).Size(80, 28).Radius(radiusControl).Label(name)
 						chosenPill(row, chosen, row.Hovered())
 					default:
-						app.savedSearchMenu(c, c.Theme())
+						ui.Column(c).Background(paperRaised).Children(func() { app.savedSearchMenu(c, c.Theme()) })
 					}
 				})
 			}, 270, 170)

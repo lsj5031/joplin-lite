@@ -369,7 +369,7 @@ func underTheme(c *ui.Context, t func() *ui.Theme, make func() ui.Element) ui.El
 // never the sage selection or primary action.
 func dangerTheme() *ui.Theme {
 	t := designTheme()
-	t.Accent = signalRed
+	t.Accent = ui.Hex("#C8322B")
 	t.AccentHover = ui.Hex("#AD2A24")
 	t.AccentPressed = ui.Hex("#93231E")
 	t.AccentText = ui.Hex("#F9FAF5")
@@ -552,7 +552,7 @@ func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string) ui.E
 func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
 	btn := ui.ButtonBase(c.Key(key)).
 		MinHeight(28).
-		Padding(4, 11).
+		Padding(4, 9).
 		Gap(5).
 		Radius(14).
 		AlignItems(ui.Center).
@@ -577,7 +577,7 @@ func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip
 	fg = btn.AnimateColor("ink", fg, motionHover)
 	btn.Children(func() {
 		ui.Icon(c, icon).Size(13, 13).Shrink(0).TextColor(fg)
-		ui.Text(c, text).FontSize(sizeSmall).TextColor(inkNavy).SingleLine().MinWidth(0).Shrink(1)
+		ui.Text(c, text).TextColor(inkNavy).SingleLine().MinWidth(0).Shrink(1)
 	})
 	return btn
 }
@@ -710,7 +710,7 @@ func contextPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip strin
 func footerAction(c *ui.Context, text, tip string) ui.Element {
 	return actionButton(c, text).Label(text).Tooltip(tip).
 		Padding(3, 8).Radius(radiusControl).
-		Background(paperRaised.Alpha(0.92)).Border(1, hairlineStrong)
+		Border(1, hairlineStrong)
 }
 
 // chosenPill styles a sidebar row as a high-contrast rounded glass pill
@@ -750,7 +750,7 @@ func chosenPill(row ui.Element, chosen, hovered bool) ui.Element {
 // clearly. Hover, selection and ink crossfade over the shared 110ms response.
 func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ...string) bool {
 	parts := ui.SegmentedBase(c.Key("seg-track:"+groupLabel), selected, len(labels))
-	track := parts.Track.FillWidth().AlignItems(ui.Stretch).
+	track := parts.Track.FillWidth().Wrap().AlignItems(ui.Stretch).
 		Padding(3).Gap(4).Radius(radiusControl+2).
 		Background(paperSunken).Border(1, hairline).Label(groupLabel)
 	track.Children(func() {
@@ -779,7 +779,7 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 				seg.Border(1, violet.Alpha(0.50)).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.12))
 			}
 			seg.Children(func() {
-				lbl := ui.Text(c, text).FontSize(sizeSmall).SingleLine()
+				lbl := ui.Text(c, text)
 				if active {
 					lbl.FontWeight(600)
 				}
@@ -831,10 +831,12 @@ func panelStyle(p ui.Element, width float32) ui.Element {
 // primary action and focus (the Service Color Rule) — and the chosen row keeps
 // the violet selection tint.
 func menuRow(c *ui.Context, key string, chosen bool) ui.Element {
-	row := ui.Row(c.Key(key)).Padding(6, 10).Radius(radiusControl).Gap(6).AlignItems(ui.Center)
+	row := ui.ButtonBase(c.Key(key)).Justify(ui.Start).Padding(6, 10).Radius(radiusControl).Gap(6)
 	base := ui.Color{}
 	if chosen {
 		base = violet.Alpha(0.12)
+	} else if row.Pressed() {
+		base = hairline
 	} else if row.Hovered() {
 		base = paperSunken
 	}

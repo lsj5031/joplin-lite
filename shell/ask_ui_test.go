@@ -272,10 +272,14 @@ func TestAskWidthAndVisibleConnectionLabels(t *testing.T) {
 	}
 	app.railOpen = true
 	tt.Frame()
-	if !app.narrow {
-		t.Fatal("overcrowded layout did not switch to single-pane Ask")
+	if app.narrow || app.railOpen || !app.askRailCollapsed || app.ask.width != askMaxWidth {
+		t.Fatalf("rail must yield before Ask changes layout or preferred width: %+v", app.panes)
 	}
-	app.railOpen = false
+	click(t, tt, "Question")
+	tt.SetSize(1600, 768)
+	if app.panes.ask != askMaxWidth {
+		t.Fatalf("resizing did not restore preferred Ask width: %v", app.panes.ask)
+	}
 	tt.SetSize(900, 600)
 	if !app.narrow {
 		t.Fatal("minimum window did not use single-pane Ask")

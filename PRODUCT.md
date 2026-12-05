@@ -40,7 +40,7 @@ Runs as a single-process native desktop app (`shell/`, rendered directly by MyGO
 
 ## Brand Commitments
 
-Name: **joplin-lite**. Visual direction: **Field Notes — Humanist** (`DESIGN.md`), featuring a sage binding (`#E9EEE3`), warm paper editor (`#F9FAF5`), green-charcoal ink (`#344238`), forest accent (`#566C4A`), Optima headings, Avenir Next reading/UI copy, Overpass Mono machine metadata, and a folded-sheet mark.
+Name: **joplin-lite**. Visual direction: **Field Notes — Humanist** (`DESIGN.md`), featuring a sage binding (`#E9EEE3`), warm paper editor (`#F9FAF5`), green-charcoal ink (`#344238`), forest accent (`#566C4A`), Optima for the editorial wordmark and welcome heading, Avenir Next for note titles and prose, Overpass Mono machine metadata, and a folded-sheet mark.
 
 ## Evidence on Hand
 

@@ -161,17 +161,6 @@ func (a *nativeApp) savedSearchDialog(c *ui.Context, t *ui.Theme) {
 // savedSearchMenu lists the saved searches; each row applies the query and
 // has its own delete action, so a row is never both.
 func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
-	button := func(key, name string) ui.Element {
-		row := ui.ButtonBase(c.Key(key)).Justify(ui.Start).Label(name).Padding(6, 8).Radius(5)
-		fill, ink := ui.Transparent, inkNavy
-		if row.Pressed() {
-			fill, ink = t.AccentPressed, t.AccentText
-		} else if row.Hovered() {
-			fill, ink = t.Accent, t.AccentText
-		}
-		return row.Background(row.AnimateColor("bg", fill, motionHover)).
-			TextColor(row.AnimateColor("ink", ink, motionHover))
-	}
 	ui.Column(c).Width(238).Gap(2).Children(func() {
 		ui.Text(c, "Saved searches").FontSize(sizeLabel).TextColor(t.TextMuted)
 		if len(a.savedSearches) == 0 {
@@ -182,7 +171,7 @@ func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
 				ui.Column(c).Children(func() {
 					for _, s := range a.savedSearches {
 						ui.Row(c.Key("saved:" + s.Name)).Padding(2).Gap(4).AlignItems(ui.Center).Children(func() {
-							apply := button("saved-apply:"+s.Name, "Apply saved search "+s.Name).Shrink(1).MinWidth(0).Grow(1)
+							apply := menuRow(c, "saved-apply:"+s.Name, false).Label("Apply saved search " + s.Name).Shrink(1).MinWidth(0).Grow(1)
 							if apply.Clicked() {
 								a.applySavedSearch(s)
 							}
@@ -203,7 +192,7 @@ func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "Search first to save it").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 			return
 		}
-		entry := button("save-current-search", "Save current search")
+		entry := menuRow(c, "save-current-search", false).Label("Save current search")
 		if entry.Clicked() {
 			a.openSaveSearch()
 		}
