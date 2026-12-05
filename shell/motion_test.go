@@ -80,7 +80,7 @@ func TestEditorModeSubstitutesInPlace(t *testing.T) {
 		t.Fatal("Cmd+E did not switch to preview")
 	}
 	tt.Frame()
-	if !tt.HasText("Read this body") || !tt.HasText("Edit") {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Edit"); !ok || !tt.HasText("Read this body") {
 		t.Fatal("preview is not usable during its entrance")
 	}
 	r, ok := tt.Find("Read this body")
@@ -94,7 +94,7 @@ func TestEditorModeSubstitutesInPlace(t *testing.T) {
 	if bytes.Equal(start, mid) || bytes.Equal(mid, motionPixels(tt, r)) {
 		t.Fatal("the preview heading did not visibly crossfade")
 	}
-	if !tt.HasText("Read this body") || !tt.HasText("Edit") {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Edit"); !ok || !tt.HasText("Read this body") {
 		t.Fatal("preview did not settle")
 	}
 	tt.Key(ui.Cmd, ui.KeyE)

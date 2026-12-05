@@ -74,7 +74,7 @@ excerpt around the match; ordinary rows stay title-only.
 
 The rail scrolls as one surface: tags follow the notebook tree instead of pinning to
 the bottom of a growing pane. Editor context (notebook and tags) is a quiet text
-control, not one of the header's action capsules; structural actions stay behind the
+control alongside the header actions; structural actions stay behind the
 overflow menu. Above the writing surface, a quiet Markdown strip inserts a heading,
 bullet, to-do or quote at the caret, and the writing column shares the card surface
 with no inner scrollbar seam. An empty note list states where writing starts; only the
@@ -93,9 +93,8 @@ list-local header and reserves traffic-light space; its wide inset layout curren
 omits the brand group.
 Windows has the global integrated header described above, with logo/name first,
 then the notebook action. Both preserve the same primary
-actions. At enlarged text or a narrow list column, the labelled New note and Ask
-actions fall back to their icons, with the same tooltips and chords, so Settings stays
-reachable. Keep system menus, caption controls, Cmd/Ctrl conventions and native font
+actions. New note, Sort, Edit, and Preview use Remix Icons. Ask pairs its icon
+with a label when space allows. Compact layouts retain the tooltip and shortcut. Keep system menus, caption controls, Cmd/Ctrl conventions and native font
 rasterization. Mica and macOS sidebar vibrancy are platform backdrops, not shared
 shader glass. Native corner rendering can differ with the platform renderer.
 
@@ -115,7 +114,8 @@ an intentional text-rendering exception.
 Transient menus/popovers use the shared elevated surface treatment.
 
 Use a solid accent for the primary action and a solid danger fill for destructive
-confirmation. Secondary toolbar capsules may use Regular glass at rest. Quiet
+confirmation. Use the shared 6 DIP corner radius for action buttons, including
+their glass and hover layers. Secondary toolbar buttons may use Regular glass at rest. Quiet
 icon buttons reveal their lens on hover or press. Use the existing Remix Icon
 line set for familiar actions such as formatting, moving, and deleting. Each
 icon button has an accessible name and a tooltip. Keep visible words for scope

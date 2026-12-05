@@ -514,7 +514,7 @@ func backdrop(c *ui.Context, root ui.Element) {
 func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string) ui.Element {
 	btn := ui.ButtonBase(c.Key(key)).
 		Size(28, 28).
-		Radius(14).
+		Radius(radiusControl).
 		AlignItems(ui.Center).
 		Justify(ui.Center).
 		Label(label).
@@ -537,7 +537,7 @@ func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string) ui.E
 			// The button owns the interaction. Give its decorative layer only
 			// the painter, so MyGO doesn't bind the glass to that layer again.
 			paint := struct{ ui.Material }{material.BuildMaterial(btn)}
-			ui.Box(c.Key("lens")).Absolute().Top(0).Bottom(0).Left(0).Right(0).Radius(14).
+			ui.Box(c.Key("lens")).Absolute().Top(0).Bottom(0).Left(0).Right(0).Radius(radiusControl).
 				Material(paint).Opacity(lens).IgnoreInput(true).AccessHidden(true)
 		}
 		ui.Icon(c.Key("icon"), icon).Size(15, 15).TextColor(fg)
@@ -545,7 +545,7 @@ func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string) ui.E
 	return btn
 }
 
-// toolbarIconButton renders a compact capsule button with an embedded 14×14 SVG
+// toolbarIconButton renders a compact toolbar button with an embedded 14×14 SVG
 // icon, visible text label, and interactive Liquid Glass optics (specular rim,
 // edge refraction, and press expansion). Fill and ink follow the same 110ms
 // response so a hover never looks half-applied.
@@ -554,7 +554,7 @@ func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip
 		MinHeight(28).
 		Padding(4, 9).
 		Gap(5).
-		Radius(14).
+		Radius(radiusControl).
 		AlignItems(ui.Center).
 		Label(label).
 		Tooltip(tip)

@@ -376,9 +376,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 		if bar.Height > headerH {
 			headerH = bar.Height
 		}
-		// The list column is fixed and narrow. At enlarged text or its minimum
-		// width, the two labelled actions would push Settings out of the pane,
-		// so they fall back to their icons with the same tooltips and chords.
+		// Drop the Ask label on narrow lists and at enlarged text sizes.
 		compact := designPreferences.TextScale > 1.2 || a.panes.list < listWidth
 		ui.Column(c).Padding(0, 0, 4, 0).Gap(4).Children(func() {
 			ui.Row(c).Height(headerH).Padding(0, 12, 0, leftPad).Gap(4).
@@ -442,19 +440,18 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 
 // noteToolbarActions keeps New note primary and Ask secondary at both widths.
 func (a *nativeApp) noteToolbarActions(c *ui.Context, compact bool) {
-	var create, ask ui.Element
+	create := primaryAction(c.Key("top-new-note"), "").Size(28, 28).Padding(0)
+	create.Children(func() { ui.Icon(c, iconPlus).Size(15, 15) })
+	var ask ui.Element
 	if compact {
-		create = primaryAction(c.Key("top-new-note"), "").Size(28, 28).Padding(0)
-		create.Children(func() { ui.Icon(c, iconPlus).Size(15, 15) })
 		ask = iconButton(c, "top-ask", iconAsk, "Ask", "Ask across your notes (Cmd/Ctrl+Shift+A)")
 	} else {
-		create = primaryAction(c.Key("top-new-note"), "New note")
-		ask = chromeButton(c.Key("top-ask"), "Ask")
+		ask = toolbarIconButton(c, "top-ask", iconAsk, "Ask", "Ask", "Ask across your notes (Cmd/Ctrl+Shift+A)")
 	}
 	if create.Label("New note").Tooltip("Create a new note (Cmd/Ctrl+N)").KeyShortcuts(ui.Cmd, ui.KeyN).Clicked() {
 		a.newNote()
 	}
-	if ask.Label("Ask").Tooltip("Ask across your notes (Cmd/Ctrl+Shift+A)").KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA).Clicked() {
+	if ask.KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA).Clicked() {
 		a.toggleAsk()
 	}
 }
@@ -1095,7 +1092,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, fmtCount(len(a.notes), a.hasMore)).Font(fontMono).FontFeatures("tnum").
 				FontSize(sizeMonoSm).TextColor(inkSoft)
 			ui.Spacer(c)
-			sortButton := toolbarIconButton(c, "sort-notes", iconSort, "Sort", "Sort", "Sort the note list")
+			sortButton := iconButton(c, "sort-notes", iconSort, "Sort", "Sort the note list")
 			if sortButton.Clicked() {
 				a.sortOpen = !a.sortOpen
 			}
@@ -1246,7 +1243,7 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 		bar.Children(func() {
 			if a.hasMore {
 				moreTint := routeBlueSoft.Alpha(0.18)
-				more := actionButton(c, "Load more").Label("Load more notes").Radius(13).Padding(5, 11).
+				more := actionButton(c, "Load more").Label("Load more notes").Padding(5, 11).
 					Material(glass.Glass{Style: glass.Regular, Tint: moreTint, Interactive: true})
 				if more.Clicked() {
 					a.loadMore(c.Now())
@@ -1750,8 +1747,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 			if len(a.noteTags) == 0 {
 				// Nothing to show yet: a quiet ghost trigger, not a bordered pill
 				// whose weight competes with the notebook name.
-				tags = chromeButton(c.Key("hdr-tags"), "+ Tag")
-				tags.Label("Note tags").Tooltip("Add tags to this note")
+				tags = iconButton(c, "hdr-tags", iconTag, "Note tags", "Add tags to this note")
 			} else {
 				tagLabel := "# " + clip(a.noteTags[0].Title, 18)
 				if len(a.noteTags) == 2 {
@@ -1804,9 +1800,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 			if a.editing {
 				modeIcon = iconEye
 			}
-			// Reading and writing is the primary editor action, so it keeps a
-			// label instead of being one more symbol among four.
-			mode := toolbarIconButton(c, "hdr-mode", modeIcon, a.modeLabel(), a.modeLabel(), "Edit/Preview (Cmd/Ctrl+E)").
+			mode := iconButton(c, "hdr-mode", modeIcon, a.modeLabel(), a.modeLabel()+" (Cmd/Ctrl+E)").
 				KeyShortcuts(ui.Cmd, ui.KeyE)
 			if mode.Clicked() {
 				a.toggleEdit()
