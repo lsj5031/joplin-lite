@@ -1,12 +1,15 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
 // previewContent only builds visible chunks of long notes. ListState measures
@@ -56,12 +59,79 @@ func (a *nativeApp) previewMarkdown(c *ui.Context, source string, start int, top
 			a.setPreviewTask(id, raw, preview, start+offset, checked)
 		}
 	}
-	view := markdown.View(c, source, a.md)
+	a.pdfNavigation(c, start, start+len(source))
+	view := markdown.View(c.Key(a.pdfRevision), source, a.md)
 	if top > 0 {
 		// A chunk in its own view loses the spacing its first block gets
 		// from following the previous chunk's last block.
 		view.Margin(top, 0, 0, 0)
 	}
+}
+
+type previewImage struct {
+	ref   string
+	start int
+}
+
+// Locate attachment images in the final preview so virtualized sections get
+// controls only for the PDFs they display.
+func attachmentImages(doc *parser.Document, body string) []previewImage {
+	if !strings.Contains(body, ":/") {
+		return nil
+	}
+	doc.Set(body)
+	var images []previewImage
+	for i := 1; i < doc.Len(); i++ {
+		for _, n := range doc.Inlines(i) {
+			if n.Kind == parser.Image && strings.HasPrefix(n.Dest, ":/") {
+				images = append(images, previewImage{n.Dest, n.Start})
+			}
+		}
+	}
+	return images
+}
+
+func (a *nativeApp) pdfNavigation(c *ui.Context, start, end int) {
+	var shown map[string]bool
+	for _, image := range a.previewImages {
+		if image.start < start || image.start >= end || shown[image.ref] {
+			continue
+		}
+		v, ok := a.pdf.documents.Load(image.ref)
+		if !ok {
+			continue
+		}
+		doc := v.(pdfDocument)
+		if doc.pages <= 1 {
+			continue
+		}
+		if shown == nil {
+			shown = make(map[string]bool)
+		}
+		shown[image.ref] = true
+		page := a.pdfPages[image.ref]
+		ui.Row(c.Key(image.ref)).Wrap().Gap(8).AlignItems(ui.Center).FocusGroup(ui.Horizontal).Children(func() {
+			ui.Text(c, doc.title).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…").Shrink(1)
+			ui.Button(c, "Previous").Label("Previous page of " + doc.title).Disabled(page == 0).OnClick(func() { a.selectPDFPage(image.ref, page-1) })
+			ui.Text(c, fmt.Sprintf("Page %d of %d", page+1, doc.pages)).FontSize(sizeSmall).Role(ui.RoleStatus)
+			ui.Button(c, "Next").Label("Next page of " + doc.title).Disabled(page+1 >= doc.pages).OnClick(func() { a.selectPDFPage(image.ref, page+1) })
+		})
+	}
+}
+
+func (a *nativeApp) selectPDFPage(ref string, page int) {
+	// The Markdown loader runs on background goroutines. Each view gets an
+	// immutable selection and releases its old per-URL image cache on a turn.
+	pages := maps.Clone(a.pdfPages)
+	if pages == nil {
+		pages = make(map[string]int)
+	}
+	pages[ref] = page
+	a.pdfPages = pages
+	a.pdfRevision++
+	a.md = &markdown.Options{LoadImage: func(ref string) (ui.ImageSource, error) {
+		return a.loadImagePage(ref, pages[ref])
+	}}
 }
 
 // Preview formatting and attachment rewrites preserve lines but can change

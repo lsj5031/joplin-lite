@@ -217,6 +217,10 @@ type nativeApp struct {
 	md                  *markdown.Options
 	imageCache          *decodedImageCache
 	pdf                 pdfRenderer
+	loadImagePage       func(string, int) (ui.ImageSource, error)
+	pdfPages            map[string]int // image reference → selected zero-based page in this note
+	previewImages       []previewImage
+	pdfRevision         int
 	mdTheme             *markdown.Theme
 	mdThemeDark         bool
 	mdThemeWash         string
@@ -275,7 +279,7 @@ func newNativeApp(db *store.DB) *nativeApp {
 	var imageMu sync.Mutex
 	images := newDecodedImageCache()
 	app.imageCache = images
-	app.md = &markdown.Options{LoadImage: func(ref string) (ui.ImageSource, error) {
+	app.loadImagePage = func(ref string, page int) (ui.ImageSource, error) {
 		imageMu.Lock()
 		defer imageMu.Unlock()
 		start := time.Now()
@@ -304,22 +308,25 @@ func newNativeApp(db *store.DB) *nativeApp {
 			}
 			mime = resource.Mime
 			key = fmt.Sprintf("%s:%d:%d:%d:%t", id, resource.BlobUpdatedTime, info.Size(), info.ModTime().UnixNano(), strings.EqualFold(mime, "image/svg+xml"))
+			if page != 0 {
+				key += fmt.Sprintf(":page:%d", page)
+			}
 			if src, ok := images.get(key); ok {
 				return src, nil
 			}
-			// A PDF shows its first page, laid out once like an image, rather
-			// than as an attachment link that leaves the app to open it.
+			// PDF pages share the decoded image cache with other attachments.
 			if isPDFResource(resource) {
 				file, err := os.Open(path)
 				if err != nil {
 					return nil, err
 				}
 				defer file.Close()
-				src, err := app.pdf.page(file, info.Size())
+				src, pages, err := app.pdf.page(file, info.Size(), page)
 				app.metrics.observeAttrs(spanLoadImage, start, attr, slog.Int("bytes", int(info.Size())))
 				if err != nil {
 					return nil, err
 				}
+				app.pdf.documents.Store(ref, pdfDocument{title: resource.Title, pages: pages})
 				images.put(key, src)
 				return src, nil
 			}
@@ -349,7 +356,8 @@ func newNativeApp(db *store.DB) *nativeApp {
 			images.put(key, src)
 		}
 		return src, err
-	}}
+	}
+	app.md = &markdown.Options{LoadImage: func(ref string) (ui.ImageSource, error) { return app.loadImagePage(ref, 0) }}
 	app.reloadNotebooks()
 	app.reloadTags()
 	app.loadSavedSearches()
@@ -827,7 +835,12 @@ func (a *nativeApp) showNote(id string) {
 		return
 	}
 	// Markdown caches decoded images; release the previous note's cache.
+	if len(a.pdfPages) != 0 {
+		a.md.LoadImage = func(ref string) (ui.ImageSource, error) { return a.loadImagePage(ref, 0) }
+	}
 	a.md = &markdown.Options{LoadImage: a.md.LoadImage, OnLink: a.md.OnLink}
+	a.pdfPages = nil
+	a.pdfRevision = 0
 	a.previewRaw = ""
 	a.previewBody = ""
 	a.previewChunks = nil
@@ -2663,6 +2676,7 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 			return err == nil && r != nil && isPDFResource(r)
 		})
 		a.previewBody = formatMarkdownPreviewWithDoc(a.previewDoc, source)
+		a.previewImages = attachmentImages(a.previewDoc, a.previewBody)
 		pieces := previewChunksAbove(a.previewDoc, a.previewBody, previewChunkRunes, previewVirtualizeRunes, a.mdTheme)
 		a.previewChunks = nil
 		a.previewChunkStarts = a.previewChunkStarts[:0]
