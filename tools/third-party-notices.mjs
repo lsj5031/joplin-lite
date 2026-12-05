@@ -70,6 +70,19 @@ for (const [owner, source] of [
   texts.push({ owners: new Set([owner]), source, text: (await response.text()).replaceAll('\r\n', '\n').trimEnd() })
 }
 
+// go-pdfium v1.21.6 embeds a patched WASM build of Chromium 8111. The Go
+// module ships only the wrapper's license. Include the upstream WASM release's
+// license bundle for that PDFium revision (a50f1a595).
+const pdfiumRelease = 'https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8111/pdfium-wasm.tgz'
+const pdfiumResponse = await fetch(pdfiumRelease, { signal: AbortSignal.timeout(30_000) })
+if (!pdfiumResponse.ok) throw new Error(`Cannot retrieve PDFium notices (${pdfiumResponse.status})`)
+const pdfiumArchive = Buffer.from(await pdfiumResponse.arrayBuffer())
+if (createHash('sha256').update(pdfiumArchive).digest('hex') !== 'ed8ee2e70c628a4bd261fade8e381079aca250aeb5b1f3192c59682f8441fdcd') throw new Error('PDFium release checksum mismatch')
+const tar = args => execFileSync('tar', args, { input: pdfiumArchive, encoding: 'utf8' })
+for (const name of tar(['-tzf', '-']).split('\n').filter(name => /^licenses\/[^/]+$/.test(name)).sort()) {
+  texts.push({ owners: new Set(['PDFium Chromium 8111 (embedded WebAssembly)']), source: `${pdfiumRelease} (${name})`, text: tar(['-xzOf', '-', name]).trimEnd() })
+}
+
 // Identical license texts are stored once; every component retains its attribution.
 const groups = new Map()
 for (const item of texts) {
