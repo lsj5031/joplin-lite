@@ -801,7 +801,11 @@ func (a *nativeApp) askScopeRow(c *ui.Context, innerWidth float32) {
 			if !a.ask.connected {
 				color = amberInk
 			}
-			ui.Text(c, a.ask.connection).FontSize(sizeLabel).TextColor(color).MaxWidth(innerWidth)
+			// A status line, not the panel's content: one line keeps a long
+			// connection failure from pushing the composer off a short window
+			// at enlarged text. The full message stays in the tooltip.
+			ui.Text(c, a.ask.connection).FontSize(sizeLabel).TextColor(color).
+				SingleLine().MaxWidth(innerWidth).Tooltip(a.ask.connection)
 		}
 	})
 }
