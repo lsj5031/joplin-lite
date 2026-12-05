@@ -124,13 +124,15 @@ type nativeApp struct {
 
 	// settings is the dialog's draft; settingsPick indexes the target segment
 	// (the labels and targets come from settingsTargets).
-	settingsOpen   bool
-	settings       desktopSettings
-	settingsPick   int
-	settingsErr    string
-	settingsReveal bool
-	loadSettings   func() desktopSettings
-	applySettings  func(desktopSettings) error
+	settingsOpen    bool
+	syncDetailsOpen bool
+	settings        desktopSettings
+	settingsPick    int
+	settingsErr     string
+	settingsReveal  bool
+	settingsCopied  bool
+	loadSettings    func() desktopSettings
+	applySettings   func(desktopSettings) error
 
 	tagMenuOpen             bool
 	tagFilter               string
@@ -1754,13 +1756,6 @@ type syncNotice struct {
 	Err  bool
 }
 
-// syncNotice describes the current sync state. A pass that another device is
-// locking or a lost connection is reported as paused, not as a failure: both
-// clear on their own, and the loop has already armed a retry.
-func (a *nativeApp) syncNotice() syncNotice {
-	return syncNoticeFor(a.syncState())
-}
-
 // syncNoticeFor turns a snapshot into the footer's words.
 func syncNoticeFor(st syncSnapshot) syncNotice {
 	switch {
@@ -1924,6 +1919,7 @@ func (a *nativeApp) openSettings() {
 	activeWash = a.settings.Backdrop
 	a.settingsErr = ""
 	a.settingsReveal = false
+	a.settingsCopied = false
 	a.settingsPick = 0
 	a.target, a.targetSet = a.settings.Target, true
 	_, targets := a.settingsTargets()
@@ -2052,10 +2048,10 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 						}
 					case 7, 8:
 						ui.Text(c, targetLabel(a.settings.Target)+" is configured in the config file; this dialog keeps it.").
-							FontSize(scaledText(c, 11)).TextColor(t.TextMuted)
+							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 					case targetOff:
 						ui.Text(c, "Notes stay on this device; nothing is sent anywhere.").
-							FontSize(scaledText(c, 11)).TextColor(t.TextMuted)
+							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 					}
 				})
 
@@ -2073,7 +2069,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 						}
 						ui.Checkbox(c, &a.settingsReveal, "Show passwords")
 						ui.Text(c, "Decrypts synced notes on this device. Stored locally in this vault and never sent anywhere.").
-							FontSize(scaledText(c, 11)).TextColor(t.TextMuted)
+							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 					})
 				}
 
@@ -2082,18 +2078,30 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 					Background(paperSunken.Alpha(0.55)).Border(1, hairline).Radius(radiusControl).Children(func() {
 					ui.Text(c, "Clipper token").FontSize(scaledText(c, 12)).Bold()
 					ui.Row(c).Width(394).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
-							Label("Clipper API token").Grow(1).MinWidth(0)
+						if ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
+							Label("Clipper API token").Grow(1).MinWidth(0).Changed() {
+							a.settingsCopied = false
+						}
+						copyToken := actionButton(c, "Copy").Label("Copy clipper token").Tooltip("Copy the token to the clipboard")
+						copyToken.Disabled(strings.TrimSpace(a.settings.APIToken) == "")
+						if copyToken.Clicked() && a.settings.APIToken != "" {
+							c.Services().WriteClipboard(a.settings.APIToken)
+							a.settingsCopied = true
+						}
 						if actionButton(c, "Regenerate").Tooltip("Replace the token with a fresh one").Clicked() {
 							if token, err := randomToken(); err == nil {
 								a.settings.APIToken = token
+								a.settingsCopied = false
 							} else {
 								a.settingsErr = err.Error()
 							}
 						}
 					})
-					ui.Text(c, "Paste this into the Joplin Web Clipper. Saving signs out any old token.").
-						FontSize(scaledText(c, 11)).TextColor(t.TextMuted)
+					note := "Generated on first run. Copy it into the Joplin Web Clipper; saving signs out any old token."
+					if a.settingsCopied {
+						note = "Copied to the clipboard."
+					}
+					ui.Text(c, note).FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 				})
 			})
 		})
@@ -2796,7 +2804,7 @@ func (a *nativeApp) openNoteRow(id, parentID string, isConflict int) bool {
 func (a *nativeApp) modalOpen() bool {
 	return a.confirmDelete || a.confirmBulkDelete || a.confirmDeleteNotebook ||
 		a.confirmDeleteTag || a.notebookBlocked || a.notebookOpen || a.tagOpen ||
-		a.settingsOpen || a.ask.settingsOpen || a.savedOpen || a.savedDelete != "" ||
+		a.settingsOpen || a.syncDetailsOpen || a.ask.settingsOpen || a.savedOpen || a.savedDelete != "" ||
 		a.resolveConflict || a.paletteOpen || a.shortcutsOpen || a.uiReviewOpen || a.confirmImport
 }
 

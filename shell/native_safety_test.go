@@ -296,6 +296,23 @@ func TestNativeAttachmentPasteUsesSelection(t *testing.T) {
 	}
 }
 
+func TestEditingClipperTokenClearsCopyConfirmation(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.loadSettings = func() desktopSettings { return desktopSettings{APIToken: "first-token"} }
+	app.openSettings()
+	tt := ui.NewTester(app.view, 1280, 800)
+	click(t, tt, "Copy clipper token")
+	if !tt.HasText("Copied to the clipboard.") {
+		t.Fatal("copy did not show a confirmation")
+	}
+	click(t, tt, "Clipper API token")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("second-token")
+	if app.settings.APIToken != "second-token" || tt.HasText("Copied to the clipboard.") {
+		t.Fatal("editing the token did not clear the previous copy confirmation")
+	}
+}
+
 func TestNativeSettingsProtectPasswordsAndKeepActionsVisible(t *testing.T) {
 	registerFonts()
 	app, _ := openNativeTestApp(t)

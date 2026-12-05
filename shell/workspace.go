@@ -161,6 +161,24 @@ func (a *nativeApp) view(c *ui.Context) {
 	a.notebookDialogs(c, t)
 	a.tagDialogs(c, t)
 	a.settingsDialog(c, t)
+	a.modal(c, "sync-details", &a.syncDetailsOpen, func() {
+		st := a.syncState()
+		notice := syncNoticeFor(st)
+		ui.Text(c, notice.Line).FontSize(sizeBody).Bold()
+		detail := notice.Hint
+		if notice.Err && st.Kind != syncFailureAuth {
+			detail = st.Err
+		}
+		if detail != "" {
+			w, h := c.Size()
+			ui.Scroll(c).Width(min(360, w-80)).MaxHeight(h/2).Children(func() {
+				ui.Text(c, detail).FontSize(sizeUI).TextColor(inkSoft).Selectable()
+			})
+		}
+		if actionButton(c, "Close").AutoFocus().Clicked() {
+			a.syncDetailsOpen = false
+		}
+	})
 	a.askSettingsDialog(c, t)
 	a.savedSearchDialog(c, t)
 	a.conflictDialog(c, t)
@@ -627,7 +645,7 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 // column: sync state on the left and a compact sync trigger on the right.
 func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 	st := a.syncState()
-	notice := a.syncNotice()
+	notice := syncNoticeFor(st)
 
 	ui.Row(c).Height(32).Shrink(0).AlignItems(ui.Center).Gap(8).Padding(0, 12).
 		BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).Children(func() {
@@ -639,12 +657,22 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 			line.Tooltip(notice.Hint)
 		}
 		if !st.Enabled {
-			if chromeButton(c, "Set up sync").Tooltip("Choose a sync target").Clicked() {
+			if footerAction(c, "Set up sync", "Choose a sync target").Clicked() {
 				a.openSettings()
 			}
-		} else if iconButton(c, "footer-sync-now", iconSync, "Sync now", "Synchronize now (Cmd/Ctrl+R)").
-			KeyShortcuts(ui.Cmd, ui.KeyR).Disabled(st.Running || st.Pending).Clicked() {
-			a.syncNow()
+		} else {
+			if notice.Err {
+				if footerAction(c, "Details…", "Show sync error and recovery instructions").Clicked() {
+					a.syncDetailsOpen = true
+				}
+				if st.Kind == syncFailureAuth || st.Kind == syncFailureTarget {
+					return
+				}
+			}
+			if iconButton(c, "footer-sync-now", iconSync, "Sync now", "Synchronize now (Cmd/Ctrl+R)").
+				KeyShortcuts(ui.Cmd, ui.KeyR).Disabled(st.Running || st.Pending).Clicked() {
+				a.syncNow()
+			}
 		}
 	})
 }
@@ -654,7 +682,7 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 func statusDotColor(st syncSnapshot, notice syncNotice) ui.Color {
 	switch {
 	case !st.Enabled:
-		return navyLine
+		return inkSoft
 	case st.Running || st.Pending:
 		return routeBlueSoft
 	case notice.Err:
