@@ -1242,9 +1242,7 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 		}
 		bar.Children(func() {
 			if a.hasMore {
-				moreTint := routeBlueSoft.Alpha(0.18)
-				more := actionButton(c, "Load more").Label("Load more notes").Padding(5, 11).
-					Material(glass.Glass{Style: glass.Regular, Tint: moreTint, Interactive: true})
+				more := actionButton(c, "Load more").Label("Load more notes").Padding(5, 11)
 				if more.Clicked() {
 					a.loadMore(c.Now())
 				}
@@ -1463,12 +1461,12 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 	// Selection is a state, not a completion: it is announced as selected and
 	// drawn as a rail below, never by a heavier title.
 	row.AccessSelected(bulk)
-	if !current && !bulk {
-		// The timetable rule: a hairline between quiet rows.
-		row.BorderWidth(0, 0, 1, 0).BorderColor(hairline.Alpha(0.7))
-	}
 
 	row.Children(func() {
+		if !current && !bulk {
+			ui.Box(c.Key("separator")).Absolute().Left(radiusControl).Right(radiusControl).Bottom(0).
+				Height(1).Background(hairline.Alpha(0.7)).IgnoreInput(true).AccessHidden(true)
+		}
 		// A 3 DIP selection rail, distinct from the square to-do checkbox and
 		// from the open note's pill. It grows into place instead of snapping.
 		rail := row.AnimateTo("bulk-rail", boolF(bulk), ui.Snappy)

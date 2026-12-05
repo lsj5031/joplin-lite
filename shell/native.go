@@ -2029,7 +2029,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 			ui.Column(c).Gap(8).Children(func() {
 				// Group 1: Appearance, with each track named above it.
 				ui.Column(c).Width(416).Padding(8, 10).Gap(6).
-					Background(paperSunken.Alpha(0.55)).Border(1, hairline).Radius(radiusControl).Children(func() {
+					Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
 					ui.Text(c, "Appearance").FontSize(scaledText(c, 12)).Bold()
 					label(c, "Theme")
 					appearancePick := 0
@@ -2059,7 +2059,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				// Group 2: Synchronization on its own, so its target is not read
 				// as a third appearance choice.
 				ui.Column(c).Width(416).Padding(8, 10).Gap(6).
-					Background(paperSunken.Alpha(0.55)).Border(1, hairline).Radius(radiusControl).Children(func() {
+					Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
 					ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold()
 					label(c, "Sync target")
 
@@ -2101,7 +2101,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				// vault should not be asked for a master password.
 				if a.settings.Target != targetOff {
 					ui.Column(c).Width(416).Padding(8, 10).Gap(5).
-						Background(paperSunken.Alpha(0.55)).Border(1, hairline).Radius(radiusControl).Children(func() {
+						Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
 						ui.Text(c, "Master password (E2EE)").FontSize(scaledText(c, 12)).Bold()
 						master := ui.TextInput(c.Key("settings-e2ee"), &a.settings.MasterPassword).
 							Placeholder("Leave empty when E2EE is off").
@@ -2117,7 +2117,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 
 				// Group 3: Web Clipper Token
 				ui.Column(c).Width(416).Padding(8, 10).Gap(5).
-					Background(paperSunken.Alpha(0.55)).Border(1, hairline).Radius(radiusControl).Children(func() {
+					Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
 					ui.Text(c, "Clipper token").FontSize(scaledText(c, 12)).Bold()
 					ui.Row(c).Width(394).Gap(6).AlignItems(ui.Center).Children(func() {
 						if ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).

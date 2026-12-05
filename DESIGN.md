@@ -57,8 +57,7 @@ Use one integrated 48 DIP toolbar, following the
 MyGO owns the caption buttons; reserve their reported title-bar insets, keep
 drag space around interactive controls, and expose menus through Alt or F10
 instead of a permanent menu row. Older Windows versions use an opaque Field Notes
-background. The shared MyGO glass effects remain on search, toolbar controls,
-hover states, selections, and transient surfaces on every platform.
+background. Search and navigation surfaces share the MyGO glass treatment across platforms.
 The integrated Windows chrome changes the window structure, not the product theme.
 
 ### Shared workspace and platform exceptions
@@ -111,12 +110,13 @@ cards use the raised card color, the shared 11 DIP card radius, a fine border an
 ambient shadow to separate them from the wash. Windows cards stay opaque for ClearType; macOS cards normally
 use 96% light / 94% dark card color, becoming opaque with Reduce Transparency. This is
 an intentional text-rendering exception.
-Transient menus/popovers use the shared elevated surface treatment.
+Menus and popovers use opaque raised paper, one hairline and one soft shadow.
+Quiet note rows have a straight separator. Settings groups use tonal backgrounds,
+and selected segments use a fill and border.
 
 Use a solid accent for the primary action and a solid danger fill for destructive
 confirmation. Use the shared 6 DIP corner radius for action buttons, including
-their glass and hover layers. Secondary toolbar buttons may use Regular glass at rest. Quiet
-icon buttons reveal their lens on hover or press. Use the existing Remix Icon
+their hover layers. Secondary toolbar buttons use flat hover and pressed fills. Use the existing Remix Icon
 line set for familiar actions such as formatting, moving, and deleting. Each
 icon button has an accessible name and a tooltip. Keep visible words for scope
 choices, sync states, and confirmation actions.

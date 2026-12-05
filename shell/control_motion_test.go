@@ -80,9 +80,8 @@ func TestControlColorFeedback(t *testing.T) {
 	}
 }
 
-// Under Reduce Motion glass still changes tint, but its pressed rim stays
-// inside the button. Sample both sides of the edge to distinguish the two.
-func TestGlassPressWithReducedMotion(t *testing.T) {
+// Press feedback changes the fill inside the button when Reduce Motion is on.
+func TestToolbarPressWithReducedMotion(t *testing.T) {
 	for _, name := range []string{"Icon", "Toolbar"} {
 		t.Run(name, func(t *testing.T) {
 			tt := ui.NewTesterWith(func(c *ui.Context) {

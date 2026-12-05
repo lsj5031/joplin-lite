@@ -507,77 +507,18 @@ func backdrop(c *ui.Context, root ui.Element) {
 	root.LinearGradient(glow)
 }
 
-// iconButton renders a quiet borderless 28×28 native icon button that reveals
-// a refractive Liquid Glass lens on hover/press while keeping an accessible
-// Label for tests and screen readers. Its lens and ink crossfade instead of
-// switching in one frame.
+// iconButton uses the shared toolbar hover and pressed fills behind the icon.
 func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string) ui.Element {
-	btn := ui.ButtonBase(c.Key(key)).
-		Size(28, 28).
-		Radius(radiusControl).
-		AlignItems(ui.Center).
-		Justify(ui.Center).
-		Label(label).
-		Tooltip(tip)
-	hot := btn.Hovered() || btn.Pressed()
-	tint := routeBlueSoft.Alpha(0.18)
-	if btn.Pressed() {
-		tint = routeBlue.Alpha(0.26)
-	}
-	tint = btn.AnimateColor("tint", tint, motionHover)
-	lens := btn.Animate("lens", boolF(hot), motionHover.Duration)
-	fg := inkSoft
-	if hot {
-		fg = inkNavy
-	}
-	fg = btn.AnimateColor("ink", fg, motionHover)
-	btn.Children(func() {
-		if lens > 0 {
-			material := glass.Glass{Tint: tint, Interactive: !c.Preferences().ReduceMotion}
-			// The button owns the interaction. Give its decorative layer only
-			// the painter, so MyGO doesn't bind the glass to that layer again.
-			paint := struct{ ui.Material }{material.BuildMaterial(btn)}
-			ui.Box(c.Key("lens")).Absolute().Top(0).Bottom(0).Left(0).Right(0).Radius(radiusControl).
-				Material(paint).Opacity(lens).IgnoreInput(true).AccessHidden(true)
-		}
-		ui.Icon(c.Key("icon"), icon).Size(15, 15).TextColor(fg)
-	})
+	btn := chromeButton(c.Key(key), "").Size(28, 28).Padding(0).Label(label).Tooltip(tip)
+	btn.Children(func() { ui.Icon(c, icon).Size(15, 15) })
 	return btn
 }
 
-// toolbarIconButton renders a compact toolbar button with an embedded 14×14 SVG
-// icon, visible text label, and interactive Liquid Glass optics (specular rim,
-// edge refraction, and press expansion). Fill and ink follow the same 110ms
-// response so a hover never looks half-applied.
 func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
-	btn := ui.ButtonBase(c.Key(key)).
-		MinHeight(28).
-		Padding(4, 9).
-		Gap(5).
-		Radius(radiusControl).
-		AlignItems(ui.Center).
-		Label(label).
-		Tooltip(tip)
-	base := routeBlueSoft.Alpha(0.16)
-	if btn.Pressed() {
-		base = routeBlue.Alpha(0.28)
-	} else if btn.Hovered() {
-		base = routeBlueSoft.Alpha(0.26)
-	}
-	tint := btn.AnimateColor("bg", base, motionHover)
-	btn.Material(glass.Glass{
-		Style:       glass.Regular,
-		Tint:        tint,
-		Interactive: !c.Preferences().ReduceMotion,
-	})
-	fg := inkSoft
-	if btn.Hovered() || btn.Pressed() {
-		fg = inkNavy
-	}
-	fg = btn.AnimateColor("ink", fg, motionHover)
+	btn := chromeButton(c.Key(key), "").MinHeight(28).Padding(4, 9).Gap(5).Label(label).Tooltip(tip)
 	btn.Children(func() {
-		ui.Icon(c, icon).Size(13, 13).Shrink(0).TextColor(fg)
-		ui.Text(c, text).TextColor(inkNavy).SingleLine().MinWidth(0).Shrink(1)
+		ui.Icon(c, icon).Size(13, 13).Shrink(0)
+		ui.Text(c, text).SingleLine().MinWidth(0).Shrink(1)
 	})
 	return btn
 }
@@ -608,29 +549,10 @@ func elevateCard(p ui.Element) ui.Element {
 		Shadow(0, 4, 14, 0, ui.RGBA(15, 29, 20, 0.06))
 }
 
-// elevateSurface styles transient popovers, menus, and floating palettes with
-// Liquid Glass refraction, backdrop blur, dual-layer shadows in light mode,
-// and a top-lit border highlight in dark mode.
+// Menus use opaque paper so text underneath cannot show through the options.
 func elevateSurface(p ui.Element) ui.Element {
-	tint := paperRaised.Alpha(0.28)
-	if darkPalette {
-		tint = paperRaised.Alpha(0.22)
-	}
-	p = p.Background(tint).Radius(radiusPanel).Material(glass.Glass{
-		Style: glass.Regular,
-		Tint:  tint,
-	})
-	if darkPalette {
-		return p.Border(1, hairline).
-			BorderLinearGradient(ui.LinearGradient{
-				From:  ui.Hex("#FFFFFF").Alpha(0.14),
-				To:    hairline.Alpha(0.9),
-				Angle: 180,
-			}).
-			Shadow(0, 8, 24, 0, shadowPopover)
-	}
-	return p.Shadow(0, 2, 5, 0, ui.RGBA(15, 29, 20, 0.06)).
-		Shadow(0, 8, 22, 0, shadowPopover)
+	return p.Background(paperRaised).Radius(radiusPanel).Border(1, hairline).
+		Shadow(0, 6, 16, 0, shadowPopover)
 }
 
 type pillLook struct {
@@ -679,9 +601,7 @@ func navigationTint() ui.Color {
 	return paperSunken.Alpha(0.62)
 }
 
-// contextPill is note context (its notebook or tags) in the editor header: a
-// quiet text control that never wears the glass capsule the header's actions
-// use. Hover adds a tonal wash.
+// contextPill shows the notebook or tags in the editor header with a tonal hover fill.
 func contextPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
 	btn := ui.ButtonBase(c.Key(key)).MinHeight(26).Padding(4, 8).Gap(5).
 		Radius(radiusControl).AlignItems(ui.Center).Label(label).Tooltip(tip)
@@ -776,7 +696,7 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 			}
 			seg.Background(target).Border(1, ui.Transparent).Transition(motionPress)
 			if active {
-				seg.Border(1, violet.Alpha(0.50)).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.12))
+				seg.Border(1, violet.Alpha(0.50))
 			}
 			seg.Children(func() {
 				lbl := ui.Text(c, text)
