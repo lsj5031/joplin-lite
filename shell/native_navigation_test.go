@@ -242,8 +242,8 @@ func TestNativeEmptyGuidance(t *testing.T) {
 	for _, size := range [][2]int{{900, 600}, {1024, 640}, {1280, 800}} {
 		app, _ := openNativeTestApp(t)
 		tt := ui.NewTester(app.view, size[0], size[1])
-		if !tt.HasText("Use New note above") || !tt.HasText("Local only") {
-			t.Fatal("empty library lacks creation guidance or local state")
+		if !tt.HasText("No notes here yet") || !tt.HasText("Local only") {
+			t.Fatal("empty library lacks the empty list or local state")
 		}
 		if dir := os.Getenv("CAPTURE_DIR"); dir != "" {
 			capture(t, dir, fmt.Sprintf("%dx%d-empty-library", size[0], size[1]), tt)

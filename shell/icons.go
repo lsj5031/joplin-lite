@@ -10,7 +10,10 @@ var (
 
 	iconPlus = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="3.25" x2="8" y2="12.75"/><line x1="3.25" y1="8" x2="12.75" y2="8"/></svg>`))
 
-	iconSettings = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><line x1="2.5" y1="4.5" x2="13.5" y2="4.5"/><line x1="2.5" y1="8" x2="13.5" y2="8"/><line x1="2.5" y1="11.5" x2="13.5" y2="11.5"/><circle cx="5.5" cy="4.5" r="1.5" fill="currentColor"/><circle cx="10.5" cy="8" r="1.5" fill="currentColor"/><circle cx="6.5" cy="11.5" r="1.5" fill="currentColor"/></svg>`))
+	iconSettings = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6.85 2.1h2.3l.3 1.45 1.05.62 1.38-.52 1.62 1.62-.52 1.38.62 1.05 1.45.3v2.3l-1.45.3-.62 1.05.52 1.38-1.62 1.62-1.38-.52-1.05.62-.3 1.45h-2.3l-.3-1.45-1.05-.62-1.38.52-1.62-1.62.52-1.38-.62-1.05-1.45-.3v-2.3l1.45-.3.62-1.05-.52-1.38 1.62-1.62 1.38.52 1.05-.62z"/><circle cx="8" cy="8" r="2.15"/></svg>`))
+
+	// iconAsk is the Ask entry point: a speech bubble with a small spark.
+	iconAsk = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3h11a1 1 0 0 1 1 1v6.1a1 1 0 0 1-1 1H8l-3.4 2.4v-2.4H2.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M8 4.9l.6 1.35 1.35.6-1.35.6L8 8.8l-.6-1.35-1.35-.6 1.35-.6z" fill="currentColor" stroke="none"/></svg>`))
 
 	iconSearch = ui.MustParseSVG([]byte(`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.25"/><line x1="10.2" y1="10.2" x2="13.5" y2="13.5"/></svg>`))
 

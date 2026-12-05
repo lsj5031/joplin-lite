@@ -368,6 +368,10 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 		if bar.Height > headerH {
 			headerH = bar.Height
 		}
+		// The list column is fixed and narrow. At enlarged text or its minimum
+		// width, the two labelled actions would push Settings out of the pane,
+		// so they fall back to their icons with the same tooltips and chords.
+		compact := designPreferences.TextScale > 1.2 || a.listW < listWidth
 		ui.Column(c).Padding(0, 0, 4, 0).Gap(4).Children(func() {
 			ui.Row(c).Height(headerH).Padding(0, 12, 0, leftPad).Gap(4).
 				AlignItems(ui.Center).DragWindow().Children(func() {
@@ -383,13 +387,24 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 						a.railOpen = true
 					}
 				}
-				if iconButton(c, "top-new-note", iconPlus, "New note", "Create a new note (Cmd/Ctrl+N)").
-					KeyShortcuts(ui.Cmd, ui.KeyN).Clicked() {
-					a.newNote()
-				}
-				if chromeButton(c, "Ask").Tooltip("Ask across your notes (Cmd/Ctrl+Shift+A)").
-					KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA).Clicked() {
-					a.toggleAsk()
+				if compact {
+					if iconButton(c, "top-new-note", iconPlus, "New note", "Create a new note (Cmd/Ctrl+N)").
+						KeyShortcuts(ui.Cmd, ui.KeyN).Clicked() {
+						a.newNote()
+					}
+					if chromeButton(c, "Ask").Label("Ask").Tooltip("Ask across your notes (Cmd/Ctrl+Shift+A)").
+						KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA).Clicked() {
+						a.toggleAsk()
+					}
+				} else {
+					if toolbarIconButton(c, "top-new-note", iconPlus, "New note", "New note", "Create a new note (Cmd/Ctrl+N)").
+						KeyShortcuts(ui.Cmd, ui.KeyN).Clicked() {
+						a.newNote()
+					}
+					if toolbarIconButton(c, "top-ask", iconAsk, "Ask", "Ask", "Ask across your notes (Cmd/Ctrl+Shift+A)").
+						KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA).Clicked() {
+						a.toggleAsk()
+					}
 				}
 				if iconButton(c, "top-settings", iconSettings, "Settings", "Sync target, master password and clipper token (Cmd/Ctrl+,)").
 					KeyShortcuts(ui.Cmd, ui.KeyComma).Clicked() {
@@ -446,14 +461,20 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 
 // mark is the folded-ribbon J monogram beside the Humanist wordmark.
 func mark(c *ui.Context) ui.Element {
-	return ui.Box(c).Size(26, 32).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+	return markSized(c, 26)
+}
+
+// markSized draws the same monogram at a chosen width for the empty vault.
+func markSized(c *ui.Context, width float32) ui.Element {
+	s := width / 26
+	return ui.Box(c).Size(width, 32*s).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
 		x, y := r.X, r.Y
 		var cap, stem, base, tailIn, tailOut ui.Path
-		cap.MoveTo(x+7, y+3).LineTo(x+24, y+3).LineTo(x+17, y+10).LineTo(x+7, y+10).Close()
-		stem.MoveTo(x+17, y+10).LineTo(x+24, y+3).LineTo(x+24, y+23).LineTo(x+17, y+23).Close()
-		base.MoveTo(x+2, y+23).LineTo(x+24, y+23).LineTo(x+17, y+30).LineTo(x+9, y+30).Close()
-		tailIn.MoveTo(x+9, y+16).LineTo(x+9, y+23).LineTo(x+2, y+23).Close()
-		tailOut.MoveTo(x+2, y+16).LineTo(x+9, y+16).LineTo(x+2, y+23).Close()
+		cap.MoveTo(x+7*s, y+3*s).LineTo(x+24*s, y+3*s).LineTo(x+17*s, y+10*s).LineTo(x+7*s, y+10*s).Close()
+		stem.MoveTo(x+17*s, y+10*s).LineTo(x+24*s, y+3*s).LineTo(x+24*s, y+23*s).LineTo(x+17*s, y+23*s).Close()
+		base.MoveTo(x+2*s, y+23*s).LineTo(x+24*s, y+23*s).LineTo(x+17*s, y+30*s).LineTo(x+9*s, y+30*s).Close()
+		tailIn.MoveTo(x+9*s, y+16*s).LineTo(x+9*s, y+23*s).LineTo(x+2*s, y+23*s).Close()
+		tailOut.MoveTo(x+2*s, y+16*s).LineTo(x+9*s, y+16*s).LineTo(x+2*s, y+23*s).Close()
 		p.FillPath(&cap, routeBlue.Alpha(0.36))
 		p.FillPath(&stem, routeBlue.Alpha(0.74))
 		p.FillPath(&base, routeBlue)
@@ -670,10 +691,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 	if a.narrow {
 		pane.Grow(1)
 	} else {
-		tint := paperRaised.Alpha(0.24)
-		if darkPalette {
-			tint = ui.RGBA(0, 0, 0, 0.16)
-		}
+		tint := navigationTint()
 		pane.FillHeight().Shrink(0).Background(tint).
 			Material(glass.Glass{Style: glass.Clear, Tint: tint})
 	}
@@ -726,69 +744,63 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 				}
 			}
 		})
-		a.notebookRows(c, t)
-		hairlineRule(c)
-		ui.Row(c).Padding(8, 12, 8, 14).Gap(4).AlignItems(ui.Center).Children(func() {
-			label(c, "Tags")
-			ui.Spacer(c)
-			if iconButton(c, "new-tag", iconPlus, "New tag", "New tag").
-				KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyT).Clicked() {
-				a.openNewTag()
-			}
-			// Rename, delete and clearing the filter live on the tag rows
-			// themselves, where the pointer already is.
+		ui.Scroll(c.Key("rail-scroll")).Grow(1).Padding(4, 8, 6, 8).Children(func() {
+			ui.Column(c).Gap(1).Children(func() {
+				a.notebookSection(c, t)
+				// Tags follow the notebook tree instead of being pinned to the
+				// bottom of a growing pane, so a short tree does not open a
+				// hollow middle between two sections that belong together.
+				ui.Box(c).Height(8)
+				hairlineRule(c)
+				ui.Row(c).Padding(8, 4, 8, 6).Gap(4).AlignItems(ui.Center).Children(func() {
+					label(c, "Tags")
+					ui.Spacer(c)
+					if iconButton(c, "new-tag", iconPlus, "New tag", "New tag").
+						KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyT).Clicked() {
+						a.openNewTag()
+					}
+					// Rename, delete and clearing the filter live on the tag rows
+					// themselves, where the pointer already is.
+				})
+				a.tagList(c, t)
+			})
 		})
-		a.tagRows(c, t)
 	})
 }
 
 // notebookRows is the notebook tree: one 32px row per notebook, indented by
 // depth with a hairline spine, chosen in accent, dragging a note onto a row
 // moving it there.
-func (a *nativeApp) notebookRows(c *ui.Context, t *ui.Theme) {
-	ui.Scroll(c).Grow(1).Padding(4, 8).Children(func() {
-		ui.Column(c).Gap(1).Role(ui.RoleTree).Label("Notebooks").Children(func() {
-			a.railRow(c, t, "all", "", "All notes", "", -1, 0)
-			// Zero conflicts are not news: the row appears when one does, so
-			// its amber count reads as a signal rather than permanent noise.
-			if a.conflictCount > 0 || a.selectedNotebook == conflictsRail {
-				a.railRow(c, t, "conflicts", conflictsRail, "Conflicts", "", a.conflictCount, 0)
+func (a *nativeApp) notebookSection(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).Gap(1).Role(ui.RoleTree).Label("Notebooks").Children(func() {
+		a.railRow(c, t, "all", "", "All notes", "", -1, 0)
+		// Zero conflicts are not news: the row appears when one does, so
+		// its amber count reads as a signal rather than permanent noise.
+		if a.conflictCount > 0 || a.selectedNotebook == conflictsRail {
+			a.railRow(c, t, "conflicts", conflictsRail, "Conflicts", "", a.conflictCount, 0)
+		}
+		var walk func(nodes []*models.Folder)
+		walk = func(nodes []*models.Folder) {
+			for _, nb := range nodes {
+				a.railRow(c, t, nb.ID, nb.ID, nb.Title, "", nb.NoteCount, a.notebookDepth[nb.ID])
+				walk(nb.Children)
 			}
-			var walk func(nodes []*models.Folder)
-			walk = func(nodes []*models.Folder) {
-				for _, nb := range nodes {
-					a.railRow(c, t, nb.ID, nb.ID, nb.Title, "", nb.NoteCount, a.notebookDepth[nb.ID])
-					walk(nb.Children)
-				}
-			}
-			walk(a.notebookTree)
-		})
+		}
+		walk(a.notebookTree)
 	})
 }
 
 // tagRows lists the tags, chosen the same way; the list is capped so many tags
 // cannot take the rail over.
-func (a *nativeApp) tagRows(c *ui.Context, t *ui.Theme) {
-	// One 32px row and its hairline each, plus the scroll's own padding: a
-	// short section that still fits every tag it shows.
-	height := float32(navRowHeight+1) * float32(len(a.tags))
-	height += 10
-	if height < 36 {
-		height = 36
-	}
-	if height > 176 {
-		height = 176
-	}
-	ui.Scroll(c).Height(height).Shrink(0).Padding(4, 8, 6, 8).Children(func() {
-		ui.Column(c).Gap(1).Role(ui.RoleTree).Label("Tags").Children(func() {
-			if len(a.tags) == 0 {
-				ui.Text(c, "No tags yet").FontSize(sizeLabel).TextColor(inkSoft).Padding(4, 6)
-				return
-			}
-			for _, tag := range a.tags {
-				a.railRow(c, t, "tag:"+tag.ID, "tag:"+tag.ID, tag.Title, "#", -1, 0)
-			}
-		})
+func (a *nativeApp) tagList(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).Gap(1).Role(ui.RoleTree).Label("Tags").Children(func() {
+		if len(a.tags) == 0 {
+			ui.Text(c, "No tags yet").FontSize(sizeLabel).TextColor(inkSoft).Padding(4, 6)
+			return
+		}
+		for _, tag := range a.tags {
+			a.railRow(c, t, "tag:"+tag.ID, "tag:"+tag.ID, tag.Title, "#", -1, 0)
+		}
 	})
 }
 
@@ -1052,7 +1064,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 	if a.narrow {
 		width = 0
 	}
-	pane := ui.Column(c.Key("notes-pane")).Grow(1).MinHeight(0)
+	pane := ui.Column(c.Key("notes-pane")).Grow(1).MinHeight(0).Background(navigationTint())
 	if a.narrow {
 		pane.Transition(paneFade(c))
 	}
@@ -1068,7 +1080,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, fmtCount(len(a.notes), a.hasMore)).Font(fontMono).FontFeatures("tnum").
 				FontSize(sizeMonoSm).TextColor(inkSoft)
 			ui.Spacer(c)
-			sortButton := iconButton(c, "sort-notes", iconSort, "Sort", "Sort the note list")
+			sortButton := toolbarIconButton(c, "sort-notes", iconSort, "Sort", "Sort", "Sort the note list")
 			if sortButton.Clicked() {
 				a.sortOpen = !a.sortOpen
 			}
@@ -1432,19 +1444,32 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		loadFlash = 1 - loadProgress(c, start, 650*time.Millisecond)
 		row.Translate(0, (1-enter)*8).Opacity(0.25 + 0.75*enter)
 	}
-	if bulk && !current {
-		row.Background(row.AnimateColor("bg", violet.Alpha(0.11+0.04*boolF(hovered)), motionHover))
-	} else if !current && loadFlash > 0.01 {
+	if current {
+		chosenPill(row, true, hovered)
+	} else if bulk {
+		row.Background(row.AnimateColor("bg", violet.Alpha(0.10+0.04*boolF(hovered)), motionHover))
+	} else if loadFlash > 0.01 {
 		row.Background(violet.Alpha(0.18 * loadFlash))
 	} else {
-		chosenPill(row, current, hovered)
+		chosenPill(row, false, hovered)
 	}
+	// Selection is a state, not a completion: it is announced as selected and
+	// drawn as a rail below, never by a heavier title.
+	row.AccessSelected(bulk)
 	if !current && !bulk {
 		// The timetable rule: a hairline between quiet rows.
 		row.BorderWidth(0, 0, 1, 0).BorderColor(hairline.Alpha(0.7))
 	}
 
 	row.Children(func() {
+		// A 3 DIP selection rail, distinct from the square to-do checkbox and
+		// from the open note's pill. It grows into place instead of snapping.
+		rail := row.AnimateTo("bulk-rail", boolF(bulk), ui.Snappy)
+		railBar := ui.Box(c.Key("bulk-rail:" + n.ID)).Width(3).Height(16 * rail).Radius(1.5).Shrink(0)
+		if rail > 0.01 {
+			railBar.Background(violet)
+		}
+
 		if n.IsConflict != 0 {
 			ui.Text(c, "!").FontSize(sizeSmall).Bold().TextColor(signalRed).Label("Conflict").Shrink(0)
 		}
@@ -1529,10 +1554,15 @@ func (a *nativeApp) emptyList(c *ui.Context, t *ui.Theme) {
 				FontSize(sizeLabel).TextColor(inkSoft)
 		default:
 			ui.Text(c, "No notes here yet").FontSize(sizeUI).TextColor(inkSoft)
-			ui.Text(c, "Use New note above to start writing.").FontSize(sizeLabel).TextColor(inkSoft)
-			if a.narrow && a.selectedNotebook == "" && a.selectedTag == "" {
-				ui.Text(c, "Notes save automatically on this device. Set up sync to keep another copy.").
-					MaxWidth(320).FontSize(sizeUI).TextColor(inkSoft)
+			if a.narrow {
+				ui.Text(c, "Write the first one here; it saves on this device.").
+					MaxWidth(240).FontSize(sizeSmall).TextColor(inkSoft).TextAlign(ui.Center)
+				if primaryAction(c, "New note").Label("Create note").Clicked() {
+					a.newNote()
+				}
+			} else {
+				ui.Text(c, "The first one starts in the editor beside this list.").
+					MaxWidth(220).FontSize(sizeSmall).TextColor(inkSoft).TextAlign(ui.Center)
 			}
 		}
 	})
@@ -1679,7 +1709,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 		}
 		// No Grow: each pill hugs its text instead of splitting the row in
 		// half and leaving a hollow bar.
-		move = toolbarIconButton(c, "hdr-move", iconFolder, nbName, "Move note", "Move to another notebook").Shrink(1).MinWidth(0)
+		move = contextPill(c, "hdr-move", iconFolder, nbName, "Move note", "Move to another notebook").Shrink(1).MinWidth(0)
 		if move.Clicked() {
 			a.moveFilter = ""
 			a.moveOpen = !a.moveOpen
@@ -1697,7 +1727,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 			} else if len(a.noteTags) > 2 {
 				tagLabel = fmt.Sprintf("# %s +%d", clip(a.noteTags[0].Title, 14), len(a.noteTags)-1)
 			}
-			tags = toolbarIconButton(c, "hdr-tags", iconTag, tagLabel, "Note tags", "Tags on this note").Shrink(1).MinWidth(0)
+			tags = contextPill(c, "hdr-tags", iconTag, tagLabel, "Note tags", "Tags on this note").Shrink(1).MinWidth(0)
 		}
 		if tags.Clicked() {
 			a.tagFilter = ""

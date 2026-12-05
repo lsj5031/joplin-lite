@@ -30,7 +30,8 @@ var (
 
 	paper       = ui.Hex("#F9FAF5") // warm paper
 	paperSunken = ui.Hex("#E9EEE3") // sage binding
-	paperRaised = ui.Hex("#F9FAF5") // a continuous reading surface
+	paperRaised = ui.Hex("#F9FAF5") // dialog and menu surfaces
+	paperCard   = ui.Hex("#FCFCF8") // the raised editor and Ask cards
 	inkNavy     = ui.Hex("#344238") // deep green ink
 	inkSoft     = ui.Hex("#606F5A") // secondary text: at least 4.5:1 on sage and paper
 
@@ -67,6 +68,7 @@ func applyPalette(dark bool) {
 		paper = ui.Hex("#20271F")
 		paperSunken = ui.Hex("#151B14")
 		paperRaised = ui.Hex("#20271F")
+		paperCard = ui.Hex("#262E26")
 		inkNavy = ui.Hex("#E8ECDF")
 		inkSoft = ui.Hex("#AFBAA5")
 		hairline = ui.Hex("#364130")
@@ -91,6 +93,7 @@ func applyPalette(dark bool) {
 	paper = ui.Hex("#F9FAF5")
 	paperSunken = ui.Hex("#E9EEE3")
 	paperRaised = ui.Hex("#F9FAF5")
+	paperCard = ui.Hex("#FCFCF8")
 	inkNavy = ui.Hex("#344238")
 	inkSoft = ui.Hex("#606F5A")
 	hairline = ui.Hex("#DCE3D6")
@@ -581,12 +584,12 @@ func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip
 // (or top-lit linear gradient in dark mode) and soft ambient shadow, matching
 // Kero's raised card treatment over the Oklab gradient backdrop.
 func elevateCard(p ui.Element) ui.Element {
-	fill := paperRaised.Alpha(0.92)
+	fill := paperCard.Alpha(0.96)
 	if darkPalette {
-		fill = paperRaised.Alpha(0.90)
+		fill = paperCard.Alpha(0.94)
 	}
 	if windowsChrome || designPreferences.ReduceTransparency {
-		fill = paperRaised
+		fill = paperCard
 	}
 	p = p.Background(fill).Radius(radiusCard).Clip()
 	if darkPalette {
@@ -664,6 +667,50 @@ func (g *pillFrost) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
 	}
 }
 
+// navigationTint is the one backdrop the rail and the note list share, so the
+// seam between them is a hairline in an intentional surface rather than a glass
+// pane meeting bare wash. The editor card sits above it on paperCard.
+func navigationTint() ui.Color {
+	if darkPalette {
+		return ui.RGBA(0, 0, 0, 0.20)
+	}
+	return paperSunken.Alpha(0.62)
+}
+
+// contextPill is note context (its notebook or tags) in the editor header: a
+// quiet text control that never wears the glass capsule the header's actions
+// use. Hover adds a tonal wash.
+func contextPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
+	btn := ui.ButtonBase(c.Key(key)).MinHeight(26).Padding(4, 8).Gap(5).
+		Radius(radiusControl).AlignItems(ui.Center).Label(label).Tooltip(tip)
+	base := ui.Color{}
+	if btn.Hovered() || btn.Pressed() {
+		base = navigationTint().Alpha(0.55)
+		if darkPalette {
+			base = ui.RGBA(255, 255, 255, 0.07)
+		}
+	}
+	btn.Background(btn.AnimateColor("bg", base, motionHover))
+	ink := inkSoft
+	if btn.Hovered() || btn.Pressed() {
+		ink = inkNavy
+	}
+	ink = btn.AnimateColor("ink", ink, motionHover)
+	btn.Children(func() {
+		ui.Icon(c, icon).Size(12, 12).TextColor(ink).Shrink(0)
+		ui.Text(c, text).FontSize(sizeSmall).TextColor(ink).SingleLine().MinWidth(0).Shrink(1)
+	})
+	return btn
+}
+
+// footerAction is a footer control that reads as a button at rest, not as
+// another line of status text.
+func footerAction(c *ui.Context, text, tip string) ui.Element {
+	return actionButton(c, text).Label(text).Tooltip(tip).
+		Padding(3, 8).Radius(radiusControl).
+		Background(paperRaised.Alpha(0.92)).Border(1, hairlineStrong)
+}
+
 // chosenPill styles a sidebar row as a high-contrast rounded glass pill
 // on top of the gradient wash so the active notebook, tag, or note is
 // unmistakable. The tint crosses between chosen, hovered and resting states;
@@ -719,15 +766,15 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 			ink := inkSoft
 			switch {
 			case seg.Pressed():
-				target, ink = routeBlueDown, paperRaised
+				target, ink = violet.Alpha(0.30), inkNavy
 			case active:
-				target, ink = violet, paperRaised
+				target, ink = violet.Alpha(0.16), inkNavy
 			case seg.Hovered():
 				target, ink = paperRaised.Alpha(0.65), inkNavy
 			}
 			seg.Background(target).Border(1, ui.Transparent).Transition(motionPress)
 			if active {
-				seg.Border(1, violet).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.18))
+				seg.Border(1, violet.Alpha(0.50)).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.12))
 			}
 			seg.Children(func() {
 				lbl := ui.Text(c, text).FontSize(sizeSmall).SingleLine()
