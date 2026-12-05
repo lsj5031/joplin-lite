@@ -222,6 +222,7 @@ func (db *DB) CreateNote(n *models.Note) error {
 // createNoteTx inserts the note and its event row. It is shared by CreateNote
 // and the conflict-copy path so a note and its raw bytes commit together.
 func createNoteTx(ex execer, n *models.Note) error {
+	n.Title, n.Body = n.TitleBody()
 	_, err := ex.Exec(`INSERT INTO notes (id, parent_id, title, body, created_time, updated_time,
 		is_conflict, latitude, longitude, altitude, author, source_url,
 		is_todo, todo_due, todo_completed, source, source_application, application_data,
@@ -255,6 +256,7 @@ func (db *DB) CreateNoteAndRaw(n *models.Note, raw []byte) error {
 
 // UpdateNote updates an existing note.
 func (db *DB) UpdateNote(n *models.Note) error {
+	n.Title, n.Body = n.TitleBody()
 	n.UpdatedTime = time.Now().UnixMilli()
 	n.UserUpdatedTime = n.UpdatedTime
 
@@ -287,6 +289,7 @@ func (db *DB) UpsertNote(n *models.Note) error {
 }
 
 func UpsertNoteTx(ex execer, n *models.Note) error {
+	n.Title, n.Body = n.TitleBody()
 	_, err := ex.Exec(`INSERT OR REPLACE INTO notes (id, parent_id, title, body, created_time, updated_time,
 		is_conflict, latitude, longitude, altitude, author, source_url,
 		is_todo, todo_due, todo_completed, source, source_application, application_data,

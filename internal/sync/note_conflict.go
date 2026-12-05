@@ -62,6 +62,7 @@ func resolveNoteConflict(db *store.DB, svc *e2ee.Service, local, remote *models.
 func meaningfulNote(n models.Note) models.Note {
 	// Ignore revision bookkeeping and the key used to encrypt the revision,
 	// not note state (including folder, to-do, trash, order and sharing).
+	n.Title, n.Body = n.TitleBody()
 	n.ID, n.MasterKeyID = "", ""
 	n.CreatedTime, n.UpdatedTime, n.UserCreatedTime, n.UserUpdatedTime = 0, 0, 0, 0
 	n.Type_ = 0
@@ -121,7 +122,7 @@ func conflictNoteRaw(content []byte, note *models.Note) (*models.RawItem, error)
 	if fields["id"] != note.ID || fields["updated_time"] == "" || fields["type_"] != "1" ||
 		fields["encryption_cipher_text"] != "" || (fields["encryption_applied"] != "" && fields["encryption_applied"] != "0") ||
 		raw.Title != fields["title"] || raw.Body != fields["body"] ||
-		(raw.HasHead && strings.Contains(raw.Head, "\n") && !strings.HasPrefix(raw.Head[len(raw.Title):], "\n\n")) {
+		(raw.HasHead && strings.Contains(raw.Head, "\n") && !strings.HasPrefix(raw.Head[len(raw.Title):], "\n\n") && !raw.HasLegacyNoteHead()) {
 		return nil, errUncertainNoteConflict
 	}
 	return raw, nil

@@ -7,15 +7,33 @@ import (
 	"time"
 )
 
+// TitleBody moves extra title lines into the body, where the sync format
+// can represent them. Keep intervening blank lines and the original body.
+func (n *Note) TitleBody() (string, string) {
+	if !strings.ContainsAny(n.Title, "\r\n") {
+		return n.Title, n.Body
+	}
+	title := strings.ReplaceAll(strings.ReplaceAll(n.Title, "\r\n", "\n"), "\r", "\n")
+	first, rest, _ := strings.Cut(title, "\n")
+	if rest == "" {
+		return first, n.Body
+	}
+	if n.Body != "" {
+		rest += "\n\n" + n.Body
+	}
+	return first, rest
+}
+
 // SerializeNote converts a Note to Joplin's text format for sync.
 // Layout follows Joplin's BaseItem.serialize: title, body (only when
 // non-empty) and the metadata block joined by blank lines.
 func SerializeNote(n *Note) string {
 	var b strings.Builder
-	b.WriteString(n.Title)
-	if n.Body != "" {
+	title, body := n.TitleBody()
+	b.WriteString(title)
+	if body != "" {
 		b.WriteString("\n\n")
-		b.WriteString(n.Body)
+		b.WriteString(body)
 	}
 	b.WriteString("\n\n")
 	writeMetadata(&b, NoteFields(n))
@@ -171,6 +189,18 @@ func ResourceFields(r *Resource) map[string]string {
 	}
 }
 
+// Earlier Lite versions wrote multiline note titles verbatim. If line two
+// contains text, it belongs in the body and must survive the next edit.
+func bodyLines(itemType int, head []string) []string {
+	if len(head) < 2 {
+		return nil
+	}
+	if itemType == TypeNote && head[1] != "" {
+		return head[1:]
+	}
+	return head[2:]
+}
+
 // Deserialize parses Joplin's text format and returns the item type and a map of fields.
 func Deserialize(content string) (int, map[string]string) {
 	fields := make(map[string]string)
@@ -225,11 +255,7 @@ func Deserialize(content string) (int, map[string]string) {
 
 		// Body is everything between title and metadata, trimmed
 		if metaStart > 2 {
-			bodyEnd := metaStart - 1 // skip blank line before metadata
-			if bodyEnd > 1 {
-				body := strings.Join(lines[2:bodyEnd], "\n")
-				fields["body"] = body
-			}
+			fields["body"] = strings.Join(bodyLines(itemType, lines[:metaStart-1]), "\n")
 		}
 	}
 

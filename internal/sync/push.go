@@ -93,6 +93,14 @@ func itemPlain(db *store.DB, id string, updatedTime int64, fields map[string]str
 		return []byte(fresh), true
 	}
 	if rawTime == updatedTime {
+		// An untouched legacy note can take this shortcut after a target switch.
+		// Repair only its missing separator, keeping all other bytes verbatim.
+		if fields["type_"] == "1" {
+			if pi, err := models.ParseItem(string(raw)); err == nil && pi.HasLegacyNoteHead() {
+				pi.Head = pi.Title + "\n\n" + pi.Body
+				return []byte(pi.Bytes()), true
+			}
+		}
 		return raw, false
 	}
 	pi, perr := models.ParseItem(string(raw))
@@ -128,8 +136,7 @@ func envelopeMeta(fields map[string]string, cipherText, masterKeyID string) map[
 // title/body so edits to the head section survive re-serialization.
 func noteOverrides(n *models.Note) map[string]string {
 	f := models.NoteFields(n)
-	f["title"] = n.Title
-	f["body"] = n.Body
+	f["title"], f["body"] = n.TitleBody()
 	return f
 }
 

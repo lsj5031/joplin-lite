@@ -97,7 +97,7 @@ func TestConflictNoteRawRejectsMalformedMetadata(t *testing.T) {
 		{"missing timestamp", "1970-01-01T00:00:00.001Z", ""},
 		{"invalid type", "type_: 1", "type_: 1junk"},
 		{"padded nonterminal type", "type_: 1", "type_: 1 \nfuture_field: value"},
-		{"invalid head", "Title\n\nBody", "Title\nBody"},
+		{"unaccounted trailing newline in head", "Title\n\nBody", "Title\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			malformed := strings.Replace(content, test.old, test.new, 1)
@@ -108,5 +108,49 @@ func TestConflictNoteRawRejectsMalformedMetadata(t *testing.T) {
 				t.Fatalf("expected uncertain conflict, got %v", err)
 			}
 		})
+	}
+}
+
+func TestLegacyMultilineTitlePullAndPush(t *testing.T) {
+	db := testDB(t)
+	local := &models.Note{ID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Title: "First\nSecond\n\nFourth", Body: "local edit", UpdatedTime: 3}
+	wantLocal := "Second\n\nFourth\n\nlocal edit"
+	canonical := models.SerializeNote(local) + "\nfuture_field: keep "
+	legacy := strings.Replace(canonical, "First\n\nSecond", "First\nSecond", 1)
+	if !strings.HasPrefix(legacy, "First\nSecond\n\nFourth\n\nlocal edit\n\n") {
+		t.Fatal("serializer lost title or body lines")
+	}
+	if err := db.CreateNoteAndRaw(local, []byte(legacy)); err != nil {
+		t.Fatal(err)
+	}
+	if local.Title != "First" || local.Body != wantLocal {
+		t.Fatal("new note was not normalized on save")
+	}
+	// Recreate a pre-fix database row alongside its pre-fix cache.
+	if _, err := db.Exec("UPDATE notes SET title=?, body=? WHERE id=?", "First\nSecond\n\nFourth", "local edit", local.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, changed := itemPlain(db, local.ID, local.UpdatedTime, noteOverrides(local), canonical); !changed || string(got) != canonical {
+		t.Fatal("unchanged cached push did not repair only the separator")
+	}
+	if err := db.UpsertSyncItemAt(local.ID, models.TypeNote, 9, 1); err != nil {
+		t.Fatal(err)
+	}
+	remote := strings.Replace(legacy, "local edit", "remote edit", 1)
+	item := DeltaItem{ItemName: local.ID + ".md", Type: 1}
+	if err := applyDeltaItem(nil, db, 9, item, []byte(remote)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := db.GetNote(local.ID)
+	if err != nil || got == nil || got.Title != "First" || got.Body != "Second\n\nFourth\n\nremote edit" {
+		t.Fatal("remote version lost title or body lines", err)
+	}
+	conflicts := conflictNoteRows(t, db)
+	if len(conflicts) != 1 || conflicts[0]["body"] != wantLocal {
+		t.Fatal("local edit was not preserved as a conflict copy")
+	}
+	raw, _, _, err := db.GetItemRaw(conflicts[0]["id"])
+	if err != nil || !strings.HasPrefix(string(raw), "First\n\n"+wantLocal+"\n\n") || !strings.HasSuffix(string(raw), "\nfuture_field: keep ") {
+		t.Fatal("conflict copy did not preserve the note and its metadata", err)
 	}
 }

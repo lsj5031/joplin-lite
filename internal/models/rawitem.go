@@ -93,14 +93,6 @@ func ParseItem(content string) (*RawItem, error) {
 		})
 	}
 
-	if r.HasHead {
-		headLines := strings.Split(r.Head, "\n")
-		r.Title = headLines[0]
-		if len(headLines) > 2 {
-			r.Body = strings.Join(headLines[2:], "\n")
-		}
-	}
-
 	for _, ml := range r.Meta {
 		if ml.Key == "type_" {
 			fmt.Sscanf(ml.Value, "%d", &r.Type)
@@ -109,7 +101,17 @@ func ParseItem(content string) (*RawItem, error) {
 	if r.Type == 0 {
 		return nil, fmt.Errorf("missing required property: type_")
 	}
+	if r.HasHead {
+		headLines := strings.Split(r.Head, "\n")
+		r.Title = headLines[0]
+		r.Body = strings.Join(bodyLines(r.Type, headLines), "\n")
+	}
 	return r, nil
+}
+
+// HasLegacyNoteHead reports a missing blank line before a non-empty note body.
+func (r *RawItem) HasLegacyNoteHead() bool {
+	return r.Type == TypeNote && r.Body != "" && !strings.HasPrefix(r.Head[len(r.Title):], "\n\n")
 }
 
 // Bytes re-emits the exact source bytes.
@@ -155,7 +157,7 @@ func (r *RawItem) SerializeWithOverrides(over map[string]string) string {
 		body = r.Body
 	}
 	if hasTitle || hasBody {
-		if title != r.Title || body != r.Body {
+		if title != r.Title || body != r.Body || r.HasLegacyNoteHead() {
 			// Rebuild canonically (Joplin's writer: body section only if non-empty).
 			head := title
 			if body != "" {
