@@ -2605,8 +2605,10 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 			QuoteText:      inkSoft,
 			QuoteBarWidth:  3,
 			Headings: [6]markdown.HeadingStyle{
-				{Size: 1.55, Weight: 700, Color: inkNavy, Top: 1.35, Bottom: 0.5},
-				{Size: 1.32, Weight: 650, Color: inkNavy, Top: 1.25, Bottom: 0.45},
+				// Size carries the hierarchy; a 700 weight at 1.55em
+				// outweighed the paragraphs and, in CJK, looked blocky.
+				{Size: 1.5, Weight: 600, Color: inkNavy, Top: 1.35, Bottom: 0.5},
+				{Size: 1.3, Weight: 600, Color: inkNavy, Top: 1.25, Bottom: 0.45},
 				{Size: 1.16, Weight: 600, Color: inkNavy, Top: 1.1, Bottom: 0.4},
 				{Size: 1.05, Weight: 600, Color: inkNavy, Top: 1.0, Bottom: 0.35},
 				{Size: 1.0, Weight: 600, Color: inkNavy, Top: 0.9, Bottom: 0.3},

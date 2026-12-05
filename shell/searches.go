@@ -173,7 +173,7 @@ func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
 			TextColor(row.AnimateColor("ink", ink, motionHover))
 	}
 	ui.Column(c).Width(238).Gap(2).Children(func() {
-		ui.Text(c, "Saved searches").FontSize(scaledText(c, 11)).TextColor(t.TextMuted)
+		ui.Text(c, "Saved searches").FontSize(sizeLabel).TextColor(t.TextMuted)
 		if len(a.savedSearches) == 0 {
 			ui.Text(c, "No saved searches yet").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 		} else {

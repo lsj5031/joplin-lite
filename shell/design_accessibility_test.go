@@ -1,15 +1,35 @@
 package main
 
 import (
+	"bytes"
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 	"github.com/lsj5031/joplin-lite/service"
 )
+
+func TestMacHanGlyphsFollowLocale(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("checks Core Text regional glyph selection")
+	}
+	registerFonts()
+	for _, family := range []string{fontSans, fontHeading, fontMono} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Text(c, "直骨").Font(family).FontSize(32)
+		}, 120, 60)
+		tt.SetLocale("ja")
+		japanese := bytes.Clone(tt.Image().Pix)
+		tt.SetLocale("zh-Hans")
+		if bytes.Equal(japanese, tt.Image().Pix) {
+			t.Errorf("%s rendered identical Japanese and Simplified Chinese forms", family)
+		}
+	}
+}
 
 func TestDeleteConfirmationStartsWithCancel(t *testing.T) {
 	app, db := openNativeTestApp(t)

@@ -125,15 +125,17 @@ var (
 const fontMono = "Overpass Mono"
 
 // Spacious reading text, compact controls, and quiet sentence-case labels.
+// Metadata never falls below 12 DIP: counts, timestamps and section labels are
+// the text that helps someone find a note and trust sync.
 var (
 	sizeDisplay = float32(36)
 	sizeTitle   = float32(24)
 	sizeBody    = float32(17)
 	sizeUI      = float32(13)
 	sizeSmall   = float32(12)
-	sizeLabel   = float32(11)
-	sizeMono    = float32(11)
-	sizeMonoSm  = float32(10)
+	sizeLabel   = float32(12)
+	sizeMono    = float32(12)
+	sizeMonoSm  = float32(12)
 )
 
 var designPreferences ui.Preferences
@@ -143,8 +145,8 @@ var designPreferences ui.Preferences
 func applyDesignPreferences(c *ui.Context) {
 	designPreferences = c.Preferences()
 	sizeDisplay, sizeTitle, sizeBody = scaledText(c, 36), scaledText(c, 24), scaledText(c, 17)
-	sizeUI, sizeSmall, sizeLabel = scaledText(c, 13), scaledText(c, 12), scaledText(c, 11)
-	sizeMono, sizeMonoSm = scaledText(c, 11), scaledText(c, 10)
+	sizeUI, sizeSmall = scaledText(c, 13), scaledText(c, 12)
+	sizeLabel, sizeMono, sizeMonoSm = sizeSmall, sizeSmall, sizeSmall
 	if designPreferences.HighContrast {
 		inkSoft = inkSoft.Mix(inkNavy, 0.4)
 		hairline = hairline.Mix(inkNavy, 0.45)
@@ -788,7 +790,7 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 	return track.Changed()
 }
 
-// label renders a quiet 11px sentence-case section heading (DESIGN.md).
+// label renders a quiet 12px sentence-case section heading (DESIGN.md).
 func label(c *ui.Context, text string) ui.Element {
 	return labelOn(c, text, inkSoft)
 }

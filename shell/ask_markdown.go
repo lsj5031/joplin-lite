@@ -19,8 +19,22 @@ func askCitationKey(citation assistant.Citation) string {
 
 func (a *nativeApp) askMarkdownOptions(c *ui.Context) *markdown.Options {
 	a.ask.mdTheme = markdown.Theme{
-		FontSize:       scaledText(c, 15),
-		LineHeight:     1.55,
+		Font:         fontSans,
+		CodeFont:     fontMono,
+		FontSize:     scaledText(c, 15),
+		LineHeight:   1.55,
+		BlockSpacing: 0.8,
+		StrongWeight: 600,
+		// Answers sit in a narrow panel: headings step down gently instead
+		// of the 1.6em default, which would shout at 15 DIP.
+		Headings: [6]markdown.HeadingStyle{
+			{Size: 1.25, Weight: 600, Color: inkNavy, Top: 1.1, Bottom: 0.4},
+			{Size: 1.15, Weight: 600, Color: inkNavy, Top: 1.0, Bottom: 0.4},
+			{Size: 1.05, Weight: 600, Color: inkNavy, Top: 0.9, Bottom: 0.35},
+			{Size: 1.0, Weight: 600, Color: inkNavy, Top: 0.8, Bottom: 0.3},
+			{Size: 1.0, Weight: 600, Color: inkSoft, Top: 0.8, Bottom: 0.3},
+			{Size: 0.95, Weight: 600, Color: inkSoft, Top: 0.8, Bottom: 0.3},
+		},
 		Text:           inkNavy,
 		Muted:          inkSoft,
 		Link:           routeBlue,

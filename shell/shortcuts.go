@@ -148,7 +148,7 @@ func (a *nativeApp) shortcutsDialog(c *ui.Context, t *ui.Theme) {
 				})
 			})
 			ui.Text(c, "Delete always asks first. While you are typing, the editor keeps its own delete keys.").
-				FontSize(scaledText(c, 11)).TextColor(t.TextMuted)
+				FontSize(sizeSmall).TextColor(t.TextMuted)
 			ui.Row(c).Justify(ui.End).Children(func() {
 				if primaryAction(c, "Done").AutoFocus().Clicked() {
 					a.shortcutsOpen = false
@@ -164,7 +164,7 @@ func shortcutGroupStack(c *ui.Context, t *ui.Theme, groups []shortcutGroup, gap 
 	ui.Column(c).Gap(gap).Children(func() {
 		for _, group := range groups {
 			ui.Column(c).Key("shortcuts:" + group.title).Gap(2).Children(func() {
-				ui.Text(c, group.title).FontSize(scaledText(c, 11)).Bold().
+				ui.Text(c, group.title).FontSize(sizeLabel).Bold().
 					TextColor(t.TextMuted).Role(ui.RoleHeading).Level(3)
 				for _, entry := range group.entries {
 					shortcutRow(c, entry)
