@@ -6,7 +6,7 @@
 
 Built in Go with [MyGO](https://github.com/egoist/mygo), Joplin Lite runs as a single lightweight native app (~120 MB RAM, no Electron or embedded browser) with warm Field Notes paper tones, Liquid Glass surfaces, and a fast, distraction-free Markdown editor.
 
-**[Download v0.3.2](https://github.com/lsj5031/joplin-lite/releases/tag/v0.3.2)** ·
+**[Download v0.3.3](https://github.com/lsj5031/joplin-lite/releases/tag/v0.3.3)** ·
 **[Watch the 84s UI walkthrough](docs/promo/joplin-lite-ui-walkthrough.mp4)** ·
 **[Technical & desktop guide](shell/README.md)**
 
@@ -24,8 +24,8 @@ Grab the latest package for your computer from the **[Releases page](https://git
 
 | Platform | Package | How to run |
 | --- | --- | --- |
-| **macOS** (Apple silicon) | `Joplin-Lite-0.3.2-macos-arm64.zip` | Unzip and drag **Joplin Lite.app** to **Applications** |
-| **Windows** (64-bit, portable) | `Joplin-Lite-0.3.2-windows-amd64.zip` | Extract the whole folder and run **Joplin Lite.exe** |
+| **macOS** (Apple silicon) | `Joplin-Lite-0.3.3-macos-arm64.zip` | Unzip and drag **Joplin Lite.app** to **Applications** |
+| **Windows** (64-bit, portable) | `Joplin-Lite-0.3.3-windows-amd64.zip` | Extract the whole folder and run **Joplin Lite.exe** |
 
 Verify your download against the `SHA256SUMS.txt` file on the release page.
 
