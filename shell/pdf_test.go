@@ -43,6 +43,27 @@ func testPDF(t *testing.T, extraColors ...string) []byte {
 }
 
 func TestPDFPageRenders(t *testing.T) {
+	checkPDFPageRenders(t)
+}
+
+func TestPDFPageRendersWithoutUsableStdio(t *testing.T) {
+	// A Windows GUI launch can leave both output handles unusable. A closed
+	// file makes Stat fail on every platform, including the Linux CI runner.
+	closed, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := closed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = closed, closed
+	defer func() { os.Stdout, os.Stderr = stdout, stderr }()
+	checkPDFPageRenders(t)
+}
+
+func checkPDFPageRenders(t *testing.T) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "blue.pdf")
 	if err := os.WriteFile(path, testPDF(t), 0o600); err != nil {
 		t.Fatal(err)

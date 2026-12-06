@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"image/draw"
+	"io"
 	"os"
 	"strings"
 	"sync"
@@ -46,7 +47,11 @@ const (
 func (r *pdfRenderer) page(f *os.File, size int64, index int) (*ui.Bitmap, int, error) {
 	r.once.Do(func() {
 		// Keep the initialized worker: every page reuses the same module.
-		r.pool, r.err = webassembly.Init(webassembly.Config{MaxIdle: 1, MaxTotal: 1, ReuseWorkers: true})
+		r.pool, r.err = webassembly.Init(webassembly.Config{
+			MaxIdle: 1, MaxTotal: 1, ReuseWorkers: true,
+			// A Windows GUI launch can leave the process output handles invalid.
+			Stdout: io.Discard, Stderr: io.Discard,
+		})
 	})
 	if r.err != nil {
 		return nil, 0, r.err
