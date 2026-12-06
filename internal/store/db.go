@@ -247,45 +247,43 @@ func (db *DB) ensureSidecarSchema() error {
 // modernc driver cannot read, so this index is named distinctly
 // (`jl_notes_fts`) and never collides with a real profile's tables.
 func (db *DB) ensureSearchIndex() error {
-	for _, stmt := range searchIndexStatements {
-		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("search index statement failed: %w\nSQL: %s", err, stmt)
-		}
-	}
-
-	// The triggers keep the index current from here on, so the two COUNT(*)
-	// scans are needed once per database, not on every open. The marker is
-	// written only after a successful (re)build; if the FTS table was dropped
-	// the CREATE above puts an empty one back, and a missing marker rebuilds.
-	var ready string
-	err := db.QueryRow(`SELECT value FROM key_values WHERE key = 'jl.fts.ready'`).Scan(&ready)
-	if err == nil && ready == "1" {
-		return nil
-	}
-	if err != nil && err != sql.ErrNoRows {
+	tx, err := db.Begin()
+	if err != nil {
 		return err
 	}
-
-	// The FTS5 shadow `_docsize` table holds one row per indexed document, so
-	// its count is the true index size (an external-content FTS table reports
-	// its content table for a plain SELECT, so that cannot be used here).
-	indexed := -1
-	if err := db.QueryRow(`SELECT COUNT(*) FROM jl_notes_fts_docsize`).Scan(&indexed); err != nil {
-		indexed = -1 // never built
-	}
-	var notes int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM notes`).Scan(&notes); err != nil {
-		return err
-	}
-	if indexed != notes {
-		slog.Info("rebuilding search index", "indexed", indexed, "notes", notes)
-		if _, err := db.Exec(`INSERT INTO jl_notes_fts(jl_notes_fts) VALUES('rebuild')`); err != nil {
-			return fmt.Errorf("search index rebuild failed: %w", err)
+	defer tx.Rollback()
+	for _, index := range []struct {
+		table, marker string
+		statements    []string
+	}{
+		{noteSearchIndex, "jl.fts.ready", searchIndexStatements},
+		{noteSearchTrigramIndex, "jl.fts.trigram.ready", searchTrigramStatements},
+	} {
+		// Old REPLACE-based sync writes could leave orphaned postings. Rebuild
+		// those indexes once, and recover if a table or trigger disappeared.
+		var ready bool
+		err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM key_values WHERE key=? AND value='2')
+   AND (SELECT count(*) FROM sqlite_master WHERE name IN (?, ?, ?, ?, ?))=5`,
+			index.marker, index.table, index.table+"_before_update", index.table+"_before_delete", index.table+"_after_update", index.table+"_after_insert").Scan(&ready)
+		if err != nil {
+			return err
+		}
+		if ready {
+			continue
+		}
+		for _, stmt := range index.statements {
+			if _, err := tx.Exec(stmt); err != nil {
+				return fmt.Errorf("create %s: %w", index.table, err)
+			}
+		}
+		if _, err := tx.Exec("INSERT INTO " + index.table + "(" + index.table + ") VALUES('rebuild')"); err != nil {
+			return fmt.Errorf("rebuild %s: %w", index.table, err)
+		}
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO key_values (key,value,type,updated_time) VALUES (?, '2', 1, strftime('%s','now') * 1000)`, index.marker); err != nil {
+			return err
 		}
 	}
-	_, err = db.Exec(`INSERT OR REPLACE INTO key_values (key, value, type, updated_time)
-		VALUES ('jl.fts.ready', '1', 1, strftime('%s','now') * 1000)`)
-	return err
+	return tx.Commit()
 }
 
 const (
@@ -516,6 +514,39 @@ var searchIndexStatements = []string{
 
 	`CREATE TRIGGER IF NOT EXISTS jl_notes_fts_after_insert AFTER INSERT ON notes BEGIN
 		INSERT INTO jl_notes_fts(rowid, id, title, body) VALUES(new.rowid, new.id, new.title, new.body);
+	END`,
+}
+
+// searchTrigramStatements is the second index, over the same content with the
+// trigram tokenizer. Chinese, Japanese and Korean text is written without
+// spaces, so the default tokenizer keeps a whole run as one token and a query
+// for part of it matches nothing; trigrams index every three-character
+// substring instead. It costs a second copy of the index, so it is only used
+// for queries that contain such a script.
+var searchTrigramStatements = []string{
+	`CREATE VIRTUAL TABLE IF NOT EXISTS jl_notes_fts_trigram USING fts5(
+		id UNINDEXED,
+		title,
+		body,
+		content='notes',
+		content_rowid='rowid',
+		tokenize='trigram'
+	)`,
+
+	`CREATE TRIGGER IF NOT EXISTS jl_notes_fts_trigram_before_update BEFORE UPDATE ON notes BEGIN
+		INSERT INTO jl_notes_fts_trigram(jl_notes_fts_trigram, rowid, id, title, body) VALUES('delete', old.rowid, old.id, old.title, old.body);
+	END`,
+
+	`CREATE TRIGGER IF NOT EXISTS jl_notes_fts_trigram_before_delete BEFORE DELETE ON notes BEGIN
+		INSERT INTO jl_notes_fts_trigram(jl_notes_fts_trigram, rowid, id, title, body) VALUES('delete', old.rowid, old.id, old.title, old.body);
+	END`,
+
+	`CREATE TRIGGER IF NOT EXISTS jl_notes_fts_trigram_after_update AFTER UPDATE ON notes BEGIN
+		INSERT INTO jl_notes_fts_trigram(rowid, id, title, body) VALUES(new.rowid, new.id, new.title, new.body);
+	END`,
+
+	`CREATE TRIGGER IF NOT EXISTS jl_notes_fts_trigram_after_insert AFTER INSERT ON notes BEGIN
+		INSERT INTO jl_notes_fts_trigram(rowid, id, title, body) VALUES(new.rowid, new.id, new.title, new.body);
 	END`,
 }
 

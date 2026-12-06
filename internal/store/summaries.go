@@ -9,13 +9,15 @@ import (
 	"github.com/lsj5031/joplin-lite/internal/models"
 )
 
-// NoteQuery selects a page of note summaries. Query takes precedence only in
-// the sense that it is ANDed with the other filters; callers that expose the
-// Data API's "query wins" semantics decide that before calling.
+// NoteQuery selects a page of note summaries. Query is ANDed with the other
+// filters; callers that expose the Data API's "query wins" semantics decide
+// that before calling. A query uses the note-list search syntax (see
+// searchquery.go), returns at most searchResultCap rows and ignores Sort.
 //
-// Cursor is the keyset position returned by the previous page for Sort. Keyset
-// paging is what keeps a deep page from scanning every row before it — OFFSET
-// pagination degrades linearly on a large library.
+// Cursor is the position returned by the previous page: a keyset position for
+// Sort while browsing, or an offset within the ranked set while searching.
+// Keyset paging is what keeps a deep browse page from scanning every row
+// before it — OFFSET pagination degrades linearly on a large library.
 type NoteQuery struct {
 	FolderID         string
 	TagID            string
@@ -149,11 +151,11 @@ func (db *DB) searchNotesTable(fts string) (string, error) {
 	return "notes n NOT INDEXED", nil
 }
 
-// ListNoteSummaries returns one page of list rows in q.Sort order (newest
-// first by default). It never selects the full body: only a 320-byte prefix
-// reaches Go, which is trimmed to a single-line excerpt. limit+1 rows are
-// fetched to report has_more, and the cursor of the last returned row is the
-// next page's key.
+// ListNoteSummaries returns one page of list rows. Browsing keeps q.Sort
+// order (newest first by default) and pages by keyset. A query switches the
+// list to offset paging over the top searchResultCap matches. Indexed terms
+// use BM25 with a higher title weight. Only a 320-character prefix and the
+// optional 96-character passage reach Go.
 func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*models.NoteSummary, bool, string, error) {
 	if limit <= 0 {
 		limit = 50
@@ -165,31 +167,26 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 	table := "notes n"
 	matchSnippet := `''`
 	where := make([]string, 0, 6)
-	args := make([]any, 0, 8)
+	selectArgs := make([]any, 0, 2)
+	whereArgs := make([]any, 0, 8)
 
-	if q.Query != "" {
-		fts := ftsQuery(q.Query)
-		if fts == "" {
+	search := q.Query != ""
+	offset := 0
+	var rank string
+	if search {
+		expr := parseSearchExpr(q.Query)
+		if len(expr.positive) == 0 {
 			return []*models.NoteSummary{}, false, "", nil
 		}
-		var err error
-		table, err = db.searchNotesTable(fts)
-		if err != nil {
-			return nil, false, "", err
+		offset, _ = parseSearchCursor(cursor)
+		plan := expr.plan(q.WithMatchSnippet)
+		table += plan.joins
+		where, whereArgs = plan.where, plan.args
+		rank = strings.Join(plan.ranks, " + ")
+		if len(plan.passages) > 0 {
+			matchSnippet = "CASE " + strings.Join(plan.passages, " ") + " ELSE '' END"
+			selectArgs = plan.passageArgs
 		}
-		where = append(where, matchingNoteRowids)
-		if q.WithMatchSnippet {
-			// FTS handles case, diacritics and token boundaries. The first
-			// inserted marker gives the character offset in the original body.
-			// Return a bounded window even if a single token is very long.
-			matchSnippet = `CASE WHEN n.rowid IN (SELECT rowid FROM jl_notes_fts WHERE jl_notes_fts MATCH ?)
-				THEN '' ELSE (SELECT CASE WHEN length(substr(n.body, 1, 97)) <= 96 THEN n.body
-					ELSE substr(n.body, max(1, instr(highlight(jl_notes_fts, 2, char(31), ''), char(31)) - 12), 96) END
-				FROM jl_notes_fts WHERE rowid = n.rowid AND jl_notes_fts MATCH ?) END`
-			titleMatch := "title : (" + strings.Join(quotedFTSTerms(q.Query), " OR ") + ")"
-			args = append(args, titleMatch, fts)
-		}
-		args = append(args, fts)
 	}
 	if q.ConflictOnly {
 		where = append(where, "n.is_conflict = 1")
@@ -198,34 +195,59 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 	}
 	if q.FolderID != "" {
 		where = append(where, "n.parent_id = ?")
-		args = append(args, q.FolderID)
+		whereArgs = append(whereArgs, q.FolderID)
 	}
 	if q.TagID != "" {
 		where = append(where, "EXISTS (SELECT 1 FROM note_tags nt WHERE nt.note_id = n.id AND nt.tag_id = ?)")
-		args = append(args, q.TagID)
+		whereArgs = append(whereArgs, q.TagID)
 	}
-	spec := noteSortSpecFor(q.Sort)
-	// A cursor made for a different order cannot describe a position in this
-	// one; ignore it and start from the first page instead of returning a
-	// confusing slice.
-	if cursor != "" {
-		if pos, ok := parseNoteCursor(cursor); ok && pos.sort == spec.sort {
-			op := "<"
-			if !spec.desc {
-				op = ">"
-			}
-			column := spec.column
-			if spec.text {
-				column += " COLLATE NOCASE"
-			}
-			if spec.text {
-				where = append(where, fmt.Sprintf("(%s %s ? OR (%s = ? AND n.id %s ?))", column, op, column, op))
-				args = append(args, pos.value, pos.value, pos.id)
-			} else if ts, err := strconv.ParseInt(pos.value, 10, 64); err == nil {
-				where = append(where, fmt.Sprintf("(%s %s ? OR (%s = ? AND n.id %s ?))", column, op, column, op))
-				args = append(args, ts, ts, pos.id)
+
+	fetch := limit + 1
+	order := ""
+	if search {
+		remaining := searchResultCap - offset
+		if remaining <= 0 {
+			return []*models.NoteSummary{}, false, "", nil
+		}
+		fetch = min(fetch, remaining)
+		order = " ORDER BY "
+		if rank != "" {
+			order += rank + " ASC, "
+		}
+		order += "n.updated_time DESC, n.id ASC"
+	} else {
+		spec := noteSortSpecFor(q.Sort)
+		// A cursor made for a different order cannot describe a position in
+		// this one; ignore it and start from the first page instead of
+		// returning a confusing slice.
+		if cursor != "" {
+			if pos, ok := parseNoteCursor(cursor); ok && pos.sort == spec.sort {
+				op := "<"
+				if !spec.desc {
+					op = ">"
+				}
+				column := spec.column
+				if spec.text {
+					column += " COLLATE NOCASE"
+				}
+				if spec.text {
+					where = append(where, fmt.Sprintf("(%s %s ? OR (%s = ? AND n.id %s ?))", column, op, column, op))
+					whereArgs = append(whereArgs, pos.value, pos.value, pos.id)
+				} else if ts, err := strconv.ParseInt(pos.value, 10, 64); err == nil {
+					where = append(where, fmt.Sprintf("(%s %s ? OR (%s = ? AND n.id %s ?))", column, op, column, op))
+					whereArgs = append(whereArgs, ts, ts, pos.id)
+				}
 			}
 		}
+		dir := "DESC"
+		if !spec.desc {
+			dir = "ASC"
+		}
+		orderCol := spec.column
+		if spec.text {
+			orderCol += " COLLATE NOCASE"
+		}
+		order = fmt.Sprintf(" ORDER BY %s %s, n.id %s", orderCol, dir, dir)
 	}
 
 	sql := `SELECT n.id, n.parent_id, n.title, substr(n.body, 1, 320), ` + matchSnippet + `, n.created_time, n.updated_time,
@@ -235,18 +257,25 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 	if len(where) > 0 {
 		sql += " WHERE " + strings.Join(where, " AND ")
 	}
-	dir := "DESC"
-	if !spec.desc {
-		dir = "ASC"
+	sql += order
+	args := make([]any, 0, len(selectArgs)+len(whereArgs)+2)
+	args = append(args, selectArgs...)
+	args = append(args, whereArgs...)
+	if search {
+		sql += " LIMIT ? OFFSET ?"
+		args = append(args, fetch, offset)
+	} else {
+		sql += " LIMIT ?"
+		args = append(args, fetch)
 	}
-	orderCol := spec.column
-	if spec.text {
-		orderCol += " COLLATE NOCASE"
-	}
-	sql += fmt.Sprintf(" ORDER BY %s %s, n.id %s LIMIT ?", orderCol, dir, dir)
-	args = append(args, limit+1)
 
-	rows, err := db.queryStmt(sql, args...)
+	query := db.queryStmt
+	if search {
+		// The number and placement of substring predicates depend on user input.
+		// Keep these variable SQL shapes out of the lifetime statement cache.
+		query = db.Query
+	}
+	rows, err := query(sql, args...)
 	if err != nil {
 		return nil, false, "", err
 	}
@@ -282,9 +311,17 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 		out = out[:limit]
 	}
 	next := ""
+	if search {
+		hasMore = hasMore && offset+limit < searchResultCap
+		if hasMore {
+			next = searchCursor(offset + limit)
+		}
+		return out, hasMore, next, nil
+	}
 	if n := len(out); n > 0 {
 		last := out[n-1]
 		value := strconv.FormatInt(last.UpdatedTime, 10)
+		spec := noteSortSpecFor(q.Sort)
 		switch spec.sort {
 		case SortCreatedDesc, SortCreatedAsc:
 			value = strconv.FormatInt(last.CreatedTime, 10)

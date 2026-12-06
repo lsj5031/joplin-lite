@@ -255,6 +255,18 @@ Markdown task checkboxes (`- [ ]` / `- [x]`) also work in the rendered preview:
 click a box or focus it and press Space. Changes use normal autosave, preserve
 the original Markdown outside the marker, and keep long-note scroll position.
 
+Search shows up to 500 matches. FTS5 ranks indexed terms by BM25, giving
+more weight to titles. Bare words are ANDed, the last word matches prefixes,
+`"quoted text"` matches a phrase, `-word` excludes a term, and `title:` limits
+a term to titles. Typing pauses for 120 ms before the results update. Search
+starts inside the chosen notebook or tag. The scope button in the list header
+switches to all notes.
+
+Chinese, Japanese and Korean terms of three or more characters use a trigram
+index. Shorter terms use a substring scan and can require reading the whole
+vault. Searches made up entirely of short CJK terms show the newest matches
+first. Exclusions use the same matching rules as included terms.
+
 An active search with no matches keeps the open note in the reading pane; the
 list shows the empty result set until the query changes or the user chooses
 another note. The note list is multi-select (Cmd/Ctrl-click adds a row,

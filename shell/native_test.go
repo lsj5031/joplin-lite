@@ -187,6 +187,8 @@ func TestNativeWorkspaceDrivesTheView(t *testing.T) {
 		t.Fatalf("click search: %v", err)
 	}
 	tt.Type("Hello native")
+	tt.Advance(nativeSearchDelay)
+	tt.Frame()
 	if app.query != "Hello native" {
 		t.Fatalf("search field = %q", app.query)
 	}
@@ -1121,6 +1123,7 @@ func TestNativeSavedSearches(t *testing.T) {
 		t.Fatalf("click search: %v", err)
 	}
 	tt.Type("report")
+	tt.Advance(nativeSearchDelay)
 	if len(app.notes) != 1 || app.notes[0].Title != "Work todo" {
 		t.Fatalf("search results = %v", app.notes)
 	}
@@ -1354,6 +1357,7 @@ func TestNativeSelectionPrunesOnFilter(t *testing.T) {
 		t.Fatalf("click search: %v", err)
 	}
 	tt.Type("second")
+	tt.Advance(nativeSearchDelay)
 	if app.selection.Len() != 0 {
 		t.Fatalf("hidden note stayed selected: %d", app.selection.Len())
 	}
@@ -1758,8 +1762,7 @@ func TestNativeSearchKeepsTheKeyboard(t *testing.T) {
 		tt.Type(string(r))
 		tt.Frame()
 	}
-	// Let a stray edit reach the disk if one was scheduled.
-	time.Sleep(600 * time.Millisecond)
+	tt.Advance(nativeSearchDelay)
 	tt.Frame()
 
 	if app.query != "report" {

@@ -41,6 +41,13 @@ const (
 	// nativeSaveDelay is the autosave debounce. Typing resets the timer; the
 	// write happens on the UI thread once the deadline passes.
 	nativeSaveDelay = 500 * time.Millisecond
+	// nativeSearchDelay is the search debounce. Relevance ranking costs more
+	// than the old updated-time order: on a 1,000-note all-matching library a
+	// ranked page measured ~5ms, and ~7ms through the trigram CJK index, where
+	// the old order took ~0.4ms (store's Benchmarks/ListNoteSummaries*). A
+	// keystroke-triggered reload would spend most of a frame per character on
+	// a busy vault, so typing coalesces into one query per pause.
+	nativeSearchDelay = 120 * time.Millisecond
 	// conflictsRail is the notebook selection that shows Joplin's virtual
 	// Conflicts notebook. It is not a folder ID.
 	conflictsRail = "__conflicts__"
@@ -77,9 +84,19 @@ type nativeApp struct {
 	bulkMoveOpen      bool
 	confirmBulkDelete bool
 
-	query    string
-	sort     string
-	sortOpen bool
+	query string
+	// searchApplied is the query the visible rows were loaded for. It trails
+	// query across the typing debounce, so the rows, their highlights and the
+	// empty state always describe the same result set.
+	searchApplied   string
+	searchDue       time.Time
+	searchHighlight string
+	// searchAllNotes lifts a search out of the chosen notebook or tag. It is
+	// off by default: searching where you are is the useful default, and the
+	// list header names the scope and toggles it.
+	searchAllNotes bool
+	sort           string
+	sortOpen       bool
 
 	savedSearches []savedSearch
 	savedMenuOpen bool
@@ -663,22 +680,45 @@ func (a *nativeApp) notebookHasChildren(id string) bool {
 	return false
 }
 
+// scopeFilter limits a request to the rail's current choice: the chosen tag,
+// the chosen notebook, or the conflicts view.
+func (a *nativeApp) scopeFilter(f *service.NoteFilter) {
+	switch {
+	case a.selectedNotebook == conflictsRail:
+		f.ConflictOnly = true
+	case a.selectedTag != "":
+		f.TagID = a.selectedTag
+	case a.selectedNotebook != "":
+		f.FolderID = a.selectedNotebook
+	}
+}
+
+// searchScopeName names the notebook or tag a scoped search is limited to.
+func (a *nativeApp) searchScopeName() (string, bool) {
+	switch {
+	case a.selectedNotebook == conflictsRail:
+		return "Conflicts", true
+	case a.selectedTag != "":
+		if tag := a.tagByID(a.selectedTag); tag != nil {
+			return "# " + tag.Title, true
+		}
+	case a.selectedNotebook != "":
+		if nb := a.notebookByID(a.selectedNotebook); nb != nil {
+			return nb.Title, true
+		}
+	}
+	return "", false
+}
+
 func (a *nativeApp) noteFilter(cursor string) service.NoteFilter {
 	f := service.NoteFilter{
 		Page:   service.Page{Limit: nativePageSize},
 		Cursor: cursor,
-		Query:  a.query,
+		Query:  a.searchApplied,
 		Sort:   a.sort,
 	}
-	if a.query == "" {
-		switch {
-		case a.selectedNotebook == conflictsRail:
-			f.ConflictOnly = true
-		case a.selectedTag != "":
-			f.TagID = a.selectedTag
-		case a.selectedNotebook != "":
-			f.FolderID = a.selectedNotebook
-		}
+	if a.searchApplied == "" || !a.searchAllNotes {
+		a.scopeFilter(&f)
 	}
 	return f
 }
@@ -686,8 +726,18 @@ func (a *nativeApp) noteFilter(cursor string) service.NoteFilter {
 // reloadNotes refreshes the loaded pages for the current filter, keeping the
 // selected note when it is still in the results.
 func (a *nativeApp) reloadNotes() {
+	a.searchDue = time.Time{}
+	previous := a.searchApplied
+	a.searchApplied = a.query
+	if a.query == "" {
+		a.searchAllNotes = false
+	}
 	if !a.reloadNoteRows() {
+		a.searchApplied = previous
 		return
+	}
+	if previous != a.searchApplied {
+		a.searchHighlight = store.SearchHighlightTerms(a.searchApplied)
 	}
 	idx := a.rowOf(a.selectedID)
 	if idx < 0 && len(a.notes) > 0 {
@@ -1032,7 +1082,7 @@ func (a *nativeApp) flush() {
 	a.paletteEntries = nil
 	a.savedAt = time.Now()
 	a.saveErr = ""
-	if a.query != "" {
+	if a.searchApplied != "" {
 		if a.reloadNoteRows() {
 			a.selectedNote = a.rowOf(n.ID)
 		}

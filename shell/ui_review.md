@@ -26,8 +26,9 @@ The direction of the critique is mostly right, with three corrections:
    deliberately compact (title only) under DESIGN.md.
 2. The secondary-text problem is mainly font size, not colour contrast.
    Secondary ink passes WCAG AA on the paper colour.
-3. Save feedback already exists as text. The real missing piece is search
-   match highlighting.
+3. Save feedback already exists as text, and native search already
+   highlights matches in titles and body passages. The remaining search gap
+   is discoverability: what the query covers and which syntax it accepts.
 
 The design spec ("No idle animation") and the Ask UI review (no animation on
 frequent actions) favour text and colour over motion for status feedback.
@@ -97,9 +98,11 @@ is in `docs/ui-review-plan.md` (N1 and W1).
 - Present: the native footer shows "Saving…" and "Saved HH:MM:SS"
   (`shell/native.go` lines 2099 to 2110). The web footer shows "Saving
   locally…" and "Saved locally" (`web/src/components/StatusStrip.tsx`).
+- Present on native: search match highlighting. `highlightSpans` in
+  `shell/workspace.go` cuts every matching title and body passage into spans
+  with a violet background, underline and heavier weight. The web has no
+  highlight (`<mark>`) at all.
 - Missing:
-  - Search match highlighting. Neither the web nor the native code has any
-    highlight (`<mark>` or equivalent) for matches. This is the real gap.
   - A visible confirmation for creating a note. No code was found for it.
 - Animated save indicators would conflict with DESIGN.md. Use text and a
   dot instead.
@@ -167,10 +170,9 @@ Each point has a traceable cause:
 
 ### P3: status and feedback
 
-- Search highlighting: on the web, wrap matches in `<mark>`. On native,
-  highlight matches with the violet selection colour. First check in
-  `tmp/mygo-patched-v0.9.0/docs/ui/` whether the MyGO text component supports
-  styled runs.
+- Search highlighting: web only. Wrap matches in `<mark>`; native already
+  does this with `highlightSpans` (violet background and underline) in
+  `shell/workspace.go`.
 - New note: move focus to the title after creation and show a one-line
   "New note created" message in the footer. No animation.
 - Row height: keep the native compact design, as DESIGN.md requires, and only

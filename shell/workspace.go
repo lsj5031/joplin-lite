@@ -180,7 +180,7 @@ func (a *nativeApp) view(c *ui.Context) {
 	if c.Shortcut(ui.Cmd, ui.KeyE) {
 		a.toggleEdit()
 	}
-	if c.Shortcut(0, ui.KeyF2) || (runtime.GOOS == "darwin" && c.Shortcut(0, ui.KeyEnter)) {
+	if c.Shortcut(0, ui.KeyF2) || (runtime.GOOS == "darwin" && !c.FocusTakesText() && c.Shortcut(0, ui.KeyEnter)) {
 		a.renameSelectedRail()
 	}
 	if c.Shortcut(0, ui.KeyF1) || c.Shortcut(ui.Cmd, ui.KeySlash) || c.Shortcut(ui.Shift, ui.KeySlash) {
@@ -198,6 +198,13 @@ func (a *nativeApp) view(c *ui.Context) {
 		a.requestDelete()
 	}
 	a.historyShortcuts(c)
+	if !a.searchDue.IsZero() {
+		if delay := a.searchDue.Sub(c.Now()); delay > 0 {
+			c.After(delay)
+		} else {
+			a.reloadNotes()
+		}
+	}
 	a.tick()
 	a.tickSync()
 
@@ -214,7 +221,7 @@ func (a *nativeApp) view(c *ui.Context) {
 		}
 		if detail != "" {
 			w, h := c.Size()
-			ui.Scroll(c).Width(min(360, w-80)).MaxHeight(h/2).Children(func() {
+			ui.Scroll(c).Width(min(360, w-80)).MaxHeight(h / 2).Children(func() {
 				ui.Text(c, detail).FontSize(sizeUI).TextColor(inkSoft).Selectable()
 			})
 		}
@@ -521,9 +528,15 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 	box.Children(func() {
 		ui.Row(c).Fill().AlignItems(ui.Center).Gap(8).Padding(0, 10).Children(func() {
 			ui.Icon(c, iconSearch).Size(14, 14).TextColor(navyText).Shrink(0)
+			// The placeholder names the scope, so a scoped search cannot look
+			// like it covered the whole vault.
+			placeholder := "Search all notes…"
+			if name, scoped := a.searchScopeName(); scoped && !a.searchAllNotes {
+				placeholder = "Search in " + name + "…"
+			}
 			underTheme(c, func() *ui.Theme { return field }, func() ui.Element {
 				in := ui.TextInput(c.Key("search"), &a.query).
-					Placeholder("Search all notes…").
+					Placeholder(placeholder).
 					Label("Search notes").
 					KeyShortcuts(ui.Cmd, ui.KeyK).
 					KeyShortcuts(ui.Cmd, ui.KeyF).
@@ -540,12 +553,20 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 				}
 				focused = in.Focused()
 				if in.Changed() {
-					a.reloadNotes()
+					if a.query == "" {
+						a.reloadNotes()
+					} else {
+						a.searchDue = c.Now().Add(nativeSearchDelay)
+						c.After(nativeSearchDelay)
+					}
 					// A narrowed query can drop the open note from the rows,
 					// and the reload then opens the first match. That note must
 					// not take the keyboard: the user is typing here, and every
 					// character after the first would land in its body.
 					a.focusBody = false
+				}
+				if in.Submitted() {
+					a.reloadNotes()
 				}
 				if in.Focused() && len(a.notes) > 0 {
 					if c.Shortcut(0, ui.KeyDown) {
@@ -992,6 +1013,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 		}
 	}
 	if clicked {
+		a.searchAllNotes = false
 		switch {
 		case key == "conflicts":
 			a.selectedTag, a.selectedNotebook, a.selectedID = "", conflictsRail, ""
@@ -1088,10 +1110,27 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 	pane.Children(func() {
 		ui.Row(c).Padding(4, 10, 4, 14).Gap(6).AlignItems(ui.Center).Children(func() {
 			a.historyButtons(c)
-			ui.Text(c, a.listTitle()).FontSize(sizeSmall).Bold().TextColor(inkSoft).SingleLine()
-			ui.Text(c, fmtCount(len(a.notes), a.hasMore)).Font(fontMono).FontFeatures("tnum").
-				FontSize(sizeMonoSm).TextColor(inkSoft)
+			name, scoped := a.searchScopeName()
+			if a.searchApplied != "" && scoped {
+				text, hint := name+" only", "Search all notes instead"
+				if a.searchAllNotes {
+					text, hint = "All notes", "Search only "+name
+				}
+				chip := ui.ButtonBase(c.Key("search-scope")).Padding(3, 8).MinWidth(0).Shrink(1).
+					Tooltip(hint).Label("Search scope: " + text + ". " + hint)
+				chip.Children(func() { ui.Text(c, text).FontSize(sizeSmall).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1) })
+				if chip.Clicked() {
+					a.searchAllNotes = !a.searchAllNotes
+					a.reloadNotes()
+				}
+			} else {
+				ui.Text(c, a.listTitle()).FontSize(sizeSmall).Bold().TextColor(inkSoft).SingleLine().MinWidth(0).Shrink(1)
+			}
+			ui.Text(c, fmtCount(len(a.notes), a.hasMore)).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).TextColor(inkSoft)
 			ui.Spacer(c)
+			if a.searchApplied != "" {
+				return
+			}
 			sortButton := iconButton(c, "sort-notes", iconSort, "Sort", "Sort the note list")
 			if sortButton.Clicked() {
 				a.sortOpen = !a.sortOpen
@@ -1158,7 +1197,7 @@ func (a *nativeApp) listTitle() string {
 			return nb.Title
 		}
 	}
-	if a.query != "" {
+	if a.searchApplied != "" {
 		return "Search results"
 	}
 	return "All notes"
@@ -1510,8 +1549,8 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 				var name ui.Element
-				if a.query != "" {
-					name = ui.RichText(c, highlightSpans(title, a.query)...).
+				if q := a.searchHighlight; q != "" {
+					name = ui.RichText(c, highlightSpans(title, q)...).
 						FontSize(sizeUI).LineHeight(1.25).SingleLine().Grow(1).MinWidth(0)
 				} else {
 					name = ui.Text(c, title).FontSize(sizeUI).LineHeight(1.25).SingleLine().Grow(1).MinWidth(0)
@@ -1524,8 +1563,8 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 				}
 				// When only the body matched, the row shows the passage, so two
 				// similarly titled notes are distinguishable before opening.
-				if snippet := n.MatchSnippet; a.query != "" && snippet != "" {
-					ui.RichText(c, highlightSpans(snippet, a.query)...).
+				if snippet := n.MatchSnippet; a.searchApplied != "" && snippet != "" {
+					ui.RichText(c, highlightSpans(snippet, a.searchHighlight)...).
 						FontSize(sizeSmall).TextColor(inkSoft).SingleLine().MinWidth(0).Tooltip(snippet)
 				}
 			})
@@ -1546,9 +1585,12 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 // out of it is one action away.
 func (a *nativeApp) emptyList(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Padding(24).Children(func() {
+		q := a.searchApplied
 		switch {
-		case a.query != "":
-			ui.Text(c, "No notes match “"+clip(a.query, 40)+"”").FontSize(sizeUI).TextColor(inkSoft)
+		case q != "":
+			ui.Text(c, "No notes match “"+clip(q, 40)+"”").FontSize(sizeUI).TextColor(inkSoft)
+			ui.Text(c, "Use \"quotes\" for a phrase, -word to exclude, title: to match titles.").
+				MaxWidth(300).FontSize(sizeSmall).TextColor(inkSoft).TextAlign(ui.Center)
 			if actionButton(c, "Clear search").Clicked() {
 				a.query = ""
 				a.reloadNotes()
@@ -1629,7 +1671,7 @@ func (a *nativeApp) writingTools(c *ui.Context) {
 	ui.Row(c.Key("writing-tools")).Shrink(0).Padding(2, pad, 0, pad).Gap(4).
 		AlignItems(ui.Center).Children(func() {
 		for _, tool := range []struct {
-			icon *ui.SVG
+			icon          *ui.SVG
 			label, insert string
 		}{
 			{iconHeading, "Insert heading", "## "},
@@ -2196,45 +2238,34 @@ type paletteEntry struct {
 func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 	buildEntries := func() []paletteEntry {
 		start := time.Now()
-		pages := 0
-		q := strings.ToLower(strings.TrimSpace(a.paletteQuery))
+
+		q := strings.TrimSpace(a.paletteQuery)
 		entries := make([]paletteEntry, 0, 12)
 		match := func(text string) bool {
-			return q == "" || strings.Contains(strings.ToLower(text), q)
+			return q == "" || strings.Contains(strings.ToLower(text), strings.ToLower(q))
 		}
 
-		filter := service.NoteFilter{Page: service.Page{Limit: nativePageSize}, Sort: a.sort}
-		for {
-			pages++
-			page, err := a.svc.ListNoteSummaries(filter)
-			if err != nil {
-				a.saveErr = err.Error()
-				break
+		// Notes use the same full-text search as the main box, so a query means
+		// the same thing on both surfaces: prefix, phrases, exclusions and
+		// title: all work here. An empty query keeps the recent-note listing
+		// for the first twelve entries.
+		page, err := a.svc.ListNoteSummaries(service.NoteFilter{Page: service.Page{Limit: 12}, Sort: a.sort, Query: q})
+		if err != nil {
+			a.saveErr = err.Error()
+		}
+		for _, n := range page.Notes {
+			title := noteRowTitle(n)
+			nbTitle := "Notes"
+			if nb := a.notebookByID(n.ParentID); nb != nil {
+				nbTitle = nb.Title
 			}
-			for _, n := range page.Notes {
-				n := n
-				title := noteRowTitle(n)
-				nbTitle := "Notes"
-				if nb := a.notebookByID(n.ParentID); nb != nil {
-					nbTitle = nb.Title
-				}
-				if match(title + " " + nbTitle + " " + n.Excerpt) {
-					entries = append(entries, paletteEntry{
-						key:      "note:" + n.ID,
-						title:    title,
-						subtitle: nbTitle,
-						icon:     iconNotes,
-						run:      func() { a.openPaletteNote(n) },
-					})
-				}
-				if len(entries) >= 12 {
-					break
-				}
-			}
-			if len(entries) >= 12 || !page.HasMore || page.NextCursor == "" {
-				break
-			}
-			filter.Cursor = page.NextCursor
+			entries = append(entries, paletteEntry{
+				key:      "note:" + n.ID,
+				title:    title,
+				subtitle: nbTitle,
+				icon:     iconNotes,
+				run:      func() { a.openPaletteNote(n) },
+			})
 		}
 
 		mod := "⌘"
@@ -2290,7 +2321,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 		a.metrics.observeAttrs(spanUICommandPalette, start,
 			slog.Int("query_len", len(q)),
 			slog.Int("entries", len(entries)),
-			slog.Int("pages", pages),
+			slog.Int("pages", 1),
 		)
 		return entries
 	}

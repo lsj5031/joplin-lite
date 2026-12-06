@@ -290,13 +290,24 @@ func (db *DB) UpsertNote(n *models.Note) error {
 
 func UpsertNoteTx(ex execer, n *models.Note) error {
 	n.Title, n.Body = n.TitleBody()
-	_, err := ex.Exec(`INSERT OR REPLACE INTO notes (id, parent_id, title, body, created_time, updated_time,
+	_, err := ex.Exec(`INSERT INTO notes (id, parent_id, title, body, created_time, updated_time,
 		is_conflict, latitude, longitude, altitude, author, source_url,
 		is_todo, todo_due, todo_completed, source, source_application, application_data,
 		"order", user_created_time, user_updated_time, encryption_cipher_text,
 		encryption_applied, markup_language, is_shared, share_id, conflict_original_id,
 		master_key_id, user_data, deleted_time)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			parent_id=excluded.parent_id, title=excluded.title, body=excluded.body,
+			created_time=excluded.created_time, updated_time=excluded.updated_time, is_conflict=excluded.is_conflict,
+			latitude=excluded.latitude, longitude=excluded.longitude, altitude=excluded.altitude,
+			author=excluded.author, source_url=excluded.source_url, is_todo=excluded.is_todo,
+			todo_due=excluded.todo_due, todo_completed=excluded.todo_completed, source=excluded.source,
+			source_application=excluded.source_application, application_data=excluded.application_data, "order"=excluded."order",
+			user_created_time=excluded.user_created_time, user_updated_time=excluded.user_updated_time, encryption_cipher_text=excluded.encryption_cipher_text,
+			encryption_applied=excluded.encryption_applied, markup_language=excluded.markup_language, is_shared=excluded.is_shared,
+			share_id=excluded.share_id, conflict_original_id=excluded.conflict_original_id, master_key_id=excluded.master_key_id,
+			user_data=excluded.user_data, deleted_time=excluded.deleted_time`,
 		n.ID, n.ParentID, n.Title, n.Body, n.CreatedTime, n.UpdatedTime,
 		n.IsConflict, n.Latitude, n.Longitude, n.Altitude, n.Author, n.SourceURL,
 		n.IsTodo, n.TodoDue, n.TodoCompleted, n.Source, n.SourceApplication, n.ApplicationData,

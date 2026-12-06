@@ -29,9 +29,8 @@ type Page struct {
 	Offset int `json:"offset"`
 }
 
-// NoteFilter is the note-list request: a folder's notes, a search, or the
-// conflict-notes view (Joplin's virtual Conflicts notebook). Precedence when
-// several are set: Query, then ConflictOnly, then FolderID.
+// NoteFilter selects a note list. ListNoteSummaries combines the filters.
+// For full notes, ListNotes gives Query precedence over ConflictOnly and FolderID.
 type NoteFilter struct {
 	FolderID     string `json:"folder_id,omitempty"`
 	TagID        string `json:"tag_id,omitempty"`
@@ -41,7 +40,7 @@ type NoteFilter struct {
 	// "created-desc", "created-asc", "title-asc" or "title-desc".
 	Sort string `json:"sort,omitempty"`
 	Page Page   `json:"page"`
-	// Cursor is the keyset position for ListNoteSummaries (empty = first
+	// Cursor is the page position for ListNoteSummaries (empty = first
 	// page). The page/offset fields remain for the full-note Data API.
 	Cursor string `json:"cursor,omitempty"`
 }
@@ -78,7 +77,7 @@ func (s *Service) ListNotes(f NoteFilter) (NotePage, error) {
 	return NotePage{Notes: notes, HasMore: hasMore}, nil
 }
 
-// SummaryPage is a keyset-paginated page of list rows. It is the list DTO for
+// SummaryPage is a page of list rows. It is the list DTO for
 // the UI shell: bodies are deliberately absent and fetched per selection.
 type SummaryPage struct {
 	Notes      []*models.NoteSummary `json:"notes"`
@@ -86,9 +85,9 @@ type SummaryPage struct {
 	NextCursor string                `json:"next_cursor,omitempty"`
 }
 
-// ListNoteSummaries lists note rows without bodies. Cursor paging is keyset
-// (the sort's column plus id), so page N does not scan N×limit rows. Same
-// filter precedence as ListNotes: Query, then ConflictOnly, then FolderID/TagID.
+// ListNoteSummaries lists note rows without bodies. Browsing pages by keyset
+// (the sort's column plus id), so page N does not scan N×limit rows. Search pages by offset over at most 500 results. Query, FolderID, TagID and ConflictOnly are
+// ANDed.
 func (s *Service) ListNoteSummaries(f NoteFilter) (SummaryPage, error) {
 	q := store.NoteQuery{
 		FolderID:         f.FolderID,
