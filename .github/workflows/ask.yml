@@ -1,21 +1,36 @@
 name: ask
 
 on:
+  # Branches only: a v* tag is built by release.yml from the commit the branch
+  # push already tested, so tagging no longer runs the suite a second time.
   push:
+    branches:
+      - "**"
   pull_request:
+
+# A newer push to the same branch makes the older run pointless to finish.
+concurrency:
+  group: ask-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.27.3"
-          cache: false
-      - uses: actions/setup-node@v4
+          # The shell is a module of its own, so both sums key the module and
+          # build caches; without them every run re-downloads every module.
+          cache-dependency-path: |
+            go.sum
+            shell/go.sum
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
       - name: Materialize MyGO dependency
         run: bash shell/prepare-mygo.sh
       - name: Root tests
