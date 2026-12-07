@@ -719,7 +719,7 @@ func (a *nativeApp) askSettingsDialog(c *ui.Context, t *ui.Theme) {
 			if actionButton(c, "Test connection").Clicked() {
 				a.testAskSettings()
 			}
-			if primaryAction(c, "Save connection").Clicked() {
+			if dialogPrimary(c, "Save connection", actionTheme).Clicked() {
 				a.saveAskSettings()
 			}
 		})

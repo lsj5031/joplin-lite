@@ -66,6 +66,38 @@ func TestDeleteConfirmationStartsWithCancel(t *testing.T) {
 	}
 }
 
+func TestDialogActionSizeSurvivesWindowDeactivation(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.openSettings()
+	tt := ui.NewTester(app.view, 1200, 800)
+	save, ok := tt.AccessByRole(ui.RoleButton, "Save settings")
+	cancel, found := tt.AccessByRole(ui.RoleButton, "Cancel settings")
+	if !ok || !found || save.Bounds.H != cancel.Bounds.H {
+		t.Fatalf("active dialog button heights differ: Save %v, Cancel %v", save.Bounds, cancel.Bounds)
+	}
+	tt.SetWindowActive(false)
+	inactive, ok := tt.AccessByRole(ui.RoleButton, "Save settings")
+	if !ok || inactive.Bounds != save.Bounds {
+		t.Fatalf("Save moved on deactivation: %v -> %v", save.Bounds, inactive.Bounds)
+	}
+}
+
+func TestLocalOnlyFooterReflowsAtLargeText(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	tt := ui.NewTester(app.view, 1400, 900)
+	tt.SetPreferences(ui.Preferences{TextScale: 2})
+	for _, width := range []float32{400, listMinWidth} {
+		app.listW = width
+		tt.Frame()
+		line, ok := tt.Find("Local only")
+		setup, found := tt.AccessByRole(ui.RoleButton, "Set up sync")
+		stacked := setup.Bounds.Y >= line.Y+line.H
+		if !ok || !found || stacked != (width == listMinWidth) {
+			t.Fatalf("footer at width %g: status %v, action %v", width, line, setup.Bounds)
+		}
+	}
+}
+
 func TestSharedSegmentedPickerKeyboard(t *testing.T) {
 	selected := 1
 	changes := 0

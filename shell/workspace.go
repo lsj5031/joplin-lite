@@ -648,37 +648,75 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 	notice := syncNoticeFor(st)
 
 	textW, _ := c.MeasureText(0, ui.Span{Text: notice.Line, Size: sizeSmall})
-	ui.Row(c).MinHeight(32).Shrink(0).Wrap().AlignItems(ui.Center).Gap(8).Padding(3, 12).
-		BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).Children(func() {
-		ui.Row(c).MinWidth(min(textW+16, a.panes.list-24)).Grow(1).Gap(8).AlignItems(ui.Center).Children(func() {
+	reserve := float32(28)
+	if !st.Enabled {
+		w, _ := c.MeasureText(0, ui.Span{Text: "Set up sync", Size: t.FontSize})
+		reserve = w + 18
+	} else if notice.Err {
+		w, _ := c.MeasureText(0, ui.Span{Text: "Details…", Size: t.FontSize})
+		reserve = w + 18
+		if st.Kind != syncFailureAuth && st.Kind != syncFailureTarget {
+			reserve += 8 + 28
+		}
+	}
+	// The state takes its own line when it and its actions cannot share the
+	// pane. Both rows are laid out explicitly: MyGO measures a wrapped row as
+	// one line, so the second row used to fall off the bottom of the window.
+	stacked := 16+15+textW+8+reserve > a.panes.list
+
+	status := func(grow bool) {
+		row := ui.Row(c).MinWidth(0).Gap(8).AlignItems(ui.Center)
+		if grow {
+			row.Grow(1)
+		}
+		row.Children(func() {
 			dot := ui.Box(c).Size(7, 7).Radius(3.5).Shrink(0)
 			dot.Background(dot.AnimateColor("state", statusDotColor(st, notice), motionFade))
-			line := ui.Text(c, notice.Line).FontSize(sizeSmall).TextColor(inkSoft).MinWidth(0).Grow(1)
+			line := ui.Text(c, notice.Line).FontSize(sizeSmall).TextColor(inkSoft).MinWidth(0)
+			if grow {
+				line.Grow(1).SingleLine()
+			}
+			tip := notice.Line
 			if notice.Hint != "" {
 				dot.Label(notice.Hint).Tooltip(notice.Hint)
-				line.Tooltip(notice.Hint)
+				tip += "\n" + notice.Hint
 			}
+			line.Tooltip(tip)
 		})
-		ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
-			if !st.Enabled {
-				if footerAction(c, "Set up sync", "Choose a sync target").Clicked() {
-					a.openSettings()
-				}
-			} else {
-				if notice.Err {
-					if footerAction(c, "Details…", "Show sync error and recovery instructions").Clicked() {
-						a.syncDetailsOpen = true
-					}
-					if st.Kind == syncFailureAuth || st.Kind == syncFailureTarget {
-						return
-					}
-				}
-				if iconButton(c, "footer-sync-now", iconSync, "Sync now", "Synchronize now (Cmd/Ctrl+R)").
-					KeyShortcuts(ui.Cmd, ui.KeyR).Disabled(st.Running || st.Pending).Clicked() {
-					a.syncNow()
-				}
+	}
+	actions := func() {
+		if !st.Enabled {
+			if footerAction(c, "Set up sync", "Choose a sync target").Clicked() {
+				a.openSettings()
 			}
+			return
+		}
+		if notice.Err {
+			if footerAction(c, "Details…", "Show sync error and recovery instructions").Clicked() {
+				a.syncDetailsOpen = true
+			}
+			if st.Kind == syncFailureAuth || st.Kind == syncFailureTarget {
+				return
+			}
+		}
+		if iconButton(c, "footer-sync-now", iconSync, "Sync now", "Synchronize now (Cmd/Ctrl+R)").
+			KeyShortcuts(ui.Cmd, ui.KeyR).Disabled(st.Running || st.Pending).Clicked() {
+			a.syncNow()
+		}
+	}
+
+	if stacked {
+		ui.Column(c).MinHeight(32).Shrink(0).Gap(8).Padding(3, 8).
+			BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).Children(func() {
+			status(false)
+			ui.Row(c).Justify(ui.End).Gap(8).AlignItems(ui.Center).Children(actions)
 		})
+		return
+	}
+	ui.Row(c).MinHeight(32).Shrink(0).AlignItems(ui.Center).Gap(8).Padding(3, 8).
+		BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).Children(func() {
+		status(true)
+		ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(actions)
 	})
 }
 
@@ -1873,19 +1911,24 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 
 	if a.note.IsConflict != 0 {
 		ui.Row(c).Padding(4, pad, 4, pad).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+			// The chip and both actions share one height and horizontal padding so
+			// the status reads as part of the row rather than a smaller control.
 			chip := ui.Row(c).Gap(4).AlignItems(ui.Center).Radius(radiusControl).
-				Border(1, signalRed).Padding(2, 8).Shrink(0)
+				Border(1, signalRed).Padding(4, 10).MinHeight(28).Shrink(0)
 			chip.Children(func() {
 				ui.Text(c, "Conflict").FontSize(sizeMonoSm).Bold().TextColor(signalRed)
 			})
 			resolve := actionButton(c, "Resolve conflict").
-				Tooltip("Compare versions and resolve this conflict")
-			resolve.Padding(4, 8)
+				Tooltip("Compare versions and resolve this conflict").
+				Padding(4, 10).MinHeight(28)
 			if resolve.Clicked() {
 				a.openResolveConflict()
 			}
 			if a.note.ConflictOriginalID != "" {
-				if actionButton(c, "View original").Tooltip("Inspect the original; return with " + historyHint(false)).Clicked() {
+				view := actionButton(c, "View original").
+					Tooltip("Inspect the original; return with "+historyHint(false)).
+					Padding(4, 10).MinHeight(28)
+				if view.Clicked() {
 					id := a.note.ConflictOriginalID
 					if original, err := a.svc.GetNote(id); err != nil {
 						a.saveErr = err.Error()

@@ -334,6 +334,16 @@ func actionButton(c *ui.Context, label string) ui.Element {
 	return ui.Button(c, label).Transition(motionPress)
 }
 
+// Match the height of bordered dialog actions. MyGO adds a one-pixel border
+// on every side of a primary button when its window goes inactive.
+func dialogPrimary(c *ui.Context, label string, theme func() *ui.Theme) ui.Element {
+	button := underTheme(c, theme, func() ui.Element { return ui.PrimaryButton(c, label) }).Transition(motionPress)
+	if c.WindowActive() {
+		return button.Padding(7, 14)
+	}
+	return button.Padding(6, 13)
+}
+
 // modal is the shared dialog frame. It gives every dialog the same entrance
 // (the backdrop deepens while the sheet fades and rises once). Its keyed
 // overlay owns the keyframes for this opening.
@@ -388,9 +398,7 @@ func (a *nativeApp) confirmDialog(c *ui.Context, key string, theme func() *ui.Th
 				chosen = 0
 				*open = false
 			}
-			act := underTheme(c, theme, func() ui.Element { return ui.PrimaryButton(c, action) }).
-				Transition(motionPress)
-			if act.Clicked() {
+			if dialogPrimary(c, action, theme).Clicked() {
 				chosen = 1
 				*open = false
 			}

@@ -151,7 +151,7 @@ func (a *nativeApp) savedSearchDialog(c *ui.Context, t *ui.Theme) {
 			if replacing {
 				action = "Replace saved search"
 			}
-			if primaryAction(c, action).Clicked() {
+			if dialogPrimary(c, action, actionTheme).Clicked() {
 				a.submitSavedSearch()
 			}
 		})

@@ -607,7 +607,7 @@ func (a *nativeApp) tagDialogs(c *ui.Context, t *ui.Theme) {
 			if actionButton(c, "Cancel").Clicked() {
 				a.tagOpen = false
 			}
-			if primaryAction(c, action).Clicked() {
+			if dialogPrimary(c, action, actionTheme).Clicked() {
 				a.submitTag()
 			}
 		})
@@ -1337,7 +1337,7 @@ func (a *nativeApp) notebookDialogs(c *ui.Context, t *ui.Theme) {
 				if actionButton(c, "Cancel").Clicked() {
 					a.notebookOpen = false
 				}
-				if primaryAction(c, action).Clicked() {
+				if dialogPrimary(c, action, actionTheme).Clicked() {
 					a.submitNotebook()
 				}
 			})
@@ -1492,7 +1492,7 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 					a.keepOriginalVersion()
 				}
 			}
-			if primaryAction(c, "Keep this version").Clicked() {
+			if dialogPrimary(c, "Keep this version", actionTheme).Clicked() {
 				a.resolveConflict = false
 				a.keepConflictVersion()
 			}
@@ -2209,7 +2209,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				a.settings.Backdrop = a.savedWash
 				a.settingsOpen = false
 			}
-			if primaryAction(c, "Save").Label("Save settings").Clicked() {
+			if dialogPrimary(c, "Save", actionTheme).Label("Save settings").Clicked() {
 				a.submitSettings()
 			}
 		})

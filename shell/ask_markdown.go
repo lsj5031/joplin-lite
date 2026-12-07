@@ -185,7 +185,7 @@ func (a *nativeApp) askHistoryMenu(c *ui.Context, anchor ui.Element, width float
 					a.ask.renameID = ""
 					a.ask.renameText = ""
 				}
-				if primaryAction(c, "Save title").Clicked() {
+				if dialogPrimary(c, "Save title", actionTheme).Clicked() {
 					a.renameAskChat()
 				}
 			})
