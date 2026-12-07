@@ -13,7 +13,7 @@ the theme wash.
 | Editor / Ask card | `#FCFCF8` | `#262E26` |
 | Binding / navigation | `#E9EEE3` | `#151B14` |
 | Ink | `#344238` | `#E8ECDF` |
-| Secondary ink | `#606F5A` | `#AFBAA5` |
+| Secondary ink | `#566450` | `#AFBAA5` |
 | Hairline | `#DCE3D6` | `#364130` |
 | Strong hairline | `#A8B69F` | `#67765C` |
 | Accent / focus | `#566C4A` | `#C1D2AD` |
@@ -21,6 +21,11 @@ the theme wash.
 Selection uses a light sage tint and a clear edge. Red remains reserved for destructive
 actions, conflicts, and errors; amber indicates warnings. Status always includes text.
 The native shell supports the light and dark palettes.
+
+Secondary ink is `#566450` so 12 DIP metadata clears AA where it is most often read:
+5.2:1 on the navigation tint and 6.0:1 on paper. The dark token is unchanged.
+Focus uses the full accent color rather than a translucent tint, so the two-pixel ring
+keeps at least 3:1 against paper.
 
 ## Typography
 

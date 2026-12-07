@@ -33,7 +33,7 @@ var (
 	paperRaised = ui.Hex("#F9FAF5") // dialog and menu surfaces
 	paperCard   = ui.Hex("#FCFCF8") // the raised editor and Ask cards
 	inkNavy     = ui.Hex("#344238") // deep green ink
-	inkSoft     = ui.Hex("#606F5A") // secondary text: at least 4.5:1 on sage and paper
+	inkSoft     = ui.Hex("#566450") // secondary text: at least 4.5:1 on sage and paper
 
 	hairline       = ui.Hex("#DCE3D6")
 	hairlineStrong = ui.Hex("#A8B69F")
@@ -95,7 +95,7 @@ func applyPalette(dark bool) {
 	paperRaised = ui.Hex("#F9FAF5")
 	paperCard = ui.Hex("#FCFCF8")
 	inkNavy = ui.Hex("#344238")
-	inkSoft = ui.Hex("#606F5A")
+	inkSoft = ui.Hex("#566450")
 	hairline = ui.Hex("#DCE3D6")
 	hairlineStrong = ui.Hex("#A8B69F")
 	navyDeep = paperRaised
@@ -277,10 +277,7 @@ func designTheme() *ui.Theme {
 	t.Warning = amberInk
 	t.Success = moss
 	t.Selection = violet.Alpha(0.25)
-	t.Focus = routeBlue.Alpha(0.6)
-	if designPreferences.HighContrast {
-		t.Focus = routeBlue
-	}
+	t.Focus = routeBlue
 	t.Inverse = inkNavy
 	t.InverseText = paper
 	t.Scrollbar = hairlineStrong

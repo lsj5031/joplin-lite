@@ -952,7 +952,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 		}
 		iconColor := inkSoft
 		if key == "conflicts" && count > 0 {
-			iconColor = amberInk
+			iconColor = signalRed
 		} else if chosen {
 			iconColor = inkNavy
 		}
@@ -987,7 +987,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 		if count > 0 {
 			countColor := inkSoft
 			if key == "conflicts" {
-				countColor = amberInk
+				countColor = signalRed
 			}
 			ui.Text(c, fmt.Sprintf("%d", count)).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).TextColor(countColor)
 		}
@@ -1874,9 +1874,9 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	if a.note.IsConflict != 0 {
 		ui.Row(c).Padding(4, pad, 4, pad).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
 			chip := ui.Row(c).Gap(4).AlignItems(ui.Center).Radius(radiusControl).
-				Border(1, amberInk).Padding(2, 8).Shrink(0)
+				Border(1, signalRed).Padding(2, 8).Shrink(0)
 			chip.Children(func() {
-				ui.Text(c, "Conflict").FontSize(sizeMonoSm).Bold().TextColor(amberInk)
+				ui.Text(c, "Conflict").FontSize(sizeMonoSm).Bold().TextColor(signalRed)
 			})
 			resolve := actionButton(c, "Resolve conflict").
 				Tooltip("Compare versions and resolve this conflict")
