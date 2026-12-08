@@ -3,6 +3,7 @@ module github.com/lsj5031/joplin-lite/shell
 go 1.27.3
 
 require (
+	github.com/Broderick-Westrope/pele-go v0.2.0
 	github.com/egoist/mygo v0.11.1
 	github.com/klippa-app/go-pdfium v1.21.6
 	github.com/lsj5031/joplin-lite v0.0.0

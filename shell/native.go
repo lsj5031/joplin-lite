@@ -236,6 +236,7 @@ type nativeApp struct {
 
 	md                  *markdown.Options
 	imageCache          *decodedImageCache
+	mermaid             *mermaidCache // the diagrams this session parsed, by source and appearance
 	pdf                 pdfRenderer
 	loadImagePage       func(string, int) (ui.ImageSource, error)
 	pdfPages            map[string]int // image reference → selected zero-based page in this note
@@ -2779,6 +2780,8 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 	if a.md.Code == nil {
 		a.attachmentMD = &markdown.Options{WrapCode: true, LoadImage: a.md.LoadImage, OnLink: a.openLink}
 		a.md.Code = map[string]func(*ui.Context, *markdown.CodeBlockView){
+			mermaidFence:            a.mermaidView,
+			"Mermaid":               a.mermaidView, // the fence as some notes spell it
 			attachmentMarkdownFence: a.attachmentMarkdown,
 			attachmentRowFence:      a.attachmentRowView,
 		}
