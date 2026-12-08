@@ -250,6 +250,7 @@ type nativeApp struct {
 	previewChunkStarts  []int
 	previewChunkTops    []float32
 	previewPreserveBody string
+	previewLines        []int // raw offset of each preview line, when blocks added lines
 	previewList         ui.ListState
 	previewReady        bool
 	wordCountBody       string
@@ -419,7 +420,7 @@ func decodeImageDataURL(ref string) (string, []byte, error) {
 // width and to the texture limit of the supported Windows GPUs.
 func decodeImageData(data []byte, mime string) (ui.ImageSource, error) {
 	if strings.EqualFold(mime, "image/svg+xml") {
-		return ui.ParseSVG(data)
+		return parseSVGAttachment(data)
 	}
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -2734,10 +2735,8 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 		if a.previewDoc == nil {
 			a.previewDoc = parser.New(parser.Default)
 		}
-		source := previewSource(a.previewDoc, a.body, func(id string) bool {
-			r, err := a.db.GetResource(id)
-			return err == nil && r != nil && isPDFResource(r)
-		})
+		source, lines := previewSource(a.previewDoc, a.body, a.previewAttachment)
+		a.previewLines = lines
 		a.previewBody = formatMarkdownPreviewWithDoc(a.previewDoc, source)
 		a.previewImages = attachmentImages(a.previewDoc, a.previewBody)
 		pieces := previewChunksAbove(a.previewDoc, a.previewBody, previewChunkRunes, previewVirtualizeRunes, a.mdTheme)
@@ -2758,6 +2757,12 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 	a.md.Theme = a.mdTheme
 	a.md.WrapCode = true
 	a.md.OnLink = nil
+	// A Markdown attachment draws through the same view, inside its block.
+	if a.md.Code == nil {
+		a.md.Code = map[string]func(*ui.Context, *markdown.CodeBlockView){
+			attachmentMarkdownFence: a.attachmentMarkdown,
+		}
+	}
 	// Taking the links means heading anchors and joplin:// links reach
 	// openLink too, which scrolls anchors and opens the named note.
 	// A rewritten <img> or PDF figure is a link too, which opens its file.

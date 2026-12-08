@@ -9,22 +9,42 @@ import (
 	"golang.org/x/net/html"
 )
 
+// previewReplace is one substitution in the note body: the source span it
+// covers and the text that stands in for it.
+type previewReplace struct {
+	start, end int
+	text       string
+}
+
 // previewSource rewrites resource references for display. Each replacement stays
-// on its original line so task clicks still address the same line in the note.
-func previewSource(doc *parser.Document, body string, isPDF func(id string) bool) string {
+// on its original line so task clicks still address the same line in the note,
+// except a text or Markdown attachment, whose block spans lines: the returned
+// line map then carries the raw offset of each preview line, so a click on a
+// later line still finds its own place in the note.
+func previewSource(doc *parser.Document, body string, resolve func(id string) attachmentPreview) (string, []int) {
 	if !strings.Contains(body, ":/") {
-		return body
+		return body, nil
 	}
 	doc.Set(body)
-	var result strings.Builder
-	prev := 0
+	var reps []previewReplace
+	previews := map[string]attachmentPreview{}
+	preview := func(ref string) attachmentPreview {
+		id, ok := previewResourceID(ref)
+		if !ok {
+			return attachmentPreview{}
+		}
+		if a, ok := previews[id]; ok {
+			return a
+		}
+		a := resolve(id)
+		previews[id] = a
+		return a
+	}
 	replace := func(start, end int, text string) {
 		if strings.ContainsAny(body[start:end], "\r\n") {
 			return
 		}
-		result.WriteString(body[prev:start])
-		result.WriteString(text)
-		prev = end
+		reps = append(reps, previewReplace{start, end, text})
 	}
 	// Blocks and inlines are in source order, including list items, table
 	// cells and emphasis. Only image descriptions are skipped as a subtree.
@@ -42,16 +62,32 @@ func previewSource(doc *parser.Document, body string, isPDF func(id string) bool
 			case parser.Link:
 				linkEnd = n.Next
 				// Keep the author's thumbnail or HTML image inside its link.
-				if k == 0 && n.Next == len(in) && previewPDF(n.Dest, isPDF) && !slices.ContainsFunc(in[1:], func(child parser.Inline) bool {
-					return child.Kind == parser.Image || child.Kind == parser.HTML
-				}) {
+				if k != 0 || n.Next != len(in) || hasImageChild(in[1:]) {
+					break
+				}
+				switch a := preview(n.Dest); a.kind {
+				case attachmentText, attachmentMarkdown:
+					text, ok := attachmentBlock(n.Dest, a)
+					if !ok || !onlyAttachmentOnLine(body, n.Start, n.End) {
+						break
+					}
+					replace(n.Start, n.End, text)
+					k = n.Next - 1
+				case attachmentPDF:
 					label := markdownText(parser.PlainText(in[1:]))
 					replace(n.Start, n.End, "[!["+label+"]("+n.Dest+")]("+n.Dest+")")
 					k = n.Next - 1
 				}
 			case parser.Image:
-				if k >= linkEnd && previewPDF(n.Dest, isPDF) {
-					replace(n.Start, n.End, "["+body[n.Start:n.End]+"]("+n.Dest+")")
+				if k >= linkEnd {
+					switch a := preview(n.Dest); a.kind {
+					case attachmentText, attachmentMarkdown:
+						if text, ok := attachmentBlock(n.Dest, a); ok && onlyAttachmentOnLine(body, n.Start, n.End) {
+							replace(n.Start, n.End, text)
+						}
+					case attachmentPDF:
+						replace(n.Start, n.End, "["+body[n.Start:n.End]+"]("+n.Dest+")")
+					}
 				}
 				k = n.Next - 1
 			case parser.HTML:
@@ -59,11 +95,66 @@ func previewSource(doc *parser.Document, body string, isPDF func(id string) bool
 			}
 		}
 	}
-	if prev == 0 {
-		return body
+	if len(reps) == 0 {
+		return body, nil
 	}
-	result.WriteString(body[prev:])
-	return result.String()
+	return joinPreview(body, reps)
+}
+
+// joinPreview writes the substitutions into the body and records, for every
+// preview line, the raw offset it came from. A replaced line maps wholly to the
+// reference that stood there, which is where its own text lives.
+func joinPreview(body string, reps []previewReplace) (string, []int) {
+	var b strings.Builder
+	b.Grow(len(body) + 256)
+	lines := []int{0}
+	prev := 0
+	for _, r := range reps {
+		b.WriteString(body[prev:r.start])
+		lines = appendPreviewLines(lines, body[prev:r.start], prev)
+		b.WriteString(r.text)
+		for range strings.Count(r.text, "\n") {
+			lines = append(lines, r.start)
+		}
+		prev = r.end
+	}
+	b.WriteString(body[prev:])
+	lines = appendPreviewLines(lines, body[prev:], prev)
+	return b.String(), lines
+}
+
+// appendPreviewLines appends the raw offset of every line a run of unchanged
+// source starts, counting line ends as previewLineStart does.
+func appendPreviewLines(lines []int, run string, rawStart int) []int {
+	for i := 0; i < len(run); i++ {
+		switch run[i] {
+		case '\n':
+			lines = append(lines, rawStart+i+1)
+		case '\r':
+			if i+1 < len(run) && run[i+1] == '\n' {
+				continue
+			}
+			lines = append(lines, rawStart+i+1)
+		}
+	}
+	return lines
+}
+
+// onlyAttachmentOnLine reports whether a reference is the whole line, so a
+// block can take its place without disturbing a sentence, list item or table.
+func onlyAttachmentOnLine(body string, start, end int) bool {
+	lineStart := strings.LastIndexAny(body[:start], "\r\n") + 1
+	lineEnd := len(body)
+	if i := strings.IndexAny(body[end:], "\r\n"); i >= 0 {
+		lineEnd = end + i
+	}
+	return strings.TrimSpace(body[lineStart:start]) == "" && strings.TrimSpace(body[end:lineEnd]) == ""
+}
+
+func hasImageChild(in []parser.Inline) bool {
+	return slices.ContainsFunc(in, func(child parser.Inline) bool {
+		return child.Kind == parser.Image || child.Kind == parser.HTML
+	})
 }
 
 func previewResourceID(ref string) (string, bool) {
@@ -73,11 +164,6 @@ func previewResourceID(ref string) (string, bool) {
 	}
 	_, err := hex.DecodeString(id)
 	return id, err == nil
-}
-
-func previewPDF(ref string, isPDF func(string) bool) bool {
-	id, ok := previewResourceID(ref)
-	return ok && isPDF(id)
 }
 
 // Tokenize the original bytes so quoted attributes, comments and non-image

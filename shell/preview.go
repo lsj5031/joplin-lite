@@ -68,6 +68,24 @@ func (a *nativeApp) previewMarkdown(c *ui.Context, source string, start int, top
 	}
 }
 
+// attachmentMarkdown draws a Markdown attachment through the preview's own
+// view, so a note and the document attached to it read alike. The nested
+// options take the theme, the image loader and the link handler but no block
+// hook, so a fenced block inside an attachment stays a code block.
+func (a *nativeApp) attachmentMarkdown(c *ui.Context, b *markdown.CodeBlockView) {
+	markdown.View(c.Key(attachmentMarkdownKey{b.Index}), b.Code(), &markdown.Options{
+		Theme:     a.md.Theme,
+		WrapCode:  true,
+		LoadImage: a.md.LoadImage,
+		OnLink:    a.openLink,
+	})
+}
+
+// attachmentMarkdownKey identifies one nested Markdown view across frames.
+type attachmentMarkdownKey struct {
+	index int
+}
+
 type previewImage struct {
 	ref   string
 	start int
@@ -135,19 +153,24 @@ func (a *nativeApp) selectPDFPage(ref string, page int) {
 }
 
 // Preview formatting and attachment rewrites preserve lines but can change
-// their length. Map the clicked marker by line and byte column.
+// their length. Map the clicked marker by line and byte column; a line map from
+// previewSource names the raw line each preview line came from, including after
+// an attachment block added lines.
 // Chunk offsets refer to the complete preview, including off-screen paragraphs.
-func previewSourceOffset(raw, preview string, offset int) int {
+func previewSourceOffset(raw, preview string, offset int, lines []int) int {
 	if offset < 0 || offset >= len(preview) {
 		return -1
 	}
 	prefix := preview[:offset]
-	line := 1 + strings.Count(prefix, "\n") + strings.Count(prefix, "\r") - strings.Count(prefix, "\r\n")
-	rawStart, ok := previewLineStart(raw, line)
+	line := strings.Count(prefix, "\n") + strings.Count(prefix, "\r") - strings.Count(prefix, "\r\n")
+	previewStart := strings.LastIndexAny(prefix, "\r\n") + 1
+	if line < len(lines) {
+		return lines[line] + offset - previewStart
+	}
+	rawStart, ok := previewLineStart(raw, line+1)
 	if !ok {
 		return -1
 	}
-	previewStart := strings.LastIndexAny(prefix, "\r\n") + 1
 	return rawStart + offset - previewStart
 }
 
@@ -177,7 +200,7 @@ func (a *nativeApp) setPreviewTask(id, raw, preview string, offset int, checked 
 	if a.note == nil || a.note.ID != id || a.body != raw {
 		return
 	}
-	pos := previewSourceOffset(raw, preview, offset)
+	pos := previewSourceOffset(raw, preview, offset, a.previewLines)
 	if pos < 0 || pos > len(raw) {
 		return
 	}
