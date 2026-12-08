@@ -255,6 +255,19 @@ Markdown task checkboxes (`- [ ]` / `- [x]`) also work in the rendered preview:
 click a box or focus it and press Space. Changes use normal autosave, preserve
 the original Markdown outside the marker, and keep long-note scroll position.
 
+A ` ```mermaid ` fence draws as its chart rather than as code. The preview hands
+the source to [pele-go](https://github.com/Broderick-Westrope/pele-go) (MIT), a
+pure-Go port of Pele, the renderer Obsidian ships, which follows Mermaid 1.10.0.
+Every diagram type Mermaid has — flowcharts, sequence, class, state, ER, gantt,
+pie, mindmap and the rest — is drawn, so the supported list follows the library
+rather than a subset of this app's own. There is no browser, no JavaScript
+runtime and no second process. The result is SVG that MyGO draws as a vector
+image, so a diagram stays sharp at any width; the colors the library leaves to
+the page's stylesheet are written from the app's palette, so charts follow both
+appearances. A block still being typed keeps its code until the closing fence
+arrives, a source the library cannot parse keeps its code too, and a diagram is
+rendered once per source and appearance rather than on every frame.
+
 Search shows up to 500 matches. FTS5 ranks indexed terms by BM25, giving
 more weight to titles. Bare words are ANDed, the last word matches prefixes,
 `"quoted text"` matches a phrase, `-word` excludes a term, and `title:` limits
