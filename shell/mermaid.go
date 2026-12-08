@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"hash/fnv"
+	"html"
 	"strings"
 	"sync"
 	"time"
@@ -23,8 +24,9 @@ import (
 // JavaScript runtime.
 //
 // Every diagram type the library knows is drawn. A block still being written,
-// and a source the library cannot parse, keep their code block, so an
-// unreadable chart never shows as an empty frame.
+// a source the library cannot parse, and a drawing MyGO would show incomplete
+// keep their code block, so a chart never shows as a frame missing part of
+// what it says.
 
 // mermaidFence is the fence language a diagram is written in.
 const mermaidFence = "mermaid"
@@ -46,25 +48,62 @@ func (a *nativeApp) mermaidView(c *ui.Context, b *markdown.CodeBlockView) {
 		markdown.DefaultCodeBlock(c, b)
 		return
 	}
-	src := b.Code()
-	img := a.mermaidDiagram(src)
-	if img == nil {
+	drawing := a.mermaidDiagram(b.Code())
+	if drawing == nil {
 		markdown.DefaultCodeBlock(c, b)
 		return
 	}
-	w, h := img.Size()
+	w, h := drawing.img.Size()
 	// A diagram shows at its own size, across a line of its own so that it
 	// keeps that size rather than stretching to the column, and narrows to
 	// fit when the column is narrower.
 	ui.Row(c).FillWidth().Gap(0).Children(func() {
-		ui.Image(c, img).MaxWidthPercent(100).AspectRatio(w / h).AlignSelf(ui.Start).
-			Role(ui.RoleImage).Label(mermaidAlt(src))
+		ui.Image(c, drawing.img).MaxWidthPercent(100).AspectRatio(w / h).AlignSelf(ui.Start).
+			Role(ui.RoleImage).Label(drawing.alt)
 	})
 }
 
-// mermaidAlt is what a screen reader says for a diagram: its title when it
-// has one, since the chart itself is a picture.
-func mermaidAlt(src string) string {
+// mermaidDrawing is a diagram MyGO can draw whole, with the label that names
+// it for a screen reader.
+type mermaidDrawing struct {
+	img *ui.SVG
+	alt string
+}
+
+// mermaidAlt names a drawing by the accessible title the library wrote into
+// it, so a chart's own words reach the reader rather than a generic label.
+// Without one the source's title line, then "Diagram", name it.
+func mermaidAlt(src, svg string) string {
+	if title := mermaidTitle(svg); title != "" {
+		return title
+	}
+	return mermaidSourceAlt(src)
+}
+
+// mermaidTitle is the text of the SVG's <title> element, which the library
+// writes from the chart's accTitle.
+func mermaidTitle(svg string) string {
+	start := strings.Index(svg, "<title")
+	if start < 0 {
+		return ""
+	}
+	start += len("<title")
+	gt := strings.IndexByte(svg[start:], '>')
+	if gt < 0 {
+		return ""
+	}
+	start += gt + 1
+	end := strings.Index(svg[start:], "</title>")
+	if end < 0 {
+		return ""
+	}
+	return strings.TrimSpace(html.UnescapeString(svg[start : start+end]))
+}
+
+// mermaidSourceAlt is what names a diagram whose drawing carries no
+// accessible title: its title line when it has one, since the chart itself is
+// a picture, and "Diagram" when it has none.
+func mermaidSourceAlt(src string) string {
 	for _, line := range strings.Split(src, "\n") {
 		line = strings.TrimSpace(line)
 		if title, ok := strings.CutPrefix(line, "title:"); ok && strings.TrimSpace(title) != "" {
@@ -80,29 +119,29 @@ func mermaidAlt(src string) string {
 // mermaidDiagram returns the drawn diagram of src, parsed once per source and
 // appearance: the preview asks on every frame the note shows, and a parsed
 // diagram draws again without rendering.
-func (a *nativeApp) mermaidDiagram(src string) *ui.SVG {
+func (a *nativeApp) mermaidDiagram(src string) *mermaidDrawing {
 	if a.mermaid == nil {
 		a.mermaid = newMermaidCache()
 	}
 	key := mermaidCacheKey(src)
-	if img, hit := a.mermaid.get(key); hit {
-		return img
+	if drawing, hit := a.mermaid.get(key); hit {
+		return drawing
 	}
-	img := mermaidRender(src)
+	drawing := mermaidRender(src)
 	// A source with no diagram is remembered as none, so a note holding a
 	// chart that does not draw does not render it on every frame.
-	a.mermaid.put(key, img)
-	return img
+	a.mermaid.put(key, drawing)
+	return drawing
 }
 
 // mermaidRender draws src and returns it parsed, or nil when the library
-// cannot read it, the drawing is too large, or MyGO cannot draw the SVG.
-func mermaidRender(src string) (img *ui.SVG) {
+// cannot read it, the drawing is too large, or MyGO cannot draw all of it.
+func mermaidRender(src string) (drawing *mermaidDrawing) {
 	defer func() {
 		// The library promises not to panic, and a broken chart still must
 		// leave the note's code rather than the frame.
 		if recover() != nil {
-			img = nil
+			drawing = nil
 		}
 	}()
 	svg, err := mermaidSVG(src)
@@ -113,7 +152,14 @@ func mermaidRender(src string) (img *ui.SVG) {
 	if err != nil {
 		return nil
 	}
-	return drawn
+	// MyGO leaves out embedded images, patterns and filters, so a drawing
+	// that uses one would show without that part while the preview hid the
+	// source that says what is missing. The picture is only worth showing
+	// when it is the whole diagram, so anything left out keeps the code.
+	if missing := drawn.Unsupported(); len(missing) > 0 {
+		return nil
+	}
+	return &mermaidDrawing{img: drawn, alt: mermaidAlt(src, svg)}
 }
 
 // mermaidSVG is the drawing of src in the current palette, as SVG.
@@ -130,29 +176,49 @@ func mermaidSVG(src string) (string, error) {
 	return mermaidTheme(res.SVG), nil
 }
 
-// mermaidTheme writes the app's palette into the document. The library leaves
-// its colors to the page's stylesheet, as it does in a browser, and the
-// preview parses the SVG itself, so the variables are replaced with the
-// current appearance's colors.
+// mermaidTheme sets the app's palette on the drawing's root element. The
+// library leaves its colors to the page's stylesheet, as it does in a browser:
+// it writes var(--_fg) and the like, each falling back to a --pele-* variable
+// the host may set. Declaring those on the root lets them inherit into the
+// drawing, and leaves every text node alone, so a label an author wrote as
+// "var(--_fg)" still reads that way rather than turning into a color.
 func mermaidTheme(svg string) string {
 	values := [...]struct{ name, value string }{
-		{"--_bg", mermaidHex(paper)},         // behind an edge label, as the page would be
-		{"--_fg", mermaidHex(inkNavy)},       // labels
-		{"--_m", mermaidHex(inkSoft)},        // muted text, arrow heads
-		{"--_l", mermaidHex(hairlineStrong)}, // edges
-		{"--_s", mermaidHex(paperSunken)},    // node fill
-		{"--_a", mermaidHex(hairline)},       // notes, actor headers, alternate surfaces
-		{"--_b", mermaidHex(hairlineStrong)}, // borders
-		{"--_c", mermaidHex(routeBlue)},      // accents
-		{"--_r", "4"},                        // corner radius, in the diagram's units
-		{"--_hw", "bold"},                    // a frame's heading weight
-		{"--_fm", "monospace"},               // the monospace family
+		{"bg", mermaidHex(paper)},              // behind an edge label, as the page would be
+		{"fg", mermaidHex(inkNavy)},            // labels
+		{"muted", mermaidHex(inkSoft)},         // muted text, arrow heads
+		{"line", mermaidHex(hairlineStrong)},   // edges
+		{"surface", mermaidHex(paperSunken)},   // node fill
+		{"surface-alt", mermaidHex(hairline)},  // notes, actor headers, alternate surfaces
+		{"border", mermaidHex(hairlineStrong)}, // borders
+		{"accent", mermaidHex(routeBlue)},      // accents
 	}
-	replacer := make([]string, 0, len(values)*2)
+	var decls strings.Builder
 	for _, v := range values {
-		replacer = append(replacer, "var("+v.name+")", v.value)
+		decls.WriteString("--pele-" + v.name + ":" + v.value + ";")
 	}
-	return strings.NewReplacer(replacer...).Replace(svg)
+	return mermaidRootStyle(svg, decls.String())
+}
+
+// mermaidRootStyle adds declarations to the root element's style attribute, or
+// gives it one when it has none, and returns the document otherwise as it is.
+func mermaidRootStyle(svg, decls string) string {
+	tag := strings.Index(svg, "<svg")
+	if tag < 0 {
+		return svg
+	}
+	gt := strings.IndexByte(svg[tag:], '>')
+	if gt < 0 {
+		return svg
+	}
+	head, rest := svg[:tag+gt], svg[tag+gt:]
+	if at := strings.Index(head, ` style="`); at >= 0 {
+		at += len(` style="`)
+		return head[:at] + decls + head[at:] + rest
+	}
+	// A root with no style attribute: add one, before a closing slash.
+	body := strings.TrimRight(head, "/")
+	return body + ` style="` + decls + `"` + head[len(body):] + rest
 }
 
 // mermaidHex writes a palette color as the SVG names it.
@@ -171,17 +237,17 @@ func hexByte(v uint8) string {
 type mermaidCache struct {
 	mu      sync.Mutex
 	order   []uint64 // least recently used first
-	entries map[uint64]*ui.SVG
+	entries map[uint64]*mermaidDrawing
 }
 
 // mermaidCacheMax bounds what a long session over many notes keeps.
 const mermaidCacheMax = 64
 
 func newMermaidCache() *mermaidCache {
-	return &mermaidCache{entries: make(map[uint64]*ui.SVG)}
+	return &mermaidCache{entries: make(map[uint64]*mermaidDrawing)}
 }
 
-func (m *mermaidCache) get(key uint64) (*ui.SVG, bool) {
+func (m *mermaidCache) get(key uint64) (*mermaidDrawing, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	img, ok := m.entries[key]
@@ -198,13 +264,13 @@ func (m *mermaidCache) get(key uint64) (*ui.SVG, bool) {
 	return img, true
 }
 
-func (m *mermaidCache) put(key uint64, img *ui.SVG) {
+func (m *mermaidCache) put(key uint64, drawing *mermaidDrawing) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, ok := m.entries[key]; !ok {
 		m.order = append(m.order, key)
 	}
-	m.entries[key] = img
+	m.entries[key] = drawing
 	for len(m.order) > mermaidCacheMax {
 		delete(m.entries, m.order[0])
 		m.order = append(m.order[:0], m.order[1:]...)
