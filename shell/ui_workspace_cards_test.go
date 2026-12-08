@@ -54,21 +54,39 @@ func TestNoteListNamesEachDayOnce(t *testing.T) {
 	}
 }
 
-// noteDayLabel is the heading of a run of rows: Today, Yesterday, then a date.
+// noteDayLabel is the heading of a run of rows: Today, Yesterday, tomorrow's own
+// day, then a date. Every day further out than tomorrow is a date, so a note due
+// next month cannot read as "Tomorrow".
 func TestNoteDayLabel(t *testing.T) {
 	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	tomorrow := today.AddDate(0, 0, 1)
+	date := func(at time.Time) string {
+		if at.Year() == now.Year() {
+			return at.Format("02 Jan")
+		}
+		return at.Format("02 Jan 2006")
+	}
+	lastYear := time.Date(now.Year()-1, time.June, 3, 12, 0, 0, 0, now.Location())
 	cases := []struct {
 		at   time.Time
 		want string
 	}{
 		{now, "Today"},
 		{now.AddDate(0, 0, -1), "Yesterday"},
-		{time.Date(now.Year()-1, time.June, 3, 12, 0, 0, 0, now.Location()), "03 Jun " + time.Date(now.Year()-1, 1, 1, 0, 0, 0, 0, now.Location()).Format("2006")},
+		{tomorrow.Add(9 * time.Hour), "Tomorrow"},
+		{tomorrow.Add(23*time.Hour + 59*time.Minute), "Tomorrow"},
+		{tomorrow.AddDate(0, 0, 1), date(tomorrow.AddDate(0, 0, 1))},
+		{now.AddDate(0, 0, 30), date(now.AddDate(0, 0, 30))},
+		{lastYear, lastYear.Format("02 Jan 2006")},
 	}
 	for _, c := range cases {
 		if got := noteDayLabel(c.at.UnixMilli()); got != c.want {
-			t.Errorf("noteDayLabel(%v) = %q, want %q", c.at.Format(time.DateOnly), got, c.want)
+			t.Errorf("noteDayLabel(%v) = %q, want %q", c.at.Format(time.DateTime), got, c.want)
 		}
+	}
+	if got := noteDayLabel(now.AddDate(0, 0, 30).UnixMilli()); got == "Tomorrow" {
+		t.Fatalf("a note dated 30 days out reads %q", got)
 	}
 	// Two notes on one day share a key; the next day does not.
 	if noteDayKey(now.UnixMilli()) != noteDayKey(now.Add(-time.Hour).UnixMilli()) && now.Hour() != 0 {
@@ -76,6 +94,45 @@ func TestNoteDayLabel(t *testing.T) {
 	}
 	if noteDayKey(now.UnixMilli()) == noteDayKey(now.AddDate(0, 0, 1).UnixMilli()) {
 		t.Fatal("today and tomorrow share a day key")
+	}
+}
+
+// Only the updated orders keep one day's notes together, so only they head a run
+// of rows with its day. Under title order a day's notes are scattered, and the day
+// word must not appear again down the list: every row carries its own date.
+func TestDayHeadingsOnlyUnderUpdatedSort(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	svc := service.New(db)
+	for _, title := range []string{"Basalt", "Amber", "Cobalt"} {
+		addTestNote(t, svc, "", title, "body")
+	}
+	app.sort = "title-asc"
+	app.reloadNotes()
+	if len(app.notes) != 3 {
+		t.Fatalf("seeded %d notes, want 3", len(app.notes))
+	}
+
+	tt := ui.NewTester(app.view, 1200, 800)
+	today := noteDayLabel(time.Now().UnixMilli())
+	days, dates := 0, 0
+	for _, text := range tt.Texts() {
+		switch text {
+		case today:
+			days++
+		case noteDate(time.Now().UnixMilli()):
+			dates++
+		}
+	}
+	if days != 0 {
+		t.Fatalf("title order draws %d day headings (%q), want the date on every row", days, today)
+	}
+	if dates < len(app.notes) {
+		t.Fatalf("title order draws %d dates for %d rows, want one per row", dates, len(app.notes))
+	}
+	// Three rows fit the pane here, so the list has nothing below and draws no
+	// bottom fade.
+	if app.listScroll.MaxY != 0 {
+		t.Fatalf("three rows report %v DIPs below the pane, want none", app.listScroll.MaxY)
 	}
 }
 
@@ -112,6 +169,89 @@ func TestMoveCanBeUndone(t *testing.T) {
 	}
 	if len(app.undoMove) != 0 {
 		t.Fatalf("undo is still offered after it ran: %v", app.undoMove)
+	}
+}
+
+// newMoveFixture seeds three notebooks and leaves the app in the first one.
+func newMoveFixture(t *testing.T) (*nativeApp, *service.Service, *models.Folder, *models.Folder, *models.Folder) {
+	t.Helper()
+	app, db := openNativeTestApp(t)
+	svc := service.New(db)
+	from := &models.Folder{Title: "Field Notes"}
+	to := &models.Folder{Title: "Archive"}
+	other := &models.Folder{Title: "Reading"}
+	for _, nb := range []*models.Folder{from, to, other} {
+		if err := svc.CreateNotebook(nb); err != nil {
+			t.Fatalf("CreateNotebook: %v", err)
+		}
+	}
+	app.reloadNotebooks()
+	app.selectedNotebook = from.ID
+	app.reloadNotes()
+	return app, svc, from, to, other
+}
+
+// Two moves inside one toast's time keep two undos: the first toast's time
+// running out does not take the second move's way back with it.
+func TestMoveUndoSurvivesANewerMove(t *testing.T) {
+	app, svc, from, to, other := newMoveFixture(t)
+	first := addTestNote(t, svc, from.ID, "Route notes", "Water at the second creek.")
+	second := addTestNote(t, svc, from.ID, "Ferry times", "The last boat leaves at six.")
+
+	app.moveNotes([]string{first.ID}, to.ID)
+	if app.pendingToast == nil {
+		t.Fatal("the first move shows no toast")
+	}
+	firstToast := *app.pendingToast
+	app.moveNotes([]string{second.ID}, other.ID)
+	if app.pendingToast == nil {
+		t.Fatal("the second move shows no toast")
+	}
+	secondToast := *app.pendingToast
+	if firstToast.ID == "" || firstToast.ID == secondToast.ID {
+		t.Fatalf("the two toasts do not have their own IDs: %q and %q", firstToast.ID, secondToast.ID)
+	}
+
+	firstToast.OnClose()
+	if len(app.undoMove) != 1 || app.undoMove[0].id != second.ID {
+		t.Fatalf("the first toast's end dropped the second undo: %+v", app.undoMove)
+	}
+	secondToast.OnAction()
+	if n, err := svc.GetNote(second.ID); err != nil || n == nil || n.ParentID != from.ID {
+		t.Fatalf("the second undo did not restore its note: note=%+v err=%v", n, err)
+	}
+	if n, err := svc.GetNote(first.ID); err != nil || n == nil || n.ParentID != to.ID {
+		t.Fatalf("the second undo moved the first note: note=%+v err=%v", n, err)
+	}
+}
+
+// The Undo of a toast that outlived a newer move reverts the move it was made
+// for, and leaves the newer undo standing.
+func TestMoveToastUndoesTheMoveItWasMadeFor(t *testing.T) {
+	app, svc, from, to, other := newMoveFixture(t)
+	first := addTestNote(t, svc, from.ID, "Route notes", "Water at the second creek.")
+	second := addTestNote(t, svc, from.ID, "Ferry times", "The last boat leaves at six.")
+
+	app.moveNotes([]string{first.ID}, to.ID)
+	if app.pendingToast == nil {
+		t.Fatal("the first move shows no toast")
+	}
+	firstToast := *app.pendingToast
+	app.moveNotes([]string{second.ID}, other.ID)
+	if app.pendingToast == nil {
+		t.Fatal("the second move shows no toast")
+	}
+
+	firstToast.OnClose()
+	firstToast.OnAction()
+	if n, err := svc.GetNote(first.ID); err != nil || n == nil || n.ParentID != from.ID {
+		t.Fatalf("the first toast's Undo did not restore its note: note=%+v err=%v", n, err)
+	}
+	if n, err := svc.GetNote(second.ID); err != nil || n == nil || n.ParentID != other.ID {
+		t.Fatalf("the first toast's Undo moved the latest note: note=%+v err=%v", n, err)
+	}
+	if len(app.undoMove) != 1 || app.undoMove[0].id != second.ID {
+		t.Fatalf("the first toast's Undo dropped the newer undo: %+v", app.undoMove)
 	}
 }
 

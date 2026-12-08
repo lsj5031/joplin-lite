@@ -812,7 +812,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 			}
 		})
 		ui.Column(c.Key("rail-body")).Grow(1).MinHeight(0).Children(func() {
-			ui.Scroll(c.Key("rail-scroll")).Grow(1).Scrollbars(false).Padding(4, 8, 6, 8).Children(func() {
+			ui.Scroll(c.Key("rail-scroll")).TrackScroll(&a.railScroll).Grow(1).Scrollbars(false).Padding(4, 8, 6, 8).Children(func() {
 				ui.Column(c).Gap(1).Children(func() {
 					a.notebookSection(c, t)
 					// Tags follow the notebook tree instead of being pinned to the
@@ -833,7 +833,10 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 					a.tagList(c, t)
 				})
 			})
-			listEdgeFade(c, "rail-edge", railSurface())
+			if !a.railMeasured || a.railScroll.MaxY > 0 {
+				listEdgeFade(c, "rail-edge", railSurface())
+			}
+			a.railMeasured = true
 		})
 	})
 }
@@ -1205,9 +1208,14 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 		}
 		ui.Column(c.Key("list-scroll")).Grow(1).MinHeight(0).Children(func() {
 			a.noteRows(c, t)
-			if len(a.notes) > 0 {
+			// A list that fits shows no fade: the fade says there is more
+			// below, so it waits for content that overflows. The container
+			// knows how far its content reaches only after its first layout,
+			// so the first frame keeps the fade for a list with rows.
+			if len(a.notes) > 0 && (!a.listMeasured || a.listScroll.MaxY > 0) {
 				listEdgeFade(c, "list-edge", listSurface())
 			}
+			a.listMeasured = true
 		})
 		a.sidebarFooter(c, t)
 	})
@@ -1328,7 +1336,7 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 			if i >= 0 && i < len(a.notes) {
 				a.noteRow(c, t, i, &postListAction)
 			}
-		}).Padding(2, 8)
+		}).TrackScroll(&a.listScroll).Padding(2, 8)
 	}).Grow(1)
 	if postListAction != nil {
 		postListAction()
@@ -1366,6 +1374,12 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 			}
 		})
 	}
+}
+
+// updatedSort reports whether the list order groups the notes of one day: only
+// then can a day head a run of rows.
+func (a *nativeApp) updatedSort() bool {
+	return a.sort == "" || a.sort == string(store.SortUpdatedAsc)
 }
 
 // Virtual rows can be built long after a page arrives. Use the load time for
@@ -1652,14 +1666,25 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 				// row's primary ink instead.
 				timeColor = inkNavy
 			}
-			// The stamp heads the day's run of rows: only the first row of each
-			// day carries it, so a list of one day's notes does not repeat the
-			// same date down the column. The list's own section headers want a
-			// header row in the item sequence, which every selection, drag and
-			// reorder index would have to renumber around, so the day stays a
-			// label on the first row of its run.
-			if i == 0 || noteDayKey(a.notes[i-1].UpdatedTime) != noteDayKey(n.UpdatedTime) {
-				ui.Text(c, noteDayLabel(n.UpdatedTime)).Font(fontMono).FontFeatures("tnum").
+			// Only the updated orders keep one day's notes together, so only
+			// they can head a run of rows with its day: the first row of each
+			// run carries the stamp, so a list of one day's notes does not
+			// repeat the same date down the column. Under the title and created
+			// orders a day's notes are scattered, and a heading would claim a
+			// grouping the order does not have, so every row carries its own
+			// plain date instead. The list's own section headers want a header
+			// row in the item sequence, which every selection, drag and reorder
+			// index would have to renumber around.
+			stamp := ""
+			if a.updatedSort() {
+				if i == 0 || noteDayKey(a.notes[i-1].UpdatedTime) != noteDayKey(n.UpdatedTime) {
+					stamp = noteDayLabel(n.UpdatedTime)
+				}
+			} else {
+				stamp = noteDate(n.UpdatedTime)
+			}
+			if stamp != "" {
+				ui.Text(c, stamp).Font(fontMono).FontFeatures("tnum").
 					FontSize(sizeMonoSm).TextColor(timeColor).Shrink(0)
 			}
 		})
@@ -2019,25 +2044,35 @@ func noteDayKey(ms int64) string {
 }
 
 // noteDayLabel heads the rows of one day: Today and Yesterday first, then the
-// date, with the year only when it is not this one.
+// date. Tomorrow names tomorrow's own day only; anything later is a date, so a
+// note dated next month does not read as "Tomorrow".
 func noteDayLabel(ms int64) string {
 	t := time.UnixMilli(ms).Local()
 	now := time.Now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	tomorrow := today.AddDate(0, 0, 1)
 	switch {
-	case t.After(today.AddDate(0, 0, 1)):
+	case !t.Before(tomorrow.AddDate(0, 0, 1)):
+		return noteDate(ms)
+	case !t.Before(tomorrow):
 		return "Tomorrow"
-	case !t.Before(today.AddDate(0, 0, 1)):
-		return t.Format("02 Jan")
 	case !t.Before(today):
 		return "Today"
 	case !t.Before(today.AddDate(0, 0, -1)):
 		return "Yesterday"
-	case t.Year() == now.Year():
-		return t.Format("02 Jan")
 	default:
-		return t.Format("02 Jan 2006")
+		return noteDate(ms)
 	}
+}
+
+// noteDate is the plain date of an instant, with the year only when it is not
+// this one. It is the stamp of a row that carries its own date.
+func noteDate(ms int64) string {
+	t := time.UnixMilli(ms).Local()
+	if t.Year() == time.Now().Year() {
+		return t.Format("02 Jan")
+	}
+	return t.Format("02 Jan 2006")
 }
 
 // noteTime is the header and list row's compact stamp: the time for today's
@@ -2045,14 +2080,10 @@ func noteDayLabel(ms int64) string {
 func noteTime(ms int64) string {
 	t := time.UnixMilli(ms).Local()
 	now := time.Now()
-	switch {
-	case t.Year() == now.Year() && t.YearDay() == now.YearDay():
+	if t.Year() == now.Year() && t.YearDay() == now.YearDay() {
 		return t.Format("15:04")
-	case t.Year() == now.Year():
-		return t.Format("02 Jan")
-	default:
-		return t.Format("02 Jan 2006")
 	}
+	return noteDate(ms)
 }
 
 // noteActionsMenu holds the structural actions that are rare while reading
