@@ -111,9 +111,12 @@ type nativeApp struct {
 	body       string
 	dirty      bool
 	moveNotice string
-	// undoMove remembers where the last moved notes came from, for the strip
+	// undoMove remembers where the last moved notes came from, for the toast
 	// that reverts the move. A move applies at once; this is its undo.
-	undoMove        []movedNote
+	undoMove []movedNote
+	// pendingToast is handed to the window on the next frame: a move happens in
+	// an event handler, where the context is out of reach.
+	pendingToast    *ui.Toast
 	saveDue         time.Time
 	saveTimer       *time.Timer
 	invalidate      func()
@@ -186,7 +189,7 @@ type nativeApp struct {
 
 	// be is the in-process backend; nil in headless tests. Polling stays alive
 	// while configured, including between automatic passes.
-	be           *backend
+	be *backend
 	// syncOverride stands in for the backend's sync state when a headless
 	// render needs the footer's failure states without a network target.
 	syncOverride *syncSnapshot
@@ -2388,6 +2391,16 @@ func (a *nativeApp) reportMoved(count int, target *models.Folder) {
 		unit = "notes"
 	}
 	a.moveNotice = fmt.Sprintf("Moved %d %s to “%s”", count, unit, target.Title)
+	// The move says so and offers its undo in the window's own toast, which
+	// owns its time, focus and dismissal. Dismissing it drops the undo.
+	a.pendingToast = &ui.Toast{
+		Title:    a.moveNotice,
+		Type:     "success",
+		Action:   "Undo",
+		Timeout:  8 * time.Second,
+		OnAction: a.undoMoveNotes,
+		OnClose:  func() { a.undoMove = nil },
+	}
 	// Two successive single-note moves can produce the same words.
 	delete(a.announcedStatus, "move")
 }

@@ -46,12 +46,15 @@ func (a *nativeApp) fitPanes(width float32) {
 		a.railOpen = true
 		a.askRailCollapsed = false
 	}
-	// The list divider and editor's trailing gap are always present on desktop.
-	room := width - 2*cardGap
+	// The cards sit inside the window's own gap, and the gaps between them are
+	// the resize handles. Both are reserved before the widths split, so the
+	// editor's reading measure matches the card it is drawn in.
+	width -= 2 * cardGap
+	room := width
 	p := paneWidths{list: a.listW}
 	if a.ask.open {
-		room -= 2 * cardGap // Ask divider and trailing gap
-		if a.railOpen && (!a.narrow || !wasNarrow) && room-p.list-a.railW-4-a.ask.width < minEditorBesideAsk {
+		room -= cardGap // Ask divider
+		if a.railOpen && (!a.narrow || !wasNarrow) && room-p.list-a.railW-cardGap-a.ask.width < minEditorBesideAsk {
 			a.railOpen = false
 			a.askRailCollapsed = true
 		}
@@ -64,8 +67,9 @@ func (a *nativeApp) fitPanes(width float32) {
 		a.panes = paneWidths{list: width, editor: width, ask: width}
 		return
 	}
+	room -= cardGap // list divider
 	if a.railOpen {
-		room -= 4 // rail divider
+		room -= cardGap // rail divider
 		p.rail = min(a.railW, room-listMinWidth-minEditorWidth)
 		room -= p.rail
 	}
@@ -148,6 +152,13 @@ func (a *nativeApp) view(c *ui.Context) {
 		a.pendingOpen = ""
 	}
 	t := c.Theme()
+	// A move reports itself and offers its undo in a toast: the supported
+	// message-with-an-action, which also handles its own time, focus and
+	// dismissal.
+	if a.pendingToast != nil {
+		c.AddToast(*a.pendingToast)
+		a.pendingToast = nil
+	}
 
 	if c.Shortcut(ui.Cmd, ui.KeyN) {
 		a.newNote()
@@ -258,8 +269,9 @@ func (a *nativeApp) view(c *ui.Context) {
 	} else if a.narrow {
 		a.topBar(c, t)
 	}
-	// Status strips take their measured height below the workspace.
-	mainRow := ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Clip()
+	// Every pane is a card on the wash, with the one gap around it and between
+	// its neighbours. Status strips take their measured height below them.
+	mainRow := ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Clip().Padding(cardGap)
 	backdrop(c, mainRow)
 	mainRow.Children(func() {
 		switch {
@@ -268,25 +280,23 @@ func (a *nativeApp) view(c *ui.Context) {
 			spare := p.editor - minEditorWidth
 			if a.railOpen {
 				a.railPane(c, t)
-				a.paneSplitter(c, "rail", &a.railW, p.rail, railWidth, railMinWidth, min(railMaxWidth, p.rail+spare), true)
+				a.paneSplitter(c, "rail", &a.railW, p.rail, railWidth, railMinWidth, min(railMaxWidth, p.rail+spare))
 			}
-			ui.Column(c.Key("list-column")).Width(p.list).Shrink(0).Children(func() {
+			ui.Column(c.Key("list-column")).Width(p.list).Shrink(0).Gap(cardGap).Children(func() {
 				if !windowsChrome {
 					a.topBar(c, t)
 				}
 				a.notesPane(c, t)
 			})
-			a.paneSplitter(c, "list", &a.listW, p.list, listWidth, listMinWidth, min(listMaxWidth, p.list+spare), true)
+			a.paneSplitter(c, "list", &a.listW, p.list, listWidth, listMinWidth, min(listMaxWidth, p.list+spare))
 			ui.Column(c.Key("editor-column")).Grow(1).MinWidth(0).Children(func() {
 				a.editorPane(c, t)
 			})
 			if a.ask.open {
-				a.paneSplitter(c, "ask", &a.ask.width, p.ask, askPanelWidth, askMinWidth, min(askMaxWidth, p.ask+spare), false)
-				// The Ask panel is a floating workspace card like the
-				// editor: it sits on the gradient backdrop with the same
-				// card gap on its top, right and bottom edges.
-				ui.Column(c).Width(p.ask+cardGap).Shrink(0).
-					Padding(cardGap, cardGap, cardGap, 0).Children(func() {
+				a.paneSplitter(c, "ask", &a.ask.width, p.ask, askPanelWidth, askMinWidth, min(askMaxWidth, p.ask+spare))
+				// Ask is the fourth card of the row, with the same gap around
+				// it as the three panes.
+				ui.Column(c).Width(p.ask).Shrink(0).Children(func() {
 					a.askPanel(c, a.panes.ask)
 				})
 			}
@@ -308,26 +318,6 @@ func (a *nativeApp) view(c *ui.Context) {
 		ui.Text(c, a.statusText()).MinHeight(28).Shrink(0).Padding(4, 14).
 			TextColor(signalRed).Background(paperRaised).SingleLine().Tooltip(a.statusText())
 	}
-	if a.moveNotice != "" {
-		ui.Row(c.Key("move-result:"+a.moveNotice)).
-			MinHeight(28).Shrink(0).AlignItems(ui.Center).Gap(7).Padding(0, 14).
-			Background(paperRaised).
-			Transition(paneFade(c)).Children(func() {
-			ui.Icon(c, iconCheck).Size(12, 12).TextColor(moss).Shrink(0).AccessHidden(true)
-			ui.Text(c, a.moveNotice).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().MinWidth(0).Grow(1).Tooltip(a.moveNotice)
-			if len(a.undoMove) > 0 {
-				// A move is applied at once and reverted here, so it needs no
-				// confirmation and no dialog.
-				if actionButton(c, "Undo move").Label("Undo move").Padding(2, 7).Clicked() {
-					a.undoMoveNotes()
-				}
-			}
-			if iconButton(c, "dismiss-move", iconClose, "Dismiss move result", "Dismiss the notebook move result").Clicked() {
-				a.moveNotice = ""
-				a.undoMove = nil
-			}
-		})
-	}
 	if line, tone := a.backupStatus(); line != "" {
 		ui.Text(c, line).MinHeight(28).Shrink(0).Padding(4, 14).
 			TextColor(tone).Background(paperRaised).SingleLine().Tooltip(line)
@@ -337,14 +327,11 @@ func (a *nativeApp) view(c *ui.Context) {
 	}
 }
 
-// paneSplitter draws an interactive vertical resize handle between columns.
-// Double-clicking resets the column width to its default.
-func (a *nativeApp) paneSplitter(c *ui.Context, key string, w *float32, actual, def, minW, maxW float32, drawLine bool) {
-	width := float32(cardGap)
-	if drawLine {
-		width = 4
-	}
-	split := ui.Column(c.Key("splitter:" + key)).Width(width).Shrink(0).
+// paneSplitter is the gap between two cards, which a drag moves: on hover it
+// shows a short grip, as Kero's dividers do. Double-clicking resets the column
+// width to its default.
+func (a *nativeApp) paneSplitter(c *ui.Context, key string, w *float32, actual, def, minW, maxW float32) {
+	split := ui.Column(c.Key("splitter:" + key)).Width(cardGap).Shrink(0).
 		Cursor(ui.CursorResizeColumn).Focusable().Role(ui.RoleSplitter).
 		Label(map[string]string{"rail": "Notebook pane width", "list": "Note list width", "ask": "Ask pane width"}[key]).
 		Description("Left and Right resize; Home resets the width")
@@ -353,9 +340,6 @@ func (a *nativeApp) paneSplitter(c *ui.Context, key string, w *float32, actual, 
 	if key == "ask" {
 		// Ask is on the right: moving its left divider right narrows it.
 		direction = -1
-	}
-	if drawLine {
-		split.BorderStartWidth(1).BorderColor(hairline)
 	}
 	if dx, _, ok := split.Dragged(); ok {
 		*w = min(max(actual+direction*dx, minW), maxW)
@@ -371,7 +355,9 @@ func (a *nativeApp) paneSplitter(c *ui.Context, key string, w *float32, actual, 
 	}
 	split.Range(float64(minW), float64(maxW), float64(actual)).Step(float64(step)).Value(fmt.Sprintf("%.0f DIP", actual))
 	if split.Hovered() || split.Pressed() || split.FocusVisible() {
-		split.Background(routeBlue.Alpha(0.24))
+		split.Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{X: r.X + r.W/2 - 1.5, Y: r.Y + r.H/2 - 16, W: 3, H: 32}, routeBlue.Alpha(0.75), 1.5)
+		})
 	}
 }
 
@@ -770,8 +756,9 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 	if a.narrow {
 		pane.Grow(1)
 	} else {
-		pane.FillHeight().Shrink(0).Background(railSurface())
+		pane.FillHeight().Shrink(0)
 	}
+	railCard(pane)
 	// The rail marks its own choice strongly only while it holds the keyboard;
 	// otherwise the open note in the list is the stronger of the two.
 	a.railFocus = pane.FocusWithin()
@@ -1148,7 +1135,8 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 	if a.narrow {
 		width = 0
 	}
-	pane := ui.Column(c.Key("notes-pane")).Grow(1).MinHeight(0).Background(listSurface())
+	pane := ui.Column(c.Key("notes-pane")).Grow(1).MinHeight(0)
+	listCard(pane)
 	if a.narrow {
 		pane.Transition(paneFade(c))
 	}
@@ -1494,6 +1482,9 @@ func foldASCII(b byte) byte {
 func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *func()) {
 	n := a.notes[i]
 	title := noteTitle(n)
+	// The chosen note is strongest only while the list holds the focus; when
+	// the editor or the rail is in use it stays a quieter current state.
+	listFocused := a.list.FocusWithin(c)
 	current := a.note != nil && i == a.selectedNote
 	bulk := a.selection.Has(n.ID)
 	row := ui.Row(c).Padding(6, 14).Gap(8).AlignItems(ui.Center).MinHeight(rowHeight).Key(n.ID)
@@ -1572,7 +1563,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 	if current {
 		// The open note is the list's strong choice unless the rail holds the
 		// keyboard, where the notebook is the row being moved.
-		chosenPill(row, true, !a.railFocus, hovered)
+		chosenPill(row, true, listFocused, hovered)
 	} else if bulk {
 		row.Background(row.AnimateColor("bg", violet.Alpha(0.10+0.04*boolF(hovered)), motionHover))
 	} else if loadFlash > 0.01 {
@@ -1641,7 +1632,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 				name.Tooltip(title)
 				if current {
 					name.TextColor(inkNavy)
-					if !a.railFocus {
+					if listFocused {
 						name.FontWeight(600)
 					}
 				} else {
@@ -1663,7 +1654,10 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 			}
 			// The stamp heads the day's run of rows: only the first row of each
 			// day carries it, so a list of one day's notes does not repeat the
-			// same date down the column.
+			// same date down the column. The list's own section headers want a
+			// header row in the item sequence, which every selection, drag and
+			// reorder index would have to renumber around, so the day stays a
+			// label on the first row of its run.
 			if i == 0 || noteDayKey(a.notes[i-1].UpdatedTime) != noteDayKey(n.UpdatedTime) {
 				ui.Text(c, noteDayLabel(n.UpdatedTime)).Font(fontMono).FontFeatures("tnum").
 					FontSize(sizeMonoSm).TextColor(timeColor).Shrink(0)
@@ -1712,16 +1706,12 @@ func (a *nativeApp) emptyList(c *ui.Context, t *ui.Theme) {
 // the Markdown editor or the rendered preview of its body.
 func (a *nativeApp) editorPane(c *ui.Context, t *ui.Theme) {
 	defer a.metrics.observe(spanUIEditorPane, time.Now())
-	// The editor is the third pane of one plane: a half-step lighter than the
-	// list, with a hairline at the seam. It floats over nothing, so it needs
-	// neither a card radius nor a shadow.
-	pane := ui.Column(c.Key("editor-pane")).Grow(1).MinWidth(0).Background(editorSurface())
+	// The editor is the strongest card of the three: the same shape and edge
+	// as its neighbours, lifted further, because it holds the writing.
+	pane := ui.Column(c.Key("editor-pane")).Grow(1).MinWidth(0)
+	editorCard(pane)
 	if a.narrow {
 		pane.Transition(paneFade(c))
-		// In the single-view layout the editor needs its own top edge.
-		pane.BorderWidth(1, 0, 0, 0).BorderColor(hairline)
-	} else {
-		pane.BorderStartWidth(1).BorderColor(hairline)
 	}
 	if a.note != nil {
 		if files := pane.DroppedFiles(); len(files) > 0 {

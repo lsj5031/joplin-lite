@@ -181,7 +181,7 @@ const (
 	radiusControl      = float32(6)
 	radiusSmall        = float32(4)
 	radiusPanel        = float32(9)
-	radiusCard         = float32(11)
+	radiusCard         = float32(12)
 )
 
 // Motion runs only in response to interaction and respects reduced motion.
@@ -535,9 +535,63 @@ func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip
 	return btn
 }
 
-// elevateCard styles the floating primary workspace card with a subtle border
-// (or top-lit linear gradient in dark mode) and soft ambient shadow, matching
-// Kero's raised card treatment over the Oklab gradient backdrop.
+// --- Elevation ---------------------------------------------------------------
+
+// cardShell is the one card shape: the shared 12 DIP corner and a clip, so a
+// pane's content never paints into the gap around it.
+func cardShell(p ui.Element) ui.Element {
+	return p.Radius(radiusCard).Clip()
+}
+
+// railCard is the lowest card: no shadow at all, and the softer of the two
+// edge tones. In the dark the drawer also sits on the deeper binding tone; in
+// the light it stays paper, where the sunken tone is too close to the wash to
+// read as a card.
+func railCard(p ui.Element) ui.Element {
+	if darkPalette {
+		return cardShell(p).Background(railSurface()).Border(1, hairline.Alpha(0.75))
+	}
+	return cardShell(p).Background(listSurface()).Border(1, ui.RGBA(15, 29, 20, 0.06))
+}
+
+// listCard is the note list: paper, a fine edge and the soft shadow Kero gives
+// a raised surface in the light, a lit edge over a dark shadow otherwise.
+func listCard(p ui.Element) ui.Element {
+	p = cardShell(p).Background(listSurface())
+	if darkPalette {
+		return p.Border(1, hairline).
+			Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.30)).
+			Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.22))
+	}
+	return p.Border(1, ui.RGBA(15, 29, 20, 0.07)).
+		Shadow(0, 1, 2, 0, ui.RGBA(15, 29, 20, 0.05)).
+		Shadow(0, 3, 10, 0, ui.RGBA(15, 29, 20, 0.06))
+}
+
+// editorCard is the strongest level: the raised paper, a brighter top-lit edge
+// in the dark and a taller ambient shadow, so the surface you write on reads as
+// the nearest one without a heavier border.
+func editorCard(p ui.Element) ui.Element {
+	p = cardShell(p).Background(editorSurface())
+	if darkPalette {
+		return p.Border(1, hairline).
+			BorderLinearGradient(ui.LinearGradient{
+				From:  ui.Hex("#FFFFFF").Alpha(0.09),
+				To:    hairline.Alpha(0.85),
+				Angle: 180,
+			}).
+			Shadow(0, 2, 4, 0, ui.RGBA(0, 0, 0, 0.34)).
+			Shadow(0, 8, 22, 0, ui.RGBA(0, 0, 0, 0.24))
+	}
+	return p.Border(1, ui.RGBA(15, 29, 20, 0.08)).
+		Shadow(0, 1, 2, 0, ui.RGBA(15, 29, 20, 0.05)).
+		Shadow(0, 5, 18, 0, ui.RGBA(15, 29, 20, 0.08))
+}
+
+// elevateCard styles the Ask panel, the one surface above the cards, with a
+// subtle border (or top-lit linear gradient in dark mode) and soft ambient
+// shadow, matching Kero's raised card treatment over the Oklab gradient
+// backdrop.
 func elevateCard(p ui.Element) ui.Element {
 	fill := paperCard.Alpha(0.96)
 	if darkPalette {
@@ -603,11 +657,12 @@ func (g *pillFrost) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
 	}
 }
 
-// The workspace is one plane. The three panes are flat surfaces that meet at a
-// hairline: binding under the rail, paper under the note list, and one step
-// lighter again under the editor. No pane floats, so no pane needs a shadow;
-// the depth language is a tonal step plus a 1px rule, and the rounded
-// container is the window itself.
+// Every workspace pane is a card. They share one corner radius, one gap and one
+// edge tone, and sit on the window's wash; what differs is how far each is
+// lifted. The rail rests a step lower (no shadow, a softer edge), the note list
+// is gently raised, and the editor is the strongest because the writing is what
+// the window is for. This follows Kero's elevation set (elevation.go), trimmed
+// to the three levels a notes app needs.
 func railSurface() ui.Color {
 	return paperSunken
 }

@@ -10,14 +10,18 @@ import (
 	"github.com/lsj5031/joplin-lite/service"
 )
 
-// The workspace is one plane: the rail, the list and the editor must not share
-// a surface tone, or the panes lose the step that separates them.
-func TestWorkspacePanesSitOnDifferentSurfaces(t *testing.T) {
+// Every pane is a card of one shape, and the editor is the strongest of the
+// three. The corner and the gap are shared, so lift is what separates them; a
+// pane that lost its step would read as another pane's surface.
+func TestWorkspaceCardsShareOneShape(t *testing.T) {
+	if cardGap != 8 {
+		t.Fatalf("card gap is %v, want 8", cardGap)
+	}
+	if radiusCard != 12 {
+		t.Fatalf("card radius is %v, want 12", radiusCard)
+	}
 	for _, dark := range []bool{false, true} {
 		applyPalette(dark)
-		if railSurface() == listSurface() {
-			t.Fatalf("dark=%v: the rail and the note list share one tone", dark)
-		}
 		if editorSurface() == listSurface() {
 			t.Fatalf("dark=%v: the editor adds no step to the list", dark)
 		}
@@ -75,8 +79,8 @@ func TestNoteDayLabel(t *testing.T) {
 	}
 }
 
-// A move applies at once and is undone from its strip; the note goes back to
-// the notebook it came from and the undo clears.
+// A move applies at once and is undone from the toast it shows; the note goes
+// back to the notebook it came from and the undo clears.
 func TestMoveCanBeUndone(t *testing.T) {
 	app, db := openNativeTestApp(t)
 	svc := service.New(db)
