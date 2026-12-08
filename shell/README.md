@@ -423,10 +423,12 @@ exceptions. Note titles and body text use installed Avenir Next with bundled
 Overpass as the fallback. Titles start at 24 DIP and body text at 17 DIP with
 1.6 line height. OS accessibility text scaling adjusts these
 baselines. Writing and preview share a 700 DIP maximum content measure with
-responsive padding. Compact native rows show titles, with a day heading at the
-head of each day's run. The rail, note list and editor are flat panes at one
-elevation, separated by a hairline and a step of tone; only Ask floats over them,
-with a subtle border and shadow. Windows surfaces stay opaque for ClearType, while
+responsive padding. Compact native rows show titles, with a day label on the first
+row of each day's run. The rail, note list and editor are cards of one shape: the
+shared 12 DIP corner, an 8 DIP gap to the window edge and between neighbours, one
+edge tone. The rail rests one step lower (no shadow, softer edge), the list is
+softly raised and the editor is the strongest, as it holds the writing. Ask is the
+fourth card, with a subtle border and shadow. Windows surfaces stay opaque for ClearType, while
 macOS Ask normally uses translucent paper and becomes opaque with Reduce
 Transparency. Platform
 caption controls, menus and Cmd/Ctrl conventions remain native.

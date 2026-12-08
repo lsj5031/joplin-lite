@@ -2,7 +2,10 @@
 
 Frames of the native workspace drawn by MyGO's render plugin, not a screenshot
 tool: the real view, at 2x, with no window around it. Each state appears in the
-light and the dark palette, so the two can be compared side by side.
+light and the dark palette, so the two can be compared side by side. Every frame
+shows the card system: one 12 DIP corner, an 8 DIP gap on the window edges and
+between panes, and three levels of lift — the rail flat, the list softly raised,
+the editor the strongest.
 
 | File | State |
 | --- | --- |
@@ -12,7 +15,7 @@ light and the dark palette, so the two can be compared side by side.
 | `empty-notebook-*.png` | A notebook with no notes, and no note open |
 | `no-results-*.png` | A vault-wide search with no matches |
 | `sync-error-*.png` | The footer's sync failure, with Details |
-| `many-notes-*.png` | 36 notes across four days: day headings, the bottom fade, the cut-off last row |
+| `many-notes-*.png` | 36 notes across four days: day labels, the bottom fade, the cut-off last row |
 | `narrow-*.png` | The single-pane layout below the 1024 DIP breakpoint |
 
 They were made with the CPU renderer, so they are repeatable and need no GPU:

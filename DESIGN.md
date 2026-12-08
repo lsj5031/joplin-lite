@@ -2,8 +2,9 @@
 
 A quiet place to write: sage binding, warm paper, green ink, and a small folded-ribbon J mark.
 Keep the workspace spacious and useful. Paper is expressed through color, typography, and
-measure rather than texture or artificial folds. The three native workspace panes sit
-in one plane, separated by a hairline and a step of tone; only Ask floats over them.
+measure rather than texture or artificial folds. The three native workspace panes are
+cards on the window's wash: one corner radius, one gap and one edge tone, lifted in
+three steps.
 
 ## Palette
 
@@ -74,9 +75,10 @@ to-do control where applicable. Selection must remain clear without relying on c
 alone: the open note is a tinted bordered pill, while multi-selection is a leading
 3 DIP rail and a light tint, never a heavier title or a checkbox. Only the pane that
 holds the keyboard draws the strong pill; the other keeps a quiet tonal "current"
-row, so two rows never compete for the same emphasis. The rail's binding tone, the
-list's paper and the editor's half-step lighter surface are flat and meet at a 1px
-hairline. When a search matches only a note's body, its row adds a one-line excerpt
+row, so two rows never compete for the same emphasis. The rail, the list and the
+editor are three cards of one shape: the same 12 DIP corner, the same 8 DIP gap to
+the window edge and to each other, and one edge tone. No pane is flush to the edge.
+When a search matches only a note's body, its row adds a one-line excerpt
 around the match; ordinary rows stay title-only.
 
 The rail scrolls as one surface: tags follow the notebook tree instead of pinning to
@@ -116,14 +118,20 @@ Management, search, and recovery controls must remain reachable at compact heigh
 
 ### Material roles
 
-Use small radii for controls, tonal surfaces and hairlines. The workspace has one
-elevation: three flat panes — the sage binding under the rail, paper under the note
-list, and the raised paper under the editor — meeting at a 1px hairline, with no card
-radius and no shadow between them. The rounded container is the window itself. Ask is
-the one surface that floats: raised card color, the shared 11 DIP card radius, a fine
-border and soft ambient shadow. Windows surfaces stay opaque for ClearType; macOS
-Ask normally uses 96% light / 94% dark card color, becoming opaque with Reduce
-Transparency. This is an intentional text-rendering exception.
+Use small radii for controls and tonal surfaces. The workspace is a set of cards of
+one shape — the shared 12 DIP corner, an 8 DIP gap to the window edge and between
+neighbours — on the gradient wash. What differs is only how far each is lifted:
+- **Rail.** The lowest: binding tone in the dark, paper in the light where the sage
+  tone is too close to the wash to read, a softer 6% edge and no shadow.
+- **Note list.** Paper with a fine edge and two soft shadows, a touch taller.
+- **Editor.** The strongest, because it holds the focus: the raised paper, a top-lit
+  edge in the dark and a two-layer ambient shadow. Its edge stays the same tone as
+  the list's; lift, not a heavier border, says which surface is nearest.
+The gaps are the resize handles, so no pane draws a divider line. Ask is the fourth
+card: raised card color, the same radius, a fine border and a soft ambient shadow.
+Windows surfaces stay opaque for ClearType; macOS Ask normally uses 96% light / 94%
+dark card color, becoming opaque with Reduce Transparency. This is an intentional
+text-rendering exception.
 Menus and popovers use opaque raised paper, one hairline and one soft shadow.
 Quiet note rows have a straight separator. Settings groups use tonal backgrounds,
 and selected segments use a fill and border.
