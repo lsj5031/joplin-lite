@@ -657,12 +657,14 @@ func (g *pillFrost) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
 	}
 }
 
-// Every workspace pane is a card. They share one corner radius, one gap and one
-// edge tone, and sit on the window's wash; what differs is how far each is
-// lifted. The rail rests a step lower (no shadow, a softer edge), the note list
-// is gently raised, and the editor is the strongest because the writing is what
-// the window is for. This follows Kero's elevation set (elevation.go), trimmed
-// to the three levels a notes app needs.
+// Every workspace pane is a card. They share one corner radius and one gap, sit on
+// the window's wash, and edge themselves in one ink whose strength steps with the
+// lift: 6% over the wash for the rail, 7% for the list, 8% for the editor, so the
+// nearer surface reads as the firmer one without a heavier border. What differs
+// most is how far each is lifted. The rail rests a step lower (no shadow, a softer
+// edge), the note list is gently raised, and the editor is the strongest because
+// the writing is what the window is for. This follows Kero's elevation set
+// (elevation.go), trimmed to the three levels a notes app needs.
 func railSurface() ui.Color {
 	return paperSunken
 }

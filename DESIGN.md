@@ -3,8 +3,8 @@
 A quiet place to write: sage binding, warm paper, green ink, and a small folded-ribbon J mark.
 Keep the workspace spacious and useful. Paper is expressed through color, typography, and
 measure rather than texture or artificial folds. The three native workspace panes are
-cards on the window's wash: one corner radius, one gap and one edge tone, lifted in
-three steps.
+cards on the window's wash: one corner radius and one gap, lifted in three steps that
+also step the edge strength.
 
 ## Palette
 
@@ -71,13 +71,17 @@ The integrated Windows chrome changes the window structure, not the product them
 Keep the same palette roles, action hierarchy, humanist content families and reading
 measure across native platforms. Native note rows are compact and title-only, with a
 day heading at the head of each day's run of rows — not a date on every row — and a
-to-do control where applicable. Selection must remain clear without relying on color
+to-do control where applicable. Only the updated orders keep a day's notes together;
+under the title and created orders a day's notes are scattered, so there every row
+carries its own date and no day heading claims a grouping the order does not have. Selection must remain clear without relying on color
 alone: the open note is a tinted bordered pill, while multi-selection is a leading
 3 DIP rail and a light tint, never a heavier title or a checkbox. Only the pane that
 holds the keyboard draws the strong pill; the other keeps a quiet tonal "current"
 row, so two rows never compete for the same emphasis. The rail, the list and the
 editor are three cards of one shape: the same 12 DIP corner, the same 8 DIP gap to
-the window edge and to each other, and one edge tone. No pane is flush to the edge.
+the window edge and to each other, and an edge of one ink at a strength for each
+level: 6% ink over the wash for the rail, 7% for the list and 8% for the editor (a
+hairline in the dark, the rail's drawn at 75%). No pane is flush to the edge.
 When a search matches only a note's body, its row adds a one-line excerpt
 around the match; ordinary rows stay title-only.
 
@@ -87,7 +91,8 @@ control alongside the header actions; structural actions stay behind the
 overflow menu. Above the writing surface, a quiet Markdown strip inserts a heading,
 bullet, to-do or quote at the caret, and the writing column shares the editor surface
 with no inner scrollbar seam. The rail and the note list close with a short fade at
-their bottom edge, so a row cut off there reads as "more below"; neither shows a
+their bottom edge when their content overflows, so a row cut off there reads as
+"more below"; a pane whose content fits shows no fade, and neither shows a
 persistent scrollbar. The list's header names its scope and count on one line and
 keeps sort behind its overflow menu. An empty note list states where writing starts;
 only the narrow layout offers its own New note action.
