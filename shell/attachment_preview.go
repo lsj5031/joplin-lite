@@ -9,7 +9,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"github.com/lsj5031/joplin-lite/internal/models"
 )
@@ -22,6 +25,7 @@ const (
 	attachmentPDF                            // a rendered page, as pdf.go lays it out
 	attachmentText                           // a capped monospace block
 	attachmentMarkdown                       // the note's Markdown view, in place
+	attachmentRow                            // a file row: icon, name, size, Open and Save as
 )
 
 // attachmentPreview is what previewSource substitutes for a resource reference.
@@ -30,6 +34,9 @@ type attachmentPreview struct {
 	content string // a text or Markdown block's body
 	lang    string // a text block's fence info string
 	note    string // how much of a capped file the block shows
+	title   string // a file row's name
+	size    int64  // a file row's size in bytes
+	icon    *ui.SVG
 }
 
 const (
@@ -39,6 +46,9 @@ const (
 	attachmentTextMaxLines = 2000
 	// attachmentMarkdownFence marks the block the nested Markdown view draws.
 	attachmentMarkdownFence = "joplin-md"
+	// attachmentRowFence marks the block a file row draws; its body is the
+	// reference, so the row knows which resource Open and Save as act on.
+	attachmentRowFence = "joplin-att"
 )
 
 // attachmentMarkdownExtensions render through the note's own Markdown view.
@@ -96,8 +106,11 @@ func (a *nativeApp) previewAttachment(id string) attachmentPreview {
 		return attachmentPreview{}
 	}
 	ext := attachmentExtension(r)
-	if attachmentNeverPreviewed[ext] || !attachmentTextCandidate(ext) {
+	if attachmentNeverPreviewed[ext] {
 		return attachmentPreview{}
+	}
+	if !attachmentTextCandidate(ext) {
+		return attachmentRowFor(r, ext)
 	}
 	data, moreBytes, ok := readAttachmentWindow(a.db.GetResourceFile(id), attachmentTextMaxBytes)
 	if !ok || !looksLikeText(trimPartialRune(data)) {
@@ -123,6 +136,51 @@ func (a *nativeApp) previewAttachment(id string) attachmentPreview {
 func attachmentTextCandidate(ext string) bool {
 	return ext == "" || attachmentMarkdownExtensions[ext] || attachmentTextExtensions[ext]
 }
+
+// attachmentRowFor is the uniform row for a file the app does not preview:
+// audio, video, Office, archives and the like, with the icon of its family.
+func attachmentRowFor(r *models.Resource, ext string) attachmentPreview {
+	title := strings.TrimSpace(r.Title)
+	if title == "" {
+		title = strings.TrimSpace(r.Filename)
+	}
+	if title == "" {
+		title = "attachment"
+	}
+	return attachmentPreview{kind: attachmentRow, title: title, size: r.Size, icon: attachmentIcon(ext)}
+}
+
+// attachmentIcon picks the remixicon of an extension's family, with one
+// generic file glyph for everything it does not name.
+func attachmentIcon(ext string) *ui.SVG {
+	switch {
+	case attachmentAudioExtensions[ext]:
+		return iconMusic
+	case attachmentVideoExtensions[ext]:
+		return iconFilm
+	case attachmentArchiveExtensions[ext]:
+		return iconArchive
+	case attachmentWordExtensions[ext]:
+		return iconDocWord
+	case attachmentSheetExtensions[ext]:
+		return iconDocSheet
+	case attachmentSlideExtensions[ext]:
+		return iconDocSlides
+	case attachmentBookExtensions[ext]:
+		return iconBook
+	}
+	return iconFile
+}
+
+var (
+	attachmentAudioExtensions   = map[string]bool{"mp3": true, "m4a": true, "aac": true, "wav": true, "flac": true, "ogg": true, "opus": true, "aiff": true, "caf": true}
+	attachmentVideoExtensions   = map[string]bool{"mp4": true, "mov": true, "m4v": true, "mkv": true, "avi": true, "webm": true, "wmv": true, "mpg": true, "mpeg": true, "3gp": true}
+	attachmentArchiveExtensions = map[string]bool{"zip": true, "7z": true, "rar": true, "tar": true, "gz": true, "tgz": true, "bz2": true, "xz": true}
+	attachmentWordExtensions    = map[string]bool{"doc": true, "docx": true, "odt": true, "rtf": true, "pages": true}
+	attachmentSheetExtensions   = map[string]bool{"xls": true, "xlsx": true, "ods": true, "numbers": true}
+	attachmentSlideExtensions   = map[string]bool{"ppt": true, "pptx": true, "odp": true, "key": true}
+	attachmentBookExtensions    = map[string]bool{"epub": true, "mobi": true, "azw3": true}
+)
 
 // attachmentExtension is the resource's file extension, lowercased and without
 // its dot. Resources synced from other clients carry only one of the two
@@ -229,6 +287,9 @@ func nthNewline(s string, n int) int {
 // fenced block, fenced longer than any run of backticks it holds, and a link
 // naming what a capped file leaves out.
 func attachmentBlock(ref string, a attachmentPreview) (string, bool) {
+	if a.kind == attachmentRow {
+		return attachmentRowBlock(ref), true
+	}
 	if a.content == "" {
 		return "", false
 	}
@@ -270,4 +331,100 @@ func backtickRun(s string) int {
 		longest = max(longest, run)
 	}
 	return longest
+}
+
+// attachmentRowView draws a file row in place of its reference: the family
+// icon, the name, the size, and the two actions. Open is the link's own
+// action, and Save as writes a copy where the user chooses.
+func (a *nativeApp) attachmentRowView(c *ui.Context, b *markdown.CodeBlockView) {
+	ref := strings.TrimSpace(b.Code())
+	id, ok := previewResourceID(ref)
+	if !ok {
+		return
+	}
+	row := a.previewRows[id]
+	if row.kind != attachmentRow {
+		return
+	}
+	ui.Row(c.Key(attachmentRowKey{b.Index})).FillWidth().Gap(12).AlignItems(ui.Center).Padding(8, 12).
+		Background(paperSunken).Radius(radiusControl).Border(1, hairline).Children(func() {
+		ui.Icon(c, row.icon).Size(20, 20).TextColor(inkSoft).Shrink(0)
+		ui.Column(c).Grow(1).Gap(2).Children(func() {
+			ui.Text(c, row.title).FontSize(sizeBody).TextColor(inkNavy).SingleLine().Ellipsis("…")
+			ui.Text(c, formatAttachmentSize(row.size)).FontSize(sizeSmall).TextColor(inkSoft)
+		})
+		ui.Button(c, "Open").Label("Open " + row.title).OnClick(func() { a.openLink(ref) })
+		ui.Button(c, "Save as").Label("Save a copy of " + row.title).OnClick(func() { a.saveAttachmentAs(id) })
+	})
+}
+
+// attachmentRowKey identifies one file row across frames.
+type attachmentRowKey struct {
+	index int
+}
+
+// formatAttachmentSize is a file's size in the units a reader expects.
+func formatAttachmentSize(n int64) string {
+	switch {
+	case n < 1024:
+		return fmt.Sprintf("%d B", n)
+	case n < 1<<20:
+		return fmt.Sprintf("%.0f KB", float64(n)/1024)
+	case n < 1<<30:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	}
+	return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+}
+
+// saveAttachmentAs copies a resource out of the vault to a path the user
+// picks, under the name it carries. Nothing is launched, so this stays
+// separate from Open.
+func (a *nativeApp) saveAttachmentAs(id string) {
+	resource, err := a.db.GetResource(id)
+	if err != nil || resource == nil {
+		a.saveErr = "That attachment is no longer in this vault."
+		return
+	}
+	if resource.EncryptionApplied != 0 || resource.EncryptionBlobEncrypted != 0 {
+		a.saveErr = "That attachment is encrypted and cannot be saved."
+		return
+	}
+	name := filepath.Base(strings.TrimSpace(resource.Title))
+	if name == "" || name == "." || name == string(filepath.Separator) {
+		name = "attachment"
+	}
+	go func() {
+		path, err := a.chooseAttachmentPath(name)
+		if err == nil && path != "" {
+			var data []byte
+			if data, err = os.ReadFile(a.db.GetResourceFile(id)); err == nil {
+				err = os.WriteFile(path, data, 0o600)
+			}
+		}
+		mygo.RunOnMain(func() {
+			if err != nil {
+				a.saveErr = err.Error()
+			}
+			a.invalidateNow()
+		})
+	}()
+}
+
+// chooseAttachmentPath asks for the destination of a saved copy, or uses the
+// test seam when set. An empty path means the user cancelled.
+func (a *nativeApp) chooseAttachmentPath(name string) (string, error) {
+	if a.pickAttachmentSavePath != nil {
+		return a.pickAttachmentSavePath(name)
+	}
+	return mygo.Dialog.Save(mygo.SaveDialogOptions{
+		Title:       "Save attachment",
+		DefaultPath: name,
+		ButtonLabel: "Save",
+	})
+}
+
+// attachmentRowBlock is the fenced block a file row draws: its body is the
+// reference the note wrote, which the row reads back to act on.
+func attachmentRowBlock(ref string) string {
+	return "\n```" + attachmentRowFence + "\n" + ref + "\n```\n"
 }

@@ -131,6 +131,8 @@ type nativeApp struct {
 	confirmImport  bool
 	pickExportPath func() (string, error)
 	pickImportPath func() (string, error)
+	// pickAttachmentSavePath is the test seam for Save as on a file row.
+	pickAttachmentSavePath func(name string) (string, error)
 
 	todo          bool
 	confirmDelete bool
@@ -250,7 +252,8 @@ type nativeApp struct {
 	previewChunkStarts  []int
 	previewChunkTops    []float32
 	previewPreserveBody string
-	previewLines        []int // raw offset of each preview line, when blocks added lines
+	previewLines        []int                        // raw offset of each preview line, when blocks added lines
+	previewRows         map[string]attachmentPreview // file rows this preview shows, by resource id
 	previewList         ui.ListState
 	previewReady        bool
 	wordCountBody       string
@@ -2735,8 +2738,16 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 		if a.previewDoc == nil {
 			a.previewDoc = parser.New(parser.Default)
 		}
-		source, lines := previewSource(a.previewDoc, a.body, a.previewAttachment)
+		rows := map[string]attachmentPreview{}
+		source, lines := previewSource(a.previewDoc, a.body, func(id string) attachmentPreview {
+			p := a.previewAttachment(id)
+			if p.kind == attachmentRow {
+				rows[id] = p
+			}
+			return p
+		})
 		a.previewLines = lines
+		a.previewRows = rows
 		a.previewBody = formatMarkdownPreviewWithDoc(a.previewDoc, source)
 		a.previewImages = attachmentImages(a.previewDoc, a.previewBody)
 		pieces := previewChunksAbove(a.previewDoc, a.previewBody, previewChunkRunes, previewVirtualizeRunes, a.mdTheme)
@@ -2761,6 +2772,7 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 	if a.md.Code == nil {
 		a.md.Code = map[string]func(*ui.Context, *markdown.CodeBlockView){
 			attachmentMarkdownFence: a.attachmentMarkdown,
+			attachmentRowFence:      a.attachmentRowView,
 		}
 	}
 	// Taking the links means heading anchors and joplin:// links reach

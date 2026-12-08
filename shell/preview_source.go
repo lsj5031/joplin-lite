@@ -66,7 +66,7 @@ func previewSource(doc *parser.Document, body string, resolve func(id string) at
 					break
 				}
 				switch a := preview(n.Dest); a.kind {
-				case attachmentText, attachmentMarkdown:
+				case attachmentText, attachmentMarkdown, attachmentRow:
 					text, ok := attachmentBlock(n.Dest, a)
 					if !ok || !onlyAttachmentOnLine(body, n.Start, n.End) {
 						break

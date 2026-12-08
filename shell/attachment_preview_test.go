@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -12,11 +15,15 @@ import (
 	"github.com/lsj5031/joplin-lite/internal/models"
 )
 
+// lectureBytes stands in for an audio file: an MP3 header, which the row shows
+// without decoding anything.
+var lectureBytes = []byte("ID3\x03\x00\x00\x00\x00\x00\x00\xff\xfb")
+
 // addAttachment stores a resource with the given metadata and bytes, returning
 // the reference a note writes for it.
 func addAttachment(t *testing.T, app *nativeApp, id, title, mime, ext string, data []byte) string {
 	t.Helper()
-	if err := app.db.CreateResource(&models.Resource{ID: id, Title: title, Filename: title, Mime: mime, FileExtension: ext}); err != nil {
+	if err := app.db.CreateResource(&models.Resource{ID: id, Title: title, Filename: title, Mime: mime, FileExtension: ext, Size: int64(len(data))}); err != nil {
 		t.Fatalf("CreateResource: %v", err)
 	}
 	if err := app.db.SaveResourceFile(id, data); err != nil {
@@ -176,5 +183,106 @@ func TestPreviewShowsTextAttachmentBesidePDFAndImage(t *testing.T) {
 	}
 	if _, ok := waitForImage(t, tt, "Paper sample"); !ok {
 		t.Fatal("the image did not paint beside the text block")
+	}
+}
+
+func TestPreviewAttachmentUnsupportedTypeGetsARow(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	ref := addAttachment(t, app, "aaaabbbbccccddddeeeeffff00001111", "Lecture.mp3", "audio/mpeg", "mp3", lectureBytes)
+	preview := app.previewAttachment(attachmentID(t, ref))
+	if preview.kind != attachmentRow {
+		t.Fatalf("kind = %d, want a file row", preview.kind)
+	}
+	if preview.title != "Lecture.mp3" {
+		t.Fatalf("title = %q, want the file name", preview.title)
+	}
+	if preview.size != int64(len(lectureBytes)) {
+		t.Fatalf("size = %d, want the resource size %d", preview.size, len(lectureBytes))
+	}
+	if preview.icon != iconMusic {
+		t.Fatal("audio should carry the music glyph")
+	}
+}
+
+func TestPreviewAttachmentRowIconFamilies(t *testing.T) {
+	for ext, want := range map[string]*ui.SVG{
+		"mp3":  iconMusic,
+		"mp4":  iconFilm,
+		"zip":  iconArchive,
+		"docx": iconDocWord,
+		"xlsx": iconDocSheet,
+		"pptx": iconDocSlides,
+		"epub": iconBook,
+		"bin":  iconFile,
+	} {
+		if got := attachmentIcon(ext); got != want {
+			t.Errorf("icon for %q is not its family glyph", ext)
+		}
+	}
+}
+
+func TestFormatAttachmentSize(t *testing.T) {
+	for n, want := range map[int64]string{
+		512:           "512 B",
+		2048:          "2 KB",
+		3 << 20:       "3.0 MB",
+		(5 << 30) / 2: "2.5 GB",
+	} {
+		if got := formatAttachmentSize(n); got != want {
+			t.Errorf("formatAttachmentSize(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+func TestPreviewAttachmentRowDrawsNameSizeAndActions(t *testing.T) {
+	registerFonts()
+	app, _ := openNativeTestApp(t)
+	ref := addAttachment(t, app, "aaaabbbbccccddddeeeeffff00001111", "Lecture.mp3", "audio/mpeg", "mp3", lectureBytes)
+	note := addTestNote(t, app.svc, "", "Audio", "Listen\n\n[Lecture.mp3]("+ref+")")
+	app.reloadNotes()
+	app.showNote(note.ID)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	text := strings.Join(tt.Texts(), "\n")
+	for _, want := range []string{"Lecture.mp3", formatAttachmentSize(int64(len(lectureBytes))), "Open", "Save as"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("row is missing %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestSaveAttachmentAsCopiesTheBytes(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	data := []byte("ID3 synthetic audio bytes")
+	ref := addAttachment(t, app, "aaaabbbbccccddddeeeeffff00001111", "Lecture.mp3", "audio/mpeg", "mp3", data)
+	dest := filepath.Join(t.TempDir(), "copy.mp3")
+	app.pickAttachmentSavePath = func(name string) (string, error) {
+		if name != "Lecture.mp3" {
+			t.Errorf("suggested name = %q, want the file name", name)
+		}
+		return dest, nil
+	}
+	app.saveAttachmentAs(attachmentID(t, ref))
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		got, err := os.ReadFile(dest)
+		if err == nil && bytes.Equal(got, data) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the saved copy was not written: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestSaveAttachmentAsCancelWritesNothing(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	ref := addAttachment(t, app, "aaaabbbbccccddddeeeeffff00001111", "Lecture.mp3", "audio/mpeg", "mp3", []byte("ID3"))
+	app.pickAttachmentSavePath = func(string) (string, error) { return "", nil }
+	app.saveAttachmentAs(attachmentID(t, ref))
+	time.Sleep(50 * time.Millisecond)
+	if app.saveErr != "" {
+		t.Fatalf("a cancelled save reported %q", app.saveErr)
 	}
 }
