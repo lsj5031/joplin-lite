@@ -1,0 +1,29 @@
+diff --git a/ui/markdown/theme.go b/ui/markdown/theme.go
+--- a/ui/markdown/theme.go
++++ b/ui/markdown/theme.go
+@@ -34,6 +34,10 @@ type Theme struct {
+ 	// LinkWeight is the smallest weight of link text, so links stand out
+ 	// among prose without lifting strong text down to it: 0 for no floor.
+ 	LinkWeight int
++	// LinkUnderline underlines the text of links, as a printed page does,
++	// so a link reads as one without depending on its color alone: the
++	// rule takes the Link color.
++	LinkUnderline bool
+ 
+ 	// Code colors code spans, with CodeBackground behind them; CodeSize is
+ 	// the size of code blocks in ems: 0.875. InlineCodeSize is that of code
+diff --git a/ui/markdown/spans.go b/ui/markdown/spans.go
+--- a/ui/markdown/spans.go
++++ b/ui/markdown/spans.go
+@@ -262,6 +262,11 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
+ 	if s.inLink && th.LinkWeight > s.weight {
+ 		sp.Weight = th.LinkWeight
+ 	}
++	if s.inLink && th.LinkUnderline {
++		sp.Underline = true
++		sp.DecorationColor = th.Link
++		sp.DecorationThickness = 1
++	}
+ 	if s.sub {
+ 		sp.Size *= 0.75
+ 	}

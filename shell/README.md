@@ -354,9 +354,11 @@ states — through the same view and writes 41 PNGs for design review against
 `DESIGN.md`; it is skipped without `CAPTURE_DIR`.
 
 `RENDER_DIR=../tmp/render CGO_ENABLED=0 go test -run 'TestRenderScreens|TestRenderFilm' ./`
-draws the workspace through MyGO's render plugin instead of the tester: two 2x
-stills (light and dark) and a 1.2 s H.264 film with an animated Field Notes
-caption, written to `RENDER_DIR`. The CPU renderer keeps the stills repeatable;
+draws the workspace through MyGO's render plugin instead of the tester: a 2x
+still of each review state (workspace, long title, deep nesting, empty notebook,
+no search results, sync error, many notes, narrow) in light and dark, plus a
+1.2 s H.264 film with an animated Field Notes caption, written to `RENDER_DIR`.
+The CPU renderer keeps the stills repeatable;
 the film uses the platform's media encoder, or GStreamer on Linux, and the test
 skips where no H.264 encoder is available. Both are opt-in and skipped without
 `RENDER_DIR`.
@@ -421,10 +423,17 @@ exceptions. Note titles and body text use installed Avenir Next with bundled
 Overpass as the fallback. Titles start at 24 DIP and body text at 17 DIP with
 1.6 line height. OS accessibility text scaling adjusts these
 baselines. Writing and preview share a 700 DIP maximum content measure with
-responsive padding. Compact native rows show titles and timestamps; editor/Ask
-cards float over the wash with a subtle border/shadow. Windows paper cards stay
-opaque for ClearType, while macOS normally uses translucent paper and becomes opaque
-with Reduce Transparency. Platform
+responsive padding. Compact native rows show titles, with a day label on the first
+row of each day's run under the updated sorts; the title and created sorts scatter a
+day's notes, so every row there carries its own date. The rail, note list and editor
+are cards of one shape: the shared 12 DIP corner, an 8 DIP gap to the window edge
+and between neighbours, and an edge of one ink that steps with the lift: 6% ink over
+the wash for the rail, 7% for the list and 8% for the editor (a hairline in the dark).
+The rail rests one step lower (no shadow, softer edge), the list is
+softly raised and the editor is the strongest, as it holds the writing. Ask is the
+fourth card, with a subtle border and shadow. Windows surfaces stay opaque for ClearType, while
+macOS Ask normally uses translucent paper and becomes opaque with Reduce
+Transparency. Platform
 caption controls, menus and Cmd/Ctrl conventions remain native.
 
 The pinned MyGO accessibility backport carries Reduce Transparency from platform

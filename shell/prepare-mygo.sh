@@ -9,6 +9,7 @@ patches=(
   "$root/shell/patches/mygo-list-estimate.patch"
   "$root/shell/patches/mygo-tooltip-modal.patch"
   "$root/shell/patches/mygo-linked-images.patch"
+  "$root/shell/patches/mygo-link-underline.patch"
 )
 dest="$root/tmp/mygo-patched"
 stamp="$version:$(git hash-object "${patches[@]}")"
@@ -42,4 +43,4 @@ git -C "$stage" apply "${patches[@]}"
 printf '%s\n' "$stamp" > "$stage/.joplin-patch"
 mv "$stage" "$dest"
 stage=""
-echo "Prepared MyGO $version with preview row estimates, the modal tooltip fix and inline images."
+echo "Prepared MyGO $version with preview row estimates, the modal tooltip fix, inline images and underlined links."

@@ -181,7 +181,7 @@ const (
 	radiusControl      = float32(6)
 	radiusSmall        = float32(4)
 	radiusPanel        = float32(9)
-	radiusCard         = float32(11)
+	radiusCard         = float32(12)
 )
 
 // Motion runs only in response to interaction and respects reduced motion.
@@ -514,8 +514,15 @@ func backdrop(c *ui.Context, root ui.Element) {
 
 // iconButton uses the shared toolbar hover and pressed fills behind the icon.
 func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string) ui.Element {
+	return iconButtonInk(c, key, icon, inkNavy, label, tip)
+}
+
+// iconButtonInk is iconButton with a chosen icon ink, for a control that is
+// spent rather than live: a history arrow with nowhere to go, say, which keeps
+// its shape at a quiet color instead of fading into the surface.
+func iconButtonInk(c *ui.Context, key string, icon *ui.SVG, ink ui.Color, label, tip string) ui.Element {
 	btn := chromeButton(c.Key(key), "").Size(28, 28).Padding(0).Label(label).Tooltip(tip)
-	btn.Children(func() { ui.Icon(c, icon).Size(15, 15) })
+	btn.Children(func() { ui.Icon(c, icon).Size(15, 15).TextColor(ink) })
 	return btn
 }
 
@@ -528,9 +535,63 @@ func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip
 	return btn
 }
 
-// elevateCard styles the floating primary workspace card with a subtle border
-// (or top-lit linear gradient in dark mode) and soft ambient shadow, matching
-// Kero's raised card treatment over the Oklab gradient backdrop.
+// --- Elevation ---------------------------------------------------------------
+
+// cardShell is the one card shape: the shared 12 DIP corner and a clip, so a
+// pane's content never paints into the gap around it.
+func cardShell(p ui.Element) ui.Element {
+	return p.Radius(radiusCard).Clip()
+}
+
+// railCard is the lowest card: no shadow at all, and the softer of the two
+// edge tones. In the dark the drawer also sits on the deeper binding tone; in
+// the light it stays paper, where the sunken tone is too close to the wash to
+// read as a card.
+func railCard(p ui.Element) ui.Element {
+	if darkPalette {
+		return cardShell(p).Background(railSurface()).Border(1, hairline.Alpha(0.75))
+	}
+	return cardShell(p).Background(listSurface()).Border(1, ui.RGBA(15, 29, 20, 0.06))
+}
+
+// listCard is the note list: paper, a fine edge and the soft shadow Kero gives
+// a raised surface in the light, a lit edge over a dark shadow otherwise.
+func listCard(p ui.Element) ui.Element {
+	p = cardShell(p).Background(listSurface())
+	if darkPalette {
+		return p.Border(1, hairline).
+			Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.30)).
+			Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.22))
+	}
+	return p.Border(1, ui.RGBA(15, 29, 20, 0.07)).
+		Shadow(0, 1, 2, 0, ui.RGBA(15, 29, 20, 0.05)).
+		Shadow(0, 3, 10, 0, ui.RGBA(15, 29, 20, 0.06))
+}
+
+// editorCard is the strongest level: the raised paper, a brighter top-lit edge
+// in the dark and a taller ambient shadow, so the surface you write on reads as
+// the nearest one without a heavier border.
+func editorCard(p ui.Element) ui.Element {
+	p = cardShell(p).Background(editorSurface())
+	if darkPalette {
+		return p.Border(1, hairline).
+			BorderLinearGradient(ui.LinearGradient{
+				From:  ui.Hex("#FFFFFF").Alpha(0.09),
+				To:    hairline.Alpha(0.85),
+				Angle: 180,
+			}).
+			Shadow(0, 2, 4, 0, ui.RGBA(0, 0, 0, 0.34)).
+			Shadow(0, 8, 22, 0, ui.RGBA(0, 0, 0, 0.24))
+	}
+	return p.Border(1, ui.RGBA(15, 29, 20, 0.08)).
+		Shadow(0, 1, 2, 0, ui.RGBA(15, 29, 20, 0.05)).
+		Shadow(0, 5, 18, 0, ui.RGBA(15, 29, 20, 0.08))
+}
+
+// elevateCard styles the Ask panel, the one surface above the cards, with a
+// subtle border (or top-lit linear gradient in dark mode) and soft ambient
+// shadow, matching Kero's raised card treatment over the Oklab gradient
+// backdrop.
 func elevateCard(p ui.Element) ui.Element {
 	fill := paperCard.Alpha(0.96)
 	if darkPalette {
@@ -596,14 +657,42 @@ func (g *pillFrost) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
 	}
 }
 
-// navigationTint is the one backdrop the rail and the note list share, so the
-// seam between them is a hairline in an intentional surface rather than a glass
-// pane meeting bare wash. The editor card sits above it on paperCard.
+// Every workspace pane is a card. They share one corner radius and one gap, sit on
+// the window's wash, and edge themselves in one ink whose strength steps with the
+// lift: 6% over the wash for the rail, 7% for the list, 8% for the editor, so the
+// nearer surface reads as the firmer one without a heavier border. What differs
+// most is how far each is lifted. The rail rests a step lower (no shadow, a softer
+// edge), the note list is gently raised, and the editor is the strongest because
+// the writing is what the window is for. This follows Kero's elevation set
+// (elevation.go), trimmed to the three levels a notes app needs.
+func railSurface() ui.Color {
+	return paperSunken
+}
+
+func listSurface() ui.Color {
+	return paper
+}
+
+func editorSurface() ui.Color {
+	return paperCard
+}
+
+// navigationTint is the tonal wash the rail's own context controls hover with,
+// matching the surface they sit on.
 func navigationTint() ui.Color {
 	if darkPalette {
 		return ui.RGBA(0, 0, 0, 0.20)
 	}
 	return paperSunken.Alpha(0.62)
+}
+
+// listEdgeFade lays a short gradient over the last rows of a scrolling pane, so
+// a row cut off at the bottom edge reads as "the list continues" instead of
+// clipped. It takes no input; the wheel and the keyboard still work under it.
+func listEdgeFade(c *ui.Context, key string, background ui.Color) ui.Element {
+	return ui.Box(c.Key(key)).Absolute().Left(0).Right(0).Bottom(0).Height(26).
+		PassThrough().IgnoreInput(true).AccessHidden(true).
+		Material(glass.ScrollEdge{Background: background, Bottom: true})
 }
 
 // contextPill shows the notebook or tags in the editor header with a tonal hover fill.
@@ -638,14 +727,15 @@ func footerAction(c *ui.Context, text, tip string) ui.Element {
 		Border(1, hairlineStrong)
 }
 
-// chosenPill styles a sidebar row as a high-contrast rounded glass pill
-// on top of the gradient wash so the active notebook, tag, or note is
-// unmistakable. The tint crosses between chosen, hovered and resting states;
-// selection is not a hard cut from one frame to the next.
-func chosenPill(row ui.Element, chosen, hovered bool) ui.Element {
+// chosenPill styles a row that is chosen in its pane. strong is the pane the
+// keyboard is in: it gets the full tinted pill and its edge. The other pane
+// still marks where you are, but quietly, with a tonal step and no border, so
+// two rows never compete for the same emphasis. The tint crosses between
+// chosen, hovered and resting states rather than cutting from frame to frame.
+func chosenPill(row ui.Element, chosen, strong, hovered bool) ui.Element {
 	base := ui.Color{}
 	border := ui.Color{}
-	if chosen {
+	if chosen && strong {
 		base = violet.Alpha(0.24)
 		border = violet.Alpha(0.38)
 		if darkPalette {
@@ -653,6 +743,11 @@ func chosenPill(row ui.Element, chosen, hovered bool) ui.Element {
 			// so the chosen row does not disappear into the wash.
 			base = violet.Alpha(0.34)
 			border = violet.Alpha(0.62)
+		}
+	} else if chosen {
+		base = inkNavy.Alpha(0.07)
+		if darkPalette {
+			base = ui.RGBA(255, 255, 255, 0.05)
 		}
 	} else if hovered {
 		if darkPalette {
@@ -664,7 +759,7 @@ func chosenPill(row ui.Element, chosen, hovered bool) ui.Element {
 	if chosen && designPreferences.ReduceTransparency {
 		base = paperRaised.Mix(violet, float32(base.A)/255)
 	}
-	look := pillLook{tint: base, border: border, frost: boolF(chosen)}
+	look := pillLook{tint: base, border: border, frost: boolF(chosen && strong)}
 	frost := ui.Local(row, "pill", func() pillFrost { return pillFrost{shown: look, to: look} })
 	frost.target = look
 	return row.Material(frost).Border(1, ui.Transparent)

@@ -2,8 +2,8 @@
 
 The shell pins MyGO v0.11.1 and replaces it with `tmp/mygo-patched`.
 `bash shell/prepare-mygo.sh` copies that release from the verified Go module
-cache and applies `mygo-list-estimate.patch`, `mygo-tooltip-modal.patch` and
-`mygo-linked-images.patch`.
+cache and applies `mygo-list-estimate.patch`, `mygo-tooltip-modal.patch`,
+`mygo-linked-images.patch` and `mygo-link-underline.patch`.
 `shell/build.sh` runs this step before building.
 
 The directory is a derived copy, not a checkout: do not edit it, and do not
@@ -56,6 +56,13 @@ What this costs: an image within text is drawn as a text object, as math is, so
 a screen reader reads the paragraph without its description, and copying the
 paragraph as text yields the image's Markdown rather than its description. A
 figure of its own keeps both, as an image element with its description.
+
+### `mygo-link-underline.patch`
+
+Adds `markdown.Theme.LinkUnderline`, which draws a link's text with a 1px rule in
+the link color. v0.11.1 can color a link but not underline it, so a URL in a note
+body read as plain text on the warm paper. The field is off by default; the shell
+sets it in `prepareMarkdownOptions`, so Ask answers and the UI review use it too.
 
 ## Upstreamed in v0.9.1
 

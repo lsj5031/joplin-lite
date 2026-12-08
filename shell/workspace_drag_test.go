@@ -110,8 +110,16 @@ func TestWorkspaceDragFeedback(t *testing.T) {
 	if result.H <= 0 || result.Y+result.H > 800 || ink(image.Rect(int(result.X), int(result.Y), int(result.X+result.W), int(result.Y+result.H))) < 20 {
 		t.Fatalf("move result did not paint inside the window: %+v", result)
 	}
-	click(t, tt, "Dismiss move result")
+	// The result is the window's own toast: it closes by itself and takes the
+	// undo it offered with it.
+	tt.Advance(9 * time.Second)
 	if tt.HasText(msg) {
-		t.Fatal("move result survived dismissal")
+		t.Fatal("move result survived its time")
+	}
+	if app.undoMove != nil {
+		t.Fatal("undo survived the move result")
+	}
+	if app.moveNotice == "" {
+		t.Fatal("the move no longer reports itself")
 	}
 }

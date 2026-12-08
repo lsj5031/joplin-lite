@@ -1062,11 +1062,16 @@ func TestNativeSortMenu(t *testing.T) {
 	}
 
 	tt := ui.NewTester(app.view, 1200, 800)
-	if err := tt.Click("Sort"); err != nil {
-		t.Fatalf("click Sort: %v", err)
+	// Sort is a rare action: it lives behind the list's overflow control rather
+	// than holding a permanent slot in the header.
+	if _, ok := tt.Find("Sort"); ok {
+		t.Fatal("the list header still shows a permanent Sort control")
+	}
+	if err := tt.Click("List options"); err != nil {
+		t.Fatalf("click List options: %v", err)
 	}
 	if !app.sortOpen {
-		t.Fatal("Sort did not open its menu")
+		t.Fatal("List options did not open its menu")
 	}
 	if err := tt.Click("Title A-Z"); err != nil {
 		t.Fatalf("click Title A-Z: %v", err)
@@ -1081,8 +1086,8 @@ func TestNativeSortMenu(t *testing.T) {
 		t.Fatal("the sort menu stayed open after choosing")
 	}
 
-	if err := tt.Click("Sort"); err != nil {
-		t.Fatalf("reopen Sort: %v", err)
+	if err := tt.Click("List options"); err != nil {
+		t.Fatalf("reopen List options: %v", err)
 	}
 	if err := tt.Click("Title Z-A"); err != nil {
 		t.Fatalf("click Title Z-A: %v", err)

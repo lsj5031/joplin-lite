@@ -105,12 +105,29 @@ type nativeApp struct {
 	savedErr      string
 	savedDelete   string
 
-	editing         bool
-	note            *models.Note
-	title           string
-	body            string
-	dirty           bool
-	moveNotice      string
+	editing    bool
+	note       *models.Note
+	title      string
+	body       string
+	dirty      bool
+	moveNotice string
+	// undoMove remembers where the last moved notes came from, for the toast
+	// that reverts the move. A move applies at once; this is its undo.
+	undoMove []movedNote
+	// undoSeq numbers the moves, so a toast only clears or reverts the move
+	// it was made for.
+	undoSeq int
+	// listScroll and railScroll hold how far the two scrolling panes are
+	// scrolled, so their bottom fade shows only when there is more below.
+	// measured says a pane has had its first layout, which is when its
+	// container first reports that overflow.
+	listScroll   ui.ScrollState
+	railScroll   ui.ScrollState
+	listMeasured bool
+	railMeasured bool
+	// pendingToast is handed to the window on the next frame: a move happens in
+	// an event handler, where the context is out of reach.
+	pendingToast    *ui.Toast
 	saveDue         time.Time
 	saveTimer       *time.Timer
 	invalidate      func()
@@ -183,7 +200,10 @@ type nativeApp struct {
 
 	// be is the in-process backend; nil in headless tests. Polling stays alive
 	// while configured, including between automatic passes.
-	be           *backend
+	be *backend
+	// syncOverride stands in for the backend's sync state when a headless
+	// render needs the footer's failure states without a network target.
+	syncOverride *syncSnapshot
 	syncWatch    bool
 	syncPoll     *time.Timer
 	syncRevision uint64
@@ -194,9 +214,13 @@ type nativeApp struct {
 	narrow       bool
 	narrowEditor bool
 	railOpen     bool
-	railW        float32
-	listW        float32
-	panes        paneWidths
+	// railFocus is whether the keyboard is in the notebook rail this frame, so
+	// the rail and the list agree on which chosen row carries the strong state
+	// and which one sits quiet.
+	railFocus bool
+	railW     float32
+	listW     float32
+	panes     paneWidths
 	// askRailCollapsed records that opening Ask temporarily hid the rail;
 	// closing Ask restores it.
 	askRailCollapsed bool
@@ -1839,6 +1863,9 @@ func (a *nativeApp) titleOfCurrent() string {
 // syncState reads the backend's sync state; an app without a backend (the
 // headless tests, or a build with sync off) reports it disabled.
 func (a *nativeApp) syncState() syncSnapshot {
+	if a.syncOverride != nil {
+		return *a.syncOverride
+	}
 	if a.be == nil {
 		return syncSnapshot{}
 	}
@@ -2284,6 +2311,7 @@ func (a *nativeApp) moveNotes(ids []string, folderID string) {
 	}
 	moved := 0
 	var err error
+	var undo []movedNote
 	for _, id := range ids {
 		var n *models.Note
 		n, err = a.svc.GetNote(id)
@@ -2293,6 +2321,7 @@ func (a *nativeApp) moveNotes(ids []string, folderID string) {
 		if n == nil || n.ParentID == folderID {
 			continue
 		}
+		undo = append(undo, movedNote{id: id, parent: n.ParentID})
 		n.ParentID = folderID
 		if err = a.svc.UpdateNote(n); err != nil {
 			break
@@ -2311,9 +2340,70 @@ func (a *nativeApp) moveNotes(ids []string, folderID string) {
 		}
 	}
 	if moved > 0 {
+		a.undoMove = undo
 		a.reportMoved(moved, target)
 		a.reloadNotebooks()
 		a.reloadNotes()
+	}
+}
+
+// movedNote is one note of an undoable move: where it is now and where it was.
+type movedNote struct {
+	id, parent string
+}
+
+// undoMoveNotes returns the notes of the last move to the notebooks they came
+// from. Moves apply at once, so the way back is this action rather than a
+// question before the move.
+func (a *nativeApp) undoMoveNotes() {
+	a.undoMoveOf(a.undoMove, a.undoSeq)
+}
+
+// undoMoveOf returns the notes of one move to the notebooks they came from.
+// seq names the move the caller was made for, so a toast that outlived a newer
+// move reverts its own notes and leaves the newer undo standing.
+func (a *nativeApp) undoMoveOf(undo []movedNote, seq int) {
+	if len(undo) == 0 {
+		return
+	}
+	if seq == a.undoSeq {
+		a.undoMove = nil
+	}
+	for _, m := range undo {
+		n, err := a.svc.GetNote(m.id)
+		if err != nil {
+			// The list keeps the state before the half-applied revert: reload
+			// it, so it does not show rows the notes have already left.
+			a.saveErr = err.Error()
+			a.reloadNotebooks()
+			a.reloadNotes()
+			return
+		}
+		if n == nil || n.ParentID == m.parent {
+			continue
+		}
+		n.ParentID = m.parent
+		if err := a.svc.UpdateNote(n); err != nil {
+			a.saveErr = err.Error()
+			a.reloadNotebooks()
+			a.reloadNotes()
+			return
+		}
+		if a.note != nil && a.note.ID == n.ID {
+			a.note = n
+		}
+	}
+	a.moveNotice = "Move undone"
+	a.reloadNotebooks()
+	a.reloadNotes()
+	delete(a.announcedStatus, "move")
+}
+
+// clearUndo drops the undo a toast offered, and only that one: a toast that
+// closes after a newer move leaves the newer undo standing.
+func (a *nativeApp) clearUndo(seq int) {
+	if seq == a.undoSeq {
+		a.undoMove = nil
 	}
 }
 
@@ -2334,6 +2424,22 @@ func (a *nativeApp) reportMoved(count int, target *models.Folder) {
 		unit = "notes"
 	}
 	a.moveNotice = fmt.Sprintf("Moved %d %s to “%s”", count, unit, target.Title)
+	// The move says so and offers its undo in the window's own toast, which
+	// owns its time, focus and dismissal. The toast captures the move it was
+	// made for: a second move within its eight seconds gets its own toast and
+	// its own undo, so the first ending or being undone leaves the second
+	// alone.
+	a.undoSeq++
+	seq, undo := a.undoSeq, a.undoMove
+	a.pendingToast = &ui.Toast{
+		ID:       fmt.Sprintf("move-%d", seq),
+		Title:    a.moveNotice,
+		Type:     "success",
+		Action:   "Undo",
+		Timeout:  8 * time.Second,
+		OnAction: func() { a.undoMoveOf(undo, seq) },
+		OnClose:  func() { a.clearUndo(seq) },
+	}
 	// Two successive single-note moves can produce the same words.
 	delete(a.announcedStatus, "move")
 }
@@ -2706,7 +2812,9 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 			ItemSpacing:    0.28,
 			Text:           inkNavy,
 			Muted:          inkSoft,
-			Link:           routeBlue,
+			Link:           routeBlueDeep,
+			LinkWeight:     600,
+			LinkUnderline:  true,
 			Strong:         inkNavy,
 			StrongWeight:   600,
 			Rule:           hairline,

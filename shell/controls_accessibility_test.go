@@ -60,7 +60,9 @@ func TestSortAndTagMenusOwnAndReturnFocus(t *testing.T) {
 	app.reloadNotes()
 	app.showNote(note.ID)
 	tt := ui.NewTester(app.view, 1280, 800)
-	tabToWorkspaceControl(t, tt, "Sort")
+	// The list's overflow control owns the sort popover now, so it is the
+	// keyboard stop that opens and restores it.
+	tabToWorkspaceControl(t, tt, "List options")
 	tt.Key(0, ui.KeyEnter)
 	check := func(role ui.Role, name string, on bool) {
 		t.Helper()
@@ -73,19 +75,19 @@ func TestSortAndTagMenusOwnAndReturnFocus(t *testing.T) {
 	tt.Key(0, ui.KeyDown)
 	check(ui.RoleMenuItemRadio, "Updated (oldest)", false)
 	tt.Key(0, ui.KeyEnter)
-	if app.sortOpen || !tt.Focused("Sort") {
+	if app.sortOpen || !tt.Focused("List options") {
 		t.Fatal("sort did not restore focus after choosing an option")
 	}
 	tt.Key(0, ui.KeyEnter)
 	check(ui.RoleMenuItemRadio, "Updated (oldest)", true)
 	tt.Key(0, ui.KeyEscape)
-	if app.sortOpen || !tt.Focused("Sort") {
-		t.Fatal("Escape did not return focus to Sort")
+	if app.sortOpen || !tt.Focused("List options") {
+		t.Fatal("Escape did not return focus to List options")
 	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Key(0, ui.KeyTab)
-	if app.sortOpen || tt.Focused("Sort") {
-		t.Fatal("Tab did not dismiss Sort and advance focus")
+	if app.sortOpen || tt.Focused("List options") {
+		t.Fatal("Tab did not dismiss List options and advance focus")
 	}
 	tabToWorkspaceControl(t, tt, "Note tags")
 	tt.Key(0, ui.KeyEnter)
