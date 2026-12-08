@@ -105,12 +105,15 @@ type nativeApp struct {
 	savedErr      string
 	savedDelete   string
 
-	editing         bool
-	note            *models.Note
-	title           string
-	body            string
-	dirty           bool
-	moveNotice      string
+	editing    bool
+	note       *models.Note
+	title      string
+	body       string
+	dirty      bool
+	moveNotice string
+	// undoMove remembers where the last moved notes came from, for the strip
+	// that reverts the move. A move applies at once; this is its undo.
+	undoMove        []movedNote
 	saveDue         time.Time
 	saveTimer       *time.Timer
 	invalidate      func()
@@ -184,6 +187,9 @@ type nativeApp struct {
 	// be is the in-process backend; nil in headless tests. Polling stays alive
 	// while configured, including between automatic passes.
 	be           *backend
+	// syncOverride stands in for the backend's sync state when a headless
+	// render needs the footer's failure states without a network target.
+	syncOverride *syncSnapshot
 	syncWatch    bool
 	syncPoll     *time.Timer
 	syncRevision uint64
@@ -194,9 +200,13 @@ type nativeApp struct {
 	narrow       bool
 	narrowEditor bool
 	railOpen     bool
-	railW        float32
-	listW        float32
-	panes        paneWidths
+	// railFocus is whether the keyboard is in the notebook rail this frame, so
+	// the rail and the list agree on which chosen row carries the strong state
+	// and which one sits quiet.
+	railFocus bool
+	railW     float32
+	listW     float32
+	panes     paneWidths
 	// askRailCollapsed records that opening Ask temporarily hid the rail;
 	// closing Ask restores it.
 	askRailCollapsed bool
@@ -1839,6 +1849,9 @@ func (a *nativeApp) titleOfCurrent() string {
 // syncState reads the backend's sync state; an app without a backend (the
 // headless tests, or a build with sync off) reports it disabled.
 func (a *nativeApp) syncState() syncSnapshot {
+	if a.syncOverride != nil {
+		return *a.syncOverride
+	}
 	if a.be == nil {
 		return syncSnapshot{}
 	}
@@ -2284,6 +2297,7 @@ func (a *nativeApp) moveNotes(ids []string, folderID string) {
 	}
 	moved := 0
 	var err error
+	var undo []movedNote
 	for _, id := range ids {
 		var n *models.Note
 		n, err = a.svc.GetNote(id)
@@ -2293,6 +2307,7 @@ func (a *nativeApp) moveNotes(ids []string, folderID string) {
 		if n == nil || n.ParentID == folderID {
 			continue
 		}
+		undo = append(undo, movedNote{id: id, parent: n.ParentID})
 		n.ParentID = folderID
 		if err = a.svc.UpdateNote(n); err != nil {
 			break
@@ -2311,10 +2326,49 @@ func (a *nativeApp) moveNotes(ids []string, folderID string) {
 		}
 	}
 	if moved > 0 {
+		a.undoMove = undo
 		a.reportMoved(moved, target)
 		a.reloadNotebooks()
 		a.reloadNotes()
 	}
+}
+
+// movedNote is one note of an undoable move: where it is now and where it was.
+type movedNote struct {
+	id, parent string
+}
+
+// undoMoveNotes returns the notes of the last move to the notebooks they came
+// from. Moves apply at once, so the way back is this action rather than a
+// question before the move.
+func (a *nativeApp) undoMoveNotes() {
+	undo := a.undoMove
+	a.undoMove = nil
+	if len(undo) == 0 {
+		return
+	}
+	for _, m := range undo {
+		n, err := a.svc.GetNote(m.id)
+		if err != nil {
+			a.saveErr = err.Error()
+			return
+		}
+		if n == nil || n.ParentID == m.parent {
+			continue
+		}
+		n.ParentID = m.parent
+		if err := a.svc.UpdateNote(n); err != nil {
+			a.saveErr = err.Error()
+			return
+		}
+		if a.note != nil && a.note.ID == n.ID {
+			a.note = n
+		}
+	}
+	a.moveNotice = "Move undone"
+	a.reloadNotebooks()
+	a.reloadNotes()
+	delete(a.announcedStatus, "move")
 }
 
 // A sync can remove the destination after its picker or rail row was built.
@@ -2706,7 +2760,9 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 			ItemSpacing:    0.28,
 			Text:           inkNavy,
 			Muted:          inkSoft,
-			Link:           routeBlue,
+			Link:           routeBlueDeep,
+			LinkWeight:     600,
+			LinkUnderline:  true,
 			Strong:         inkNavy,
 			StrongWeight:   600,
 			Rule:           hairline,

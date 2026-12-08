@@ -36,7 +36,7 @@ func TestControlColorFeedback(t *testing.T) {
 						segmentedControl(c, "Pick", &selected, "First", name)
 					case "Pill":
 						row := ui.Row(c.Key(name)).Size(80, 28).Radius(radiusControl).Label(name)
-						chosenPill(row, chosen, row.Hovered())
+						chosenPill(row, chosen, true, row.Hovered())
 					default:
 						ui.Column(c).Background(paperRaised).Children(func() { app.savedSearchMenu(c, c.Theme()) })
 					}

@@ -514,8 +514,15 @@ func backdrop(c *ui.Context, root ui.Element) {
 
 // iconButton uses the shared toolbar hover and pressed fills behind the icon.
 func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string) ui.Element {
+	return iconButtonInk(c, key, icon, inkNavy, label, tip)
+}
+
+// iconButtonInk is iconButton with a chosen icon ink, for a control that is
+// spent rather than live: a history arrow with nowhere to go, say, which keeps
+// its shape at a quiet color instead of fading into the surface.
+func iconButtonInk(c *ui.Context, key string, icon *ui.SVG, ink ui.Color, label, tip string) ui.Element {
 	btn := chromeButton(c.Key(key), "").Size(28, 28).Padding(0).Label(label).Tooltip(tip)
-	btn.Children(func() { ui.Icon(c, icon).Size(15, 15) })
+	btn.Children(func() { ui.Icon(c, icon).Size(15, 15).TextColor(ink) })
 	return btn
 }
 
@@ -596,14 +603,39 @@ func (g *pillFrost) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
 	}
 }
 
-// navigationTint is the one backdrop the rail and the note list share, so the
-// seam between them is a hairline in an intentional surface rather than a glass
-// pane meeting bare wash. The editor card sits above it on paperCard.
+// The workspace is one plane. The three panes are flat surfaces that meet at a
+// hairline: binding under the rail, paper under the note list, and one step
+// lighter again under the editor. No pane floats, so no pane needs a shadow;
+// the depth language is a tonal step plus a 1px rule, and the rounded
+// container is the window itself.
+func railSurface() ui.Color {
+	return paperSunken
+}
+
+func listSurface() ui.Color {
+	return paper
+}
+
+func editorSurface() ui.Color {
+	return paperCard
+}
+
+// navigationTint is the tonal wash the rail's own context controls hover with,
+// matching the surface they sit on.
 func navigationTint() ui.Color {
 	if darkPalette {
 		return ui.RGBA(0, 0, 0, 0.20)
 	}
 	return paperSunken.Alpha(0.62)
+}
+
+// listEdgeFade lays a short gradient over the last rows of a scrolling pane, so
+// a row cut off at the bottom edge reads as "the list continues" instead of
+// clipped. It takes no input; the wheel and the keyboard still work under it.
+func listEdgeFade(c *ui.Context, key string, background ui.Color) ui.Element {
+	return ui.Box(c.Key(key)).Absolute().Left(0).Right(0).Bottom(0).Height(26).
+		PassThrough().IgnoreInput(true).AccessHidden(true).
+		Material(glass.ScrollEdge{Background: background, Bottom: true})
 }
 
 // contextPill shows the notebook or tags in the editor header with a tonal hover fill.
@@ -638,14 +670,15 @@ func footerAction(c *ui.Context, text, tip string) ui.Element {
 		Border(1, hairlineStrong)
 }
 
-// chosenPill styles a sidebar row as a high-contrast rounded glass pill
-// on top of the gradient wash so the active notebook, tag, or note is
-// unmistakable. The tint crosses between chosen, hovered and resting states;
-// selection is not a hard cut from one frame to the next.
-func chosenPill(row ui.Element, chosen, hovered bool) ui.Element {
+// chosenPill styles a row that is chosen in its pane. strong is the pane the
+// keyboard is in: it gets the full tinted pill and its edge. The other pane
+// still marks where you are, but quietly, with a tonal step and no border, so
+// two rows never compete for the same emphasis. The tint crosses between
+// chosen, hovered and resting states rather than cutting from frame to frame.
+func chosenPill(row ui.Element, chosen, strong, hovered bool) ui.Element {
 	base := ui.Color{}
 	border := ui.Color{}
-	if chosen {
+	if chosen && strong {
 		base = violet.Alpha(0.24)
 		border = violet.Alpha(0.38)
 		if darkPalette {
@@ -653,6 +686,11 @@ func chosenPill(row ui.Element, chosen, hovered bool) ui.Element {
 			// so the chosen row does not disappear into the wash.
 			base = violet.Alpha(0.34)
 			border = violet.Alpha(0.62)
+		}
+	} else if chosen {
+		base = inkNavy.Alpha(0.07)
+		if darkPalette {
+			base = ui.RGBA(255, 255, 255, 0.05)
 		}
 	} else if hovered {
 		if darkPalette {
@@ -664,7 +702,7 @@ func chosenPill(row ui.Element, chosen, hovered bool) ui.Element {
 	if chosen && designPreferences.ReduceTransparency {
 		base = paperRaised.Mix(violet, float32(base.A)/255)
 	}
-	look := pillLook{tint: base, border: border, frost: boolF(chosen)}
+	look := pillLook{tint: base, border: border, frost: boolF(chosen && strong)}
 	frost := ui.Local(row, "pill", func() pillFrost { return pillFrost{shown: look, to: look} })
 	frost.target = look
 	return row.Material(frost).Border(1, ui.Transparent)

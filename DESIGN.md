@@ -2,15 +2,15 @@
 
 A quiet place to write: sage binding, warm paper, green ink, and a small folded-ribbon J mark.
 Keep the workspace spacious and useful. Paper is expressed through color, typography, and
-measure rather than texture or artificial folds. Native editor and Ask cards float over
-the theme wash.
+measure rather than texture or artificial folds. The three native workspace panes sit
+in one plane, separated by a hairline and a step of tone; only Ask floats over them.
 
 ## Palette
 
 | Role | Light | Dark |
 | --- | --- | --- |
 | Paper | `#F9FAF5` | `#20271F` |
-| Editor / Ask card | `#FCFCF8` | `#262E26` |
+| Editor / Ask panel | `#FCFCF8` | `#262E26` |
 | Binding / navigation | `#E9EEE3` | `#151B14` |
 | Ink | `#344238` | `#E8ECDF` |
 | Secondary ink | `#566450` | `#AFBAA5` |
@@ -68,21 +68,27 @@ The integrated Windows chrome changes the window structure, not the product them
 ### Shared workspace and platform exceptions
 
 Keep the same palette roles, action hierarchy, humanist content families and reading
-measure across native platforms. Native note rows are compact and title-only, with
-updated time and a to-do control where applicable. Selection must remain clear without
-relying on color alone: the open note is a tinted bordered pill, while multi-selection
-is a leading 3 DIP rail and a light tint, never a heavier title or a checkbox. The
-rail and the note list share one navigation backdrop; the editor card is the raised
-surface above it. When a search matches only a note's body, its row adds a one-line
-excerpt around the match; ordinary rows stay title-only.
+measure across native platforms. Native note rows are compact and title-only, with a
+day heading at the head of each day's run of rows — not a date on every row — and a
+to-do control where applicable. Selection must remain clear without relying on color
+alone: the open note is a tinted bordered pill, while multi-selection is a leading
+3 DIP rail and a light tint, never a heavier title or a checkbox. Only the pane that
+holds the keyboard draws the strong pill; the other keeps a quiet tonal "current"
+row, so two rows never compete for the same emphasis. The rail's binding tone, the
+list's paper and the editor's half-step lighter surface are flat and meet at a 1px
+hairline. When a search matches only a note's body, its row adds a one-line excerpt
+around the match; ordinary rows stay title-only.
 
 The rail scrolls as one surface: tags follow the notebook tree instead of pinning to
 the bottom of a growing pane. Editor context (notebook and tags) is a quiet text
 control alongside the header actions; structural actions stay behind the
 overflow menu. Above the writing surface, a quiet Markdown strip inserts a heading,
-bullet, to-do or quote at the caret, and the writing column shares the card surface
-with no inner scrollbar seam. An empty note list states where writing starts; only the
-narrow layout offers its own New note action.
+bullet, to-do or quote at the caret, and the writing column shares the editor surface
+with no inner scrollbar seam. The rail and the note list close with a short fade at
+their bottom edge, so a row cut off there reads as "more below"; neither shows a
+persistent scrollbar. The list's header names its scope and count on one line and
+keeps sort behind its overflow menu. An empty note list states where writing starts;
+only the narrow layout offers its own New note action.
 
 Native writing and preview content share a 700 DIP maximum measure, shrinking with the
 pane and responsive side padding. A maximum is a ceiling, not a required width. Favor
@@ -110,11 +116,14 @@ Management, search, and recovery controls must remain reachable at compact heigh
 
 ### Material roles
 
-Use small radii for controls, tonal surfaces and hairlines. Native floating editor/Ask
-cards use the raised card color, the shared 11 DIP card radius, a fine border and soft
-ambient shadow to separate them from the wash. Windows cards stay opaque for ClearType; macOS cards normally
-use 96% light / 94% dark card color, becoming opaque with Reduce Transparency. This is
-an intentional text-rendering exception.
+Use small radii for controls, tonal surfaces and hairlines. The workspace has one
+elevation: three flat panes — the sage binding under the rail, paper under the note
+list, and the raised paper under the editor — meeting at a 1px hairline, with no card
+radius and no shadow between them. The rounded container is the window itself. Ask is
+the one surface that floats: raised card color, the shared 11 DIP card radius, a fine
+border and soft ambient shadow. Windows surfaces stay opaque for ClearType; macOS
+Ask normally uses 96% light / 94% dark card color, becoming opaque with Reduce
+Transparency. This is an intentional text-rendering exception.
 Menus and popovers use opaque raised paper, one hairline and one soft shadow.
 Quiet note rows have a straight separator. Settings groups use tonal backgrounds,
 and selected segments use a fill and border.

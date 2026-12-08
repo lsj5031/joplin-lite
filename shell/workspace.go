@@ -276,8 +276,8 @@ func (a *nativeApp) view(c *ui.Context) {
 				}
 				a.notesPane(c, t)
 			})
-			a.paneSplitter(c, "list", &a.listW, p.list, listWidth, listMinWidth, min(listMaxWidth, p.list+spare), false)
-			ui.Column(c.Key("editor-column")).Grow(1).MinWidth(0).Padding(cardGap, cardGap, cardGap, 0).Children(func() {
+			a.paneSplitter(c, "list", &a.listW, p.list, listWidth, listMinWidth, min(listMaxWidth, p.list+spare), true)
+			ui.Column(c.Key("editor-column")).Grow(1).MinWidth(0).Children(func() {
 				a.editorPane(c, t)
 			})
 			if a.ask.open {
@@ -315,8 +315,16 @@ func (a *nativeApp) view(c *ui.Context) {
 			Transition(paneFade(c)).Children(func() {
 			ui.Icon(c, iconCheck).Size(12, 12).TextColor(moss).Shrink(0).AccessHidden(true)
 			ui.Text(c, a.moveNotice).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().MinWidth(0).Grow(1).Tooltip(a.moveNotice)
+			if len(a.undoMove) > 0 {
+				// A move is applied at once and reverted here, so it needs no
+				// confirmation and no dialog.
+				if actionButton(c, "Undo move").Label("Undo move").Padding(2, 7).Clicked() {
+					a.undoMoveNotes()
+				}
+			}
 			if iconButton(c, "dismiss-move", iconClose, "Dismiss move result", "Dismiss the notebook move result").Clicked() {
 				a.moveNotice = ""
+				a.undoMove = nil
 			}
 		})
 	}
@@ -762,10 +770,11 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 	if a.narrow {
 		pane.Grow(1)
 	} else {
-		tint := navigationTint()
-		pane.FillHeight().Shrink(0).Background(tint).
-			Material(glass.Glass{Style: glass.Clear, Tint: tint})
+		pane.FillHeight().Shrink(0).Background(railSurface())
 	}
+	// The rail marks its own choice strongly only while it holds the keyboard;
+	// otherwise the open note in the list is the stronger of the two.
+	a.railFocus = pane.FocusWithin()
 	bar := c.TitleBar()
 	headerH := float32(44)
 	if bar.Height > headerH {
@@ -815,26 +824,29 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 				}
 			}
 		})
-		ui.Scroll(c.Key("rail-scroll")).Grow(1).Padding(4, 8, 6, 8).Children(func() {
-			ui.Column(c).Gap(1).Children(func() {
-				a.notebookSection(c, t)
-				// Tags follow the notebook tree instead of being pinned to the
-				// bottom of a growing pane, so a short tree does not open a
-				// hollow middle between two sections that belong together.
-				ui.Box(c).Height(8)
-				hairlineRule(c)
-				ui.Row(c).Padding(8, 4, 8, 6).Gap(4).AlignItems(ui.Center).Children(func() {
-					label(c, "Tags")
-					ui.Spacer(c)
-					if iconButton(c, "new-tag", iconPlus, "New tag", "New tag").
-						KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyT).Clicked() {
-						a.openNewTag()
-					}
-					// Rename, delete and clearing the filter live on the tag rows
-					// themselves, where the pointer already is.
+		ui.Column(c.Key("rail-body")).Grow(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("rail-scroll")).Grow(1).Scrollbars(false).Padding(4, 8, 6, 8).Children(func() {
+				ui.Column(c).Gap(1).Children(func() {
+					a.notebookSection(c, t)
+					// Tags follow the notebook tree instead of being pinned to the
+					// bottom of a growing pane, so a short tree does not open a
+					// hollow middle between two sections that belong together.
+					ui.Box(c).Height(8)
+					hairlineRule(c)
+					ui.Row(c).Padding(8, 4, 8, 6).Gap(4).AlignItems(ui.Center).Children(func() {
+						label(c, "Tags")
+						ui.Spacer(c)
+						if iconButton(c, "new-tag", iconPlus, "New tag", "New tag").
+							KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyT).Clicked() {
+							a.openNewTag()
+						}
+						// Rename, delete and clearing the filter live on the tag rows
+						// themselves, where the pointer already is.
+					})
+					a.tagList(c, t)
 				})
-				a.tagList(c, t)
 			})
+			listEdgeFade(c, "rail-edge", railSurface())
 		})
 	})
 }
@@ -887,7 +899,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 
 	row := ui.Row(c.Key("rail:" + key)).Height(navRowHeight).MinHeight(navRowHeight).
 		Radius(radiusControl).AlignItems(ui.Center).Gap(6).Shrink(0).
-		PaddingStart(8 + float32(depth)*14).PaddingEnd(8).
+		PaddingStart(8 + float32(min(depth, 6))*12).PaddingEnd(8).
 		Role(ui.RoleTreeItem).Level(depth + 1).Selected(chosen).TextColor(inkNavy)
 	hover := row.Animate("hover", boolF(row.Hovered()), motionHover.Duration)
 	dropping := false
@@ -902,7 +914,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 	if depth > 0 {
 		// The tree's hairline spine.
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
-			x := r.X + float32(depth)*14 - 4
+			x := r.X + float32(min(depth, 6))*12 - 4
 			p.Line(x, r.Y, x, r.Y+r.H, 1, hairline)
 		})
 	}
@@ -919,7 +931,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 				IgnoreInput(true)
 		})
 	} else {
-		chosenPill(row, chosen, hover > 0.002)
+		chosenPill(row, chosen, a.railFocus, hover > 0.002)
 	}
 	if isNotebook {
 		row.ContextMenu(func(m *ui.Menu) {
@@ -1018,8 +1030,8 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 		if flag == "#" {
 			ui.Text(c, "#").FontSize(sizeSmall).TextColor(inkSoft)
 		}
-		name := ui.Text(c, text).FontSize(sizeUI).SingleLine().Grow(1)
-		if chosen {
+		name := ui.Text(c, text).FontSize(sizeUI).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+		if chosen && a.railFocus {
 			name.Bold()
 		}
 		if count > 0 {
@@ -1136,7 +1148,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 	if a.narrow {
 		width = 0
 	}
-	pane := ui.Column(c.Key("notes-pane")).Grow(1).MinHeight(0).Background(navigationTint())
+	pane := ui.Column(c.Key("notes-pane")).Grow(1).MinHeight(0).Background(listSurface())
 	if a.narrow {
 		pane.Transition(paneFade(c))
 	}
@@ -1161,19 +1173,27 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 					a.searchAllNotes = !a.searchAllNotes
 					a.reloadNotes()
 				}
-			} else {
-				ui.Text(c, a.listTitle()).FontSize(sizeSmall).Bold().TextColor(inkSoft).SingleLine().MinWidth(0).Shrink(1)
-			}
-			ui.Text(c, fmtCount(len(a.notes), a.hasMore)).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).TextColor(inkSoft)
-			ui.Spacer(c)
-			if a.searchApplied != "" {
+				ui.Text(c, fmtCount(len(a.notes), a.hasMore)).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).TextColor(inkSoft)
+				ui.Spacer(c)
 				return
 			}
-			sortButton := iconButton(c, "sort-notes", iconSort, "Sort", "Sort the note list")
-			if sortButton.Clicked() {
+			// The count is a muted suffix of the title rather than a number
+			// floating beside it: "Field Notes 44" reads as one label, and the
+			// header keeps a single line whatever the scope is called.
+			ui.RichText(c,
+				ui.Span{Text: a.listTitle(), Weight: 600, Color: inkSoft},
+				ui.Span{Text: "  " + fmtCount(len(a.notes), a.hasMore), Color: inkSoft.Alpha(0.70)},
+			).FontSize(sizeSmall).SingleLine().MinWidth(0).Shrink(1).
+				Label(a.listTitle() + ", " + fmtCount(len(a.notes), a.hasMore) + " notes").
+				Tooltip(a.listTitle() + " · " + fmtCount(len(a.notes), a.hasMore) + " notes")
+			ui.Spacer(c)
+			// Sort is rare on the way to a note: it sits one click away in the
+			// list's overflow menu instead of holding a permanent icon slot.
+			options := iconButton(c, "list-options", iconMore, "List options", "Sort by and list options")
+			if options.Clicked() {
 				a.sortOpen = !a.sortOpen
 			}
-			choiceMenu(c, sortButton, &a.sortOpen, "sort", "Sort by", 190, func(opening bool) { a.sortMenu(c, opening) })
+			choiceMenu(c, options, &a.sortOpen, "list-options", "List options", 220, func(opening bool) { a.sortMenu(c, opening) })
 		})
 		if n := a.selection.Len(); n > 1 {
 			ui.Row(c).Key("bulk-bar").Padding(2, 12, 6, 12).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -1195,7 +1215,12 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 				}
 			})
 		}
-		a.noteRows(c, t)
+		ui.Column(c.Key("list-scroll")).Grow(1).MinHeight(0).Children(func() {
+			a.noteRows(c, t)
+			if len(a.notes) > 0 {
+				listEdgeFade(c, "list-edge", listSurface())
+			}
+		})
 		a.sidebarFooter(c, t)
 	})
 }
@@ -1206,17 +1231,33 @@ func (a *nativeApp) historyButtons(c *ui.Context) {
 	if len(a.history) <= 1 {
 		return
 	}
-	back := iconButton(c, "history-back", iconChevronLeft, "Back", historyHint(false))
-	if a.histPos <= 0 {
-		back.Disabled(true).Opacity(0.35)
-	} else if back.Clicked() {
-		a.goHistory(-1)
+	// A spent arrow keeps its shape at a quiet ink instead of fading out: the
+	// pair stays legible, and it is clear which way there is to go.
+	canBack := a.histPos > 0
+	backInk, backTip := inkNavy, historyHint(false)
+	if !canBack {
+		backInk, backTip = hairlineStrong, "Nothing older to go back to"
 	}
-	forward := iconButton(c, "history-forward", iconChevronRight, "Forward", historyHint(true))
-	if a.histPos >= len(a.history)-1 {
-		forward.Disabled(true).Opacity(0.35)
-	} else if forward.Clicked() {
-		a.goHistory(1)
+	back := iconButtonInk(c, "history-back", iconChevronLeft, backInk, "Back", backTip)
+	if canBack {
+		if back.Clicked() {
+			a.goHistory(-1)
+		}
+	} else {
+		back.Disabled(true)
+	}
+	canForward := a.histPos < len(a.history)-1
+	forwardInk, forwardTip := inkNavy, historyHint(true)
+	if !canForward {
+		forwardInk, forwardTip = hairlineStrong, "Nothing newer to go forward to"
+	}
+	forward := iconButtonInk(c, "history-forward", iconChevronRight, forwardInk, "Forward", forwardTip)
+	if canForward {
+		if forward.Clicked() {
+			a.goHistory(1)
+		}
+	} else {
+		forward.Disabled(true)
 	}
 }
 
@@ -1236,7 +1277,9 @@ func (a *nativeApp) listTitle() string {
 		}
 	}
 	if a.searchApplied != "" {
-		return "Search results"
+		// Name the query, not just the mode: the header says what the rows
+		// below it are an answer to.
+		return "Search “" + clip(a.searchApplied, 22) + "”"
 	}
 	return "All notes"
 }
@@ -1527,13 +1570,15 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		row.Translate(0, (1-enter)*8).Opacity(0.25 + 0.75*enter)
 	}
 	if current {
-		chosenPill(row, true, hovered)
+		// The open note is the list's strong choice unless the rail holds the
+		// keyboard, where the notebook is the row being moved.
+		chosenPill(row, true, !a.railFocus, hovered)
 	} else if bulk {
 		row.Background(row.AnimateColor("bg", violet.Alpha(0.10+0.04*boolF(hovered)), motionHover))
 	} else if loadFlash > 0.01 {
 		row.Background(violet.Alpha(0.18 * loadFlash))
 	} else {
-		chosenPill(row, false, hovered)
+		chosenPill(row, false, false, hovered)
 	}
 	// Selection is a state, not a completion: it is announced as selected and
 	// drawn as a rail below, never by a heavier title.
@@ -1595,7 +1640,10 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 				}
 				name.Tooltip(title)
 				if current {
-					name.FontWeight(600).TextColor(inkNavy)
+					name.TextColor(inkNavy)
+					if !a.railFocus {
+						name.FontWeight(600)
+					}
 				} else {
 					name.TextColor(inkNavy.Alpha(0.86))
 				}
@@ -1613,8 +1661,13 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 				// row's primary ink instead.
 				timeColor = inkNavy
 			}
-			ui.Text(c, noteTime(n.UpdatedTime)).Font(fontMono).FontFeatures("tnum").
-				FontSize(sizeMonoSm).TextColor(timeColor).Shrink(0)
+			// The stamp heads the day's run of rows: only the first row of each
+			// day carries it, so a list of one day's notes does not repeat the
+			// same date down the column.
+			if i == 0 || noteDayKey(a.notes[i-1].UpdatedTime) != noteDayKey(n.UpdatedTime) {
+				ui.Text(c, noteDayLabel(n.UpdatedTime)).Font(fontMono).FontFeatures("tnum").
+					FontSize(sizeMonoSm).TextColor(timeColor).Shrink(0)
+			}
 		})
 	})
 }
@@ -1659,15 +1712,16 @@ func (a *nativeApp) emptyList(c *ui.Context, t *ui.Theme) {
 // the Markdown editor or the rendered preview of its body.
 func (a *nativeApp) editorPane(c *ui.Context, t *ui.Theme) {
 	defer a.metrics.observe(spanUIEditorPane, time.Now())
-	pane := ui.Column(c.Key("editor-pane")).Grow(1).MinWidth(0).Background(paperRaised)
+	// The editor is the third pane of one plane: a half-step lighter than the
+	// list, with a hairline at the seam. It floats over nothing, so it needs
+	// neither a card radius nor a shadow.
+	pane := ui.Column(c.Key("editor-pane")).Grow(1).MinWidth(0).Background(editorSurface())
 	if a.narrow {
 		pane.Transition(paneFade(c))
-	}
-	if !a.narrow {
-		elevateCard(pane)
-	} else {
 		// In the single-view layout the editor needs its own top edge.
 		pane.BorderWidth(1, 0, 0, 0).BorderColor(hairline)
+	} else {
+		pane.BorderStartWidth(1).BorderColor(hairline)
 	}
 	if a.note != nil {
 		if files := pane.DroppedFiles(); len(files) > 0 {
@@ -1693,7 +1747,7 @@ func (a *nativeApp) editorPane(c *ui.Context, t *ui.Theme) {
 		paneBody(c, "preview-box").Children(func() {
 			a.previewContent(c)
 			ui.Box(c.Key("preview-edge")).Absolute().Top(0).Left(0).Right(0).Height(18).PassThrough().
-				Material(glass.ScrollEdge{Background: paperRaised})
+				Material(glass.ScrollEdge{Background: editorSurface()})
 		})
 	})
 }
@@ -1878,8 +1932,16 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 			if a.editing {
 				modeIcon = iconEye
 			}
-			mode := iconButton(c, "hdr-mode", modeIcon, a.modeLabel(), a.modeLabel()+" (Cmd/Ctrl+E)").
-				KeyShortcuts(ui.Cmd, ui.KeyE)
+			// A pencil alone does not say what the click does. Where the header
+			// has room, the control carries its word; it keeps its slot as the
+			// word swaps between Edit and Preview.
+			var mode ui.Element
+			if a.panes.editor >= scaledText(c, 420) {
+				mode = toolbarIconButton(c, "hdr-mode", modeIcon, a.modeLabel(), a.modeLabel(), a.modeLabel()+" (Cmd/Ctrl+E)")
+			} else {
+				mode = iconButton(c, "hdr-mode", modeIcon, a.modeLabel(), a.modeLabel()+" (Cmd/Ctrl+E)")
+			}
+			mode = mode.KeyShortcuts(ui.Cmd, ui.KeyE)
 			if mode.Clicked() {
 				a.toggleEdit()
 			}
@@ -1893,20 +1955,28 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	})
 
 	// The title sits on the same 48px spine as the row above and the body below.
-	ui.Row(c).Padding(12, pad, 4, pad).AlignItems(ui.Center).Children(func() {
-		title := ui.TextInput(c.Key("title:"+a.note.ID), &a.title).
-			Placeholder("Untitled").
-			Label("Note title").
-			FontSize(sizeTitle).
-			Font(fontSans).
-			Padding(0).
-			Background(ui.Transparent).
-			Border(0, ui.Transparent).
-			Grow(1)
-		a.askEditorFocus(title, &a.ask.titleFocus)
-		if title.Changed() {
-			a.markDirty()
-		}
+	// It is clipped to that spine: a long title scrolls under the caret while
+	// the note is being renamed, and never paints past the reading measure.
+	ui.Row(c).Padding(12, pad, 4, pad).AlignItems(ui.Center).FillWidth().MinWidth(0).Children(func() {
+		// A fixed box holds the field, so a title longer than the pane is cut at
+		// the reading margin instead of painting across the window.
+		ui.Box(c.Key("title-field")).Grow(1).MinWidth(0).Clip().Children(func() {
+			title := ui.TextInput(c.Key("title:"+a.note.ID), &a.title).
+				Placeholder("Untitled").
+				Label("Note title").
+				FontSize(sizeTitle).
+				Font(fontSans).
+				Padding(0).
+				Background(ui.Transparent).
+				Border(0, ui.Transparent).
+				FillWidth().
+				MaxWidth(max(120, a.panes.editor-2*pad)).
+				MinWidth(0)
+			a.askEditorFocus(title, &a.ask.titleFocus)
+			if title.Changed() {
+				a.markDirty()
+			}
+		})
 	})
 
 	if a.note.IsConflict != 0 {
@@ -1950,6 +2020,34 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	// These actions may clear a.note. Build them after the last dereference.
 	a.menu(c, move, &a.moveOpen, "move", 240, func() { a.moveMenu(c, t) })
 	choiceMenu(c, tags, &a.tagMenuOpen, "note-tags", "Tags on this note", 240, func(opening bool) { a.tagMenu(c, opening) })
+}
+
+// noteDayKey names a calendar day, so the list can tell when a run of rows
+// moves on to the next one.
+func noteDayKey(ms int64) string {
+	return time.UnixMilli(ms).Local().Format("2006-01-02")
+}
+
+// noteDayLabel heads the rows of one day: Today and Yesterday first, then the
+// date, with the year only when it is not this one.
+func noteDayLabel(ms int64) string {
+	t := time.UnixMilli(ms).Local()
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	switch {
+	case t.After(today.AddDate(0, 0, 1)):
+		return "Tomorrow"
+	case !t.Before(today.AddDate(0, 0, 1)):
+		return t.Format("02 Jan")
+	case !t.Before(today):
+		return "Today"
+	case !t.Before(today.AddDate(0, 0, -1)):
+		return "Yesterday"
+	case t.Year() == now.Year():
+		return t.Format("02 Jan")
+	default:
+		return t.Format("02 Jan 2006")
+	}
 }
 
 // noteTime is the header and list row's compact stamp: the time for today's
@@ -2348,6 +2446,12 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 				run: func() { a.paletteOpen = false; a.syncNow() },
 			},
 			{
+				// The list's overflow menu is a pointer target; this is its
+				// keyboard path, so sorting never needs a mouse.
+				key: "cmd:sort-notes", title: "Sort Notes By…", subtitle: "Note list", icon: iconSort,
+				run: func() { a.paletteOpen = false; a.sortOpen = true },
+			},
+			{
 				key: "cmd:shortcuts", title: "Keyboard Shortcuts", subtitle: "Help", shortcut: mod + "/", icon: iconHelp,
 				run: func() { a.paletteOpen = false; a.openShortcuts() },
 			},
@@ -2440,7 +2544,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 							c.Invalidate()
 						}
 						chosen := idx == a.paletteIndex
-						chosenPill(row.Checked(chosen), chosen, row.Hovered())
+						chosenPill(row.Checked(chosen), chosen, true, row.Hovered())
 						if chosen {
 							input.ActiveDescendant(row)
 							if reveal {
