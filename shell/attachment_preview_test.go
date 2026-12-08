@@ -286,3 +286,27 @@ func TestSaveAttachmentAsCancelWritesNothing(t *testing.T) {
 		t.Fatalf("a cancelled save reported %q", app.saveErr)
 	}
 }
+
+// TestPreviewShowsTheCapInTheRenderedNote checks the cap reaches the screen: a
+// capped log paints its first line and the note that says the rest is cut.
+func TestPreviewShowsTheCapInTheRenderedNote(t *testing.T) {
+	registerFonts()
+	app, _ := openNativeTestApp(t)
+	var b strings.Builder
+	for i := range 3000 {
+		fmt.Fprintf(&b, "entry %d\n", i)
+	}
+	ref := addAttachment(t, app, "aaaabbbbccccddddeeeeffff00001111", "server.log", "text/plain", "log", []byte(b.String()))
+	note := addTestNote(t, app.svc, "", "Capped", "[server.log]("+ref+")")
+	app.reloadNotes()
+	app.showNote(note.ID)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	text := strings.Join(tt.Texts(), "\n")
+	if !strings.Contains(text, "entry 0") {
+		t.Fatalf("the capped block is missing its first line:\n%s", text)
+	}
+	if !strings.Contains(text, "Showing the first 2000 lines") {
+		t.Fatalf("the capped block does not say it was cut:\n%s", text)
+	}
+}
