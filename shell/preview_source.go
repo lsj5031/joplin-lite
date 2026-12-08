@@ -62,19 +62,22 @@ func previewSource(doc *parser.Document, body string, resolve func(id string) at
 			case parser.Link:
 				linkEnd = n.Next
 				// Keep the author's thumbnail or HTML image inside its link.
-				if k != 0 || n.Next != len(in) || hasImageChild(in[1:]) {
+				if !strings.HasPrefix(n.Dest, ":/") || hasImageChild(in[k+1:n.Next]) {
+					break
+				}
+				ownLine := onlyAttachmentOnLine(body, n.Start, n.End)
+				if !ownLine && (k != 0 || n.Next != len(in)) {
 					break
 				}
 				switch a := preview(n.Dest); a.kind {
 				case attachmentText, attachmentMarkdown, attachmentRow:
-					text, ok := attachmentBlock(n.Dest, a)
-					if !ok || !onlyAttachmentOnLine(body, n.Start, n.End) {
+					if !ownLine {
 						break
 					}
-					replace(n.Start, n.End, text)
+					replace(n.Start, n.End, attachmentBlock(n.Dest, a))
 					k = n.Next - 1
 				case attachmentPDF:
-					label := markdownText(parser.PlainText(in[1:]))
+					label := markdownText(parser.PlainText(in[k+1 : n.Next]))
 					replace(n.Start, n.End, "[!["+label+"]("+n.Dest+")]("+n.Dest+")")
 					k = n.Next - 1
 				}
@@ -82,8 +85,8 @@ func previewSource(doc *parser.Document, body string, resolve func(id string) at
 				if k >= linkEnd {
 					switch a := preview(n.Dest); a.kind {
 					case attachmentText, attachmentMarkdown:
-						if text, ok := attachmentBlock(n.Dest, a); ok && onlyAttachmentOnLine(body, n.Start, n.End) {
-							replace(n.Start, n.End, text)
+						if onlyAttachmentOnLine(body, n.Start, n.End) {
+							replace(n.Start, n.End, attachmentBlock(n.Dest, a))
 						}
 					case attachmentPDF:
 						replace(n.Start, n.End, "["+body[n.Start:n.End]+"]("+n.Dest+")")

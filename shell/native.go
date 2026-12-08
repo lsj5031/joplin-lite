@@ -246,6 +246,7 @@ type nativeApp struct {
 	mdThemeWash         string
 	mdThemeBodySize     float32
 	previewDoc          *parser.Document
+	attachmentMD        *markdown.Options // owns the nested Markdown image cache for this note
 	previewRaw          string
 	previewBody         string
 	previewChunks       []string
@@ -1968,6 +1969,12 @@ func (a *nativeApp) syncNow() {
 // when it has no unsaved edits, so a pull cannot overwrite what is being typed.
 func (a *nativeApp) refreshAfterSync() {
 	defer a.metrics.observe(spanRefreshAfterSync, time.Now())
+	// A sync can change resource metadata or bytes without editing the note.
+	if a.previewReady && strings.Contains(a.previewRaw, ":/") {
+		a.previewPreserveBody = a.previewRaw
+		a.previewReady = false
+		a.md = &markdown.Options{LoadImage: a.md.LoadImage}
+	}
 	a.reloadNotebooks()
 	a.reloadTags()
 	a.reloadNotes()
@@ -2759,7 +2766,7 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 			a.previewChunkStarts = append(a.previewChunkStarts, piece.start)
 			a.previewChunkTops = append(a.previewChunkTops, piece.top)
 		}
-		if !a.previewReady || a.previewPreserveBody != a.body {
+		if a.previewPreserveBody == "" || a.previewPreserveBody != a.body {
 			a.previewList = ui.ListState{EstimatedRowHeight: previewEstimatedRowHeight}
 		}
 		a.previewPreserveBody = ""
@@ -2770,11 +2777,13 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 	a.md.OnLink = nil
 	// A Markdown attachment draws through the same view, inside its block.
 	if a.md.Code == nil {
+		a.attachmentMD = &markdown.Options{WrapCode: true, LoadImage: a.md.LoadImage, OnLink: a.openLink}
 		a.md.Code = map[string]func(*ui.Context, *markdown.CodeBlockView){
 			attachmentMarkdownFence: a.attachmentMarkdown,
 			attachmentRowFence:      a.attachmentRowView,
 		}
 	}
+	a.attachmentMD.Theme = a.md.Theme
 	// Taking the links means heading anchors and joplin:// links reach
 	// openLink too, which scrolls anchors and opens the named note.
 	// A rewritten <img> or PDF figure is a link too, which opens its file.

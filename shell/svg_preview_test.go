@@ -52,6 +52,10 @@ func TestParseSVGAttachmentRejectsOversizedCanvas(t *testing.T) {
 	for _, attrs := range []string{
 		`width="40000" height="10"`,
 		`viewBox="0 0 40000 10"`,
+		`viewBox="0,0,40000,10"`,
+		`width="3e4px"`,
+		`height="300in"`,
+		`width="200" viewBox="0 0 1 200"`,
 	} {
 		if _, err := parseSVGAttachment(svgDoc(attrs, `<rect/>`)); err == nil {
 			t.Fatalf("a canvas over %d units was accepted: %s", svgMaxDimension, attrs)

@@ -34,7 +34,7 @@ type attachmentPreview struct {
 	content string // a text or Markdown block's body
 	lang    string // a text block's fence info string
 	note    string // how much of a capped file the block shows
-	title   string // a file row's name
+	title   string // file name shown in a row or a preview's link
 	size    int64  // a file row's size in bytes
 	icon    *ui.SVG
 }
@@ -87,8 +87,7 @@ var attachmentNeverPreviewed = map[string]bool{
 
 // previewAttachment classifies resource id. The bytes decide whether a
 // resource is text, so a mislabelled .txt falls back to the link instead of
-// showing garbage; the extension only chooses the Markdown view and the
-// block's language.
+// showing garbage. The extension selects candidates and their renderer.
 func (a *nativeApp) previewAttachment(id string) attachmentPreview {
 	if a.db == nil {
 		return attachmentPreview{}
@@ -113,17 +112,19 @@ func (a *nativeApp) previewAttachment(id string) attachmentPreview {
 		return attachmentRowFor(r, ext)
 	}
 	data, moreBytes, ok := readAttachmentWindow(a.db.GetResourceFile(id), attachmentTextMaxBytes)
-	if !ok || !looksLikeText(trimPartialRune(data)) {
+	if moreBytes {
+		data = trimPartialRune(data)
+	}
+	if !ok || !looksLikeText(data) {
 		return attachmentPreview{}
 	}
 	body, note := attachmentTextBody(data, moreBytes)
 	if body == "" {
 		return attachmentPreview{}
 	}
-	preview := attachmentPreview{kind: attachmentText, content: body, note: note}
+	preview := attachmentPreview{kind: attachmentText, content: body, note: note, title: attachmentTitle(r)}
 	if attachmentMarkdownExtensions[ext] {
 		preview.kind = attachmentMarkdown
-		preview.note = note
 	}
 	if preview.kind == attachmentText && editor.LanguageNamed(ext) != nil {
 		preview.lang = ext
@@ -140,6 +141,10 @@ func attachmentTextCandidate(ext string) bool {
 // attachmentRowFor is the uniform row for a file the app does not preview:
 // audio, video, Office, archives and the like, with the icon of its family.
 func attachmentRowFor(r *models.Resource, ext string) attachmentPreview {
+	return attachmentPreview{kind: attachmentRow, title: attachmentTitle(r), size: r.Size, icon: attachmentIcon(ext)}
+}
+
+func attachmentTitle(r *models.Resource) string {
 	title := strings.TrimSpace(r.Title)
 	if title == "" {
 		title = strings.TrimSpace(r.Filename)
@@ -147,7 +152,7 @@ func attachmentRowFor(r *models.Resource, ext string) attachmentPreview {
 	if title == "" {
 		title = "attachment"
 	}
-	return attachmentPreview{kind: attachmentRow, title: title, size: r.Size, icon: attachmentIcon(ext)}
+	return title
 }
 
 // attachmentIcon picks the remixicon of an extension's family, with one
@@ -217,11 +222,13 @@ func readAttachmentWindow(path string, max int) (data []byte, more bool, ok bool
 // trimPartialRune drops a read window's final bytes when they end inside a
 // UTF-8 sequence, which cutting at a byte limit can do.
 func trimPartialRune(data []byte) []byte {
-	for i := 0; i < utf8.UTFMax-1 && len(data) > 0; i++ {
-		if utf8.Valid(data) {
-			return data
+	for i := len(data) - 1; i >= 0 && len(data)-i < utf8.UTFMax; i-- {
+		if utf8.RuneStart(data[i]) {
+			if !utf8.FullRune(data[i:]) {
+				return data[:i]
+			}
+			break
 		}
-		data = data[:len(data)-1]
 	}
 	return data
 }
@@ -285,13 +292,10 @@ func nthNewline(s string, n int) int {
 
 // attachmentBlock builds the Markdown that shows an attachment in place: a
 // fenced block, fenced longer than any run of backticks it holds, and a link
-// naming what a capped file leaves out.
-func attachmentBlock(ref string, a attachmentPreview) (string, bool) {
+// to the original file that also says when the preview was capped.
+func attachmentBlock(ref string, a attachmentPreview) string {
 	if a.kind == attachmentRow {
-		return attachmentRowBlock(ref), true
-	}
-	if a.content == "" {
-		return "", false
+		return attachmentRowBlock(ref)
 	}
 	info := a.lang
 	if a.kind == attachmentMarkdown {
@@ -308,15 +312,13 @@ func attachmentBlock(ref string, a attachmentPreview) (string, bool) {
 		b.WriteString("\n")
 	}
 	b.WriteString(fence)
+	b.WriteString("\n\n[")
 	if a.note != "" {
-		b.WriteString("\n\n[")
-		b.WriteString(a.note)
-		b.WriteString(" — open the attachment](")
-		b.WriteString(ref)
-		b.WriteString(")")
+		b.WriteString(a.note + " — ")
 	}
-	b.WriteString("\n")
-	return b.String(), true
+	b.WriteString(markdownText(a.title))
+	b.WriteString("](" + ref + ")\n")
+	return b.String()
 }
 
 // backtickRun is the longest run of backticks in s.
@@ -389,17 +391,14 @@ func (a *nativeApp) saveAttachmentAs(id string) {
 		a.saveErr = "That attachment is encrypted and cannot be saved."
 		return
 	}
-	name := filepath.Base(strings.TrimSpace(resource.Title))
+	name := filepath.Base(attachmentTitle(resource))
 	if name == "" || name == "." || name == string(filepath.Separator) {
 		name = "attachment"
 	}
 	go func() {
 		path, err := a.chooseAttachmentPath(name)
 		if err == nil && path != "" {
-			var data []byte
-			if data, err = os.ReadFile(a.db.GetResourceFile(id)); err == nil {
-				err = os.WriteFile(path, data, 0o600)
-			}
+			err = copyAttachmentFile(a.db.GetResourceFile(id), path)
 		}
 		mygo.RunOnMain(func() {
 			if err != nil {
@@ -408,6 +407,28 @@ func (a *nativeApp) saveAttachmentAs(id string) {
 			a.invalidateNow()
 		})
 	}()
+}
+
+func copyAttachmentFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.CreateTemp(filepath.Dir(dst), ".attachment-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(out.Name())
+	_, err = io.Copy(out, in)
+	closeErr := out.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(out.Name(), dst)
 }
 
 // chooseAttachmentPath asks for the destination of a saved copy, or uses the

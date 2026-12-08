@@ -73,12 +73,7 @@ func (a *nativeApp) previewMarkdown(c *ui.Context, source string, start int, top
 // options take the theme, the image loader and the link handler but no block
 // hook, so a fenced block inside an attachment stays a code block.
 func (a *nativeApp) attachmentMarkdown(c *ui.Context, b *markdown.CodeBlockView) {
-	markdown.View(c.Key(attachmentMarkdownKey{b.Index}), b.Code(), &markdown.Options{
-		Theme:     a.md.Theme,
-		WrapCode:  true,
-		LoadImage: a.md.LoadImage,
-		OnLink:    a.openLink,
-	})
+	markdown.View(c.Key(attachmentMarkdownKey{b.Index}), b.Code(), a.attachmentMD)
 }
 
 // attachmentMarkdownKey identifies one nested Markdown view across frames.

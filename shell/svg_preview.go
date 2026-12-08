@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -68,33 +69,63 @@ func checkSVGLimits(data []byte) error {
 	return nil
 }
 
-// svgDimension is the largest side a root <svg> declares, in user units.
-// Percentages and other unitless references read as 0 and pass.
+// svgDimension accounts for the viewBox and the viewport MyGO derives when
+// only one absolute side is supplied. Percentages have no intrinsic size.
 func svgDimension(attrs []xml.Attr) float64 {
-	var largest float64
+	var width, height, boxWidth, boxHeight float64
+	var hasWidth, hasHeight bool
 	for _, attr := range attrs {
 		switch attr.Name.Local {
-		case "width", "height":
-			largest = max(largest, svgNumber(attr.Value))
+		case "width":
+			width, hasWidth = svgLength(attr.Value)
+		case "height":
+			height, hasHeight = svgLength(attr.Value)
 		case "viewBox":
-			if fields := strings.Fields(attr.Value); len(fields) == 4 {
-				largest = max(largest, svgNumber(fields[2]), svgNumber(fields[3]))
+			var box [4]float64
+			rest := attr.Value
+			for i := range box {
+				rest = strings.TrimLeft(rest, " \r\n\t,")
+				number := svgNumber.FindString(rest)
+				if number == "" {
+					break
+				}
+				box[i], _ = strconv.ParseFloat(number, 64)
+				rest = rest[len(number):]
 			}
+			boxWidth, boxHeight = box[2], box[3]
 		}
 	}
-	return largest
+	largest := max(width, height, boxWidth, boxHeight)
+	if largest > svgMaxDimension {
+		return largest
+	}
+	if boxWidth > 0 && boxHeight > 0 {
+		switch {
+		case hasWidth && !hasHeight:
+			height = width * boxHeight / boxWidth
+		case hasHeight && !hasWidth:
+			width = height * boxWidth / boxHeight
+		}
+	}
+	return max(width, height, boxWidth, boxHeight)
 }
 
-// svgNumber reads the leading number of a length such as "1200" or "12px".
-func svgNumber(s string) float64 {
-	s = strings.TrimSpace(s)
-	end := 0
-	for end < len(s) && (s[end] == '+' || s[end] == '-' || s[end] == '.' || (s[end] >= '0' && s[end] <= '9')) {
-		end++
+var svgNumber = regexp.MustCompile(`^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?`)
+
+// Absolute length units in the pinned MyGO renderer, in CSS pixels.
+var svgLengthUnits = map[string]float64{
+	"": 1, "px": 1, "pt": 4.0 / 3, "pc": 16, "in": 96,
+	"cm": 96 / 2.54, "mm": 96 / 25.4, "q": 96 / 101.6,
+	"em": 16, "rem": 16, "ex": 8,
+}
+
+func svgLength(value string) (float64, bool) {
+	value = strings.TrimSpace(value)
+	number := svgNumber.FindString(value)
+	scale, ok := svgLengthUnits[strings.ToLower(value[len(number):])]
+	if number == "" || !ok {
+		return 0, false
 	}
-	value, err := strconv.ParseFloat(s[:end], 64)
-	if err != nil {
-		return 0
-	}
-	return value
+	n, _ := strconv.ParseFloat(number, 64)
+	return n * scale, true
 }

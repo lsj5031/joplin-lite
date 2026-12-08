@@ -100,6 +100,68 @@ func TestPreviewAttachmentBinaryTextFallsBackToLink(t *testing.T) {
 	}
 }
 
+func TestPreviewAttachmentUTF8Boundary(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	prefix := strings.Repeat("a", attachmentTextMaxBytes-1)
+	ref := addAttachment(t, app, "aaaabbbbccccddddeeeeffff00001111", "unicode.txt", "text/plain", "txt", []byte(prefix+"語"))
+	id := attachmentID(t, ref)
+	if got := app.previewAttachment(id); got.content != prefix || got.note == "" {
+		t.Fatalf("capped preview has %d bytes, notice %q", len(got.content), got.note)
+	}
+	for _, invalid := range []string{"abc\xe8", "abc\xff"} {
+		if err := app.db.SaveResourceFile(id, []byte(invalid)); err != nil {
+			t.Fatal(err)
+		}
+		if got := app.previewAttachment(id); got.kind != attachmentLink {
+			t.Errorf("invalid UTF-8 at EOF rendered as kind %d", got.kind)
+		}
+	}
+}
+
+func TestPreviewAdjacentAttachmentsRefreshAfterSync(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	const id = "aaaabbbbccccddddeeeeffff00001111"
+	audio := addAttachment(t, app, "bbbbccccddddeeeeffff000011112222", "Lecture.mp3", "audio/mpeg", "mp3", lectureBytes)
+	note := addTestNote(t, app.svc, "", "Adjacent", "")
+	app.showNote(note.ID)
+	app.insertAttachmentRefs([]string{"[notes.txt](:/" + id + ")", "[Lecture.mp3](" + audio + ")"})
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Open Lecture.mp3"); !ok {
+		t.Fatal("the adjacent audio link did not render its Open button")
+	}
+	addAttachment(t, app, id, "notes.txt", "text/plain", "txt", []byte("first delivery"))
+	app.refreshAfterSync()
+	tt.Frame()
+	if !tt.HasText("first delivery") || !tt.HasText("notes.txt") {
+		t.Fatal("the synced text and its filename link did not appear")
+	}
+	if err := app.db.SaveResourceFile(id, []byte("second delivery")); err != nil {
+		t.Fatal(err)
+	}
+	app.refreshAfterSync()
+	tt.Frame()
+	if !tt.HasText("second delivery") || tt.HasText("first delivery") {
+		t.Fatal("the open note did not refresh the replaced blob")
+	}
+}
+
+func TestPreviewMarkdownAttachmentKeepsLoadedImage(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	image := addAttachment(t, app, "bbbbccccddddeeeeffff000011112222", "sample.png", "image/png", "png", noisyPNG(t, 677, 285, 3))
+	md := addAttachment(t, app, "aaaabbbbccccddddeeeeffff00001111", "guide.md", "text/markdown", "md", []byte("![Sample]("+image+")"))
+	note := addTestNote(t, app.svc, "", "Guide", "[guide.md]("+md+")")
+	app.showNote(note.ID)
+	tt := ui.NewTester(app.view, 1280, 800)
+	if r, ok := waitForImage(t, tt, "Sample"); !ok || r.W <= 400 {
+		t.Fatalf("nested image did not load: %v", r)
+	}
+	tt.Frame()
+	if r, ok := tt.Find("Sample"); !ok || r.W <= 400 {
+		t.Fatalf("nested image lost on next frame: %v", r)
+	}
+}
+
 func TestPreviewAttachmentSniffsUnextendedText(t *testing.T) {
 	app, _ := openNativeTestApp(t)
 	ref := addAttachment(t, app, "aaaabbbbccccddddeeeeffff00001111", "Makefile", "application/octet-stream", "", []byte("all:\n\tgo build ./...\n"))
@@ -284,6 +346,24 @@ func TestSaveAttachmentAsCancelWritesNothing(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if app.saveErr != "" {
 		t.Fatalf("a cancelled save reported %q", app.saveErr)
+	}
+}
+
+func TestFailedAttachmentCopyPreservesDestination(t *testing.T) {
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "existing")
+	if err := os.WriteFile(dst, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A directory can be opened but cannot be copied as file contents.
+	if err := copyAttachmentFile(dir, dst); err == nil {
+		t.Fatal("copy from a directory succeeded")
+	}
+	if got, err := os.ReadFile(dst); err != nil || string(got) != "original" {
+		t.Fatalf("destination after failed copy: %q, %v", got, err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Fatalf("unexpected files after failed copy: %v, %v", entries, err)
 	}
 }
 

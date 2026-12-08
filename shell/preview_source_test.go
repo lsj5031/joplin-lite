@@ -89,19 +89,16 @@ func TestPreviewSourceNestedAttachments(t *testing.T) {
 
 func TestPreviewSourceShowsTextAttachmentAsBlock(t *testing.T) {
 	const id = "aaaabbbbccccddddeeeeffff00001111"
-	text := attachmentPreview{kind: attachmentText, content: "alpha line\nbeta line\n", lang: "log"}
+	text := attachmentPreview{kind: attachmentText, content: "alpha line\nbeta line\n", lang: "log", title: "server.log"}
 	body := "Notes\n\n[server.log](:/" + id + ")\n\nDone"
 	src, lines := previewSource(parser.New(parser.Default), body, func(string) attachmentPreview { return text })
 	if !strings.Contains(src, "```log\nalpha line\nbeta line\n```") {
 		t.Fatalf("preview source = %q, want the text in a fenced block", src)
 	}
-	if strings.Contains(src, "[server.log](:/") {
-		t.Fatalf("preview source = %q, want the link replaced", src)
-	}
 	if len(lines) != strings.Count(src, "\n")+1 {
 		t.Fatalf("line map has %d entries for %d preview lines", len(lines), strings.Count(src, "\n")+1)
 	}
-	if got, want := src, "Notes\n\n\n```log\nalpha line\nbeta line\n```\n\n\nDone"; got != want {
+	if got, want := src, "Notes\n\n\n```log\nalpha line\nbeta line\n```\n\n[server.log](:/"+id+")\n\n\nDone"; got != want {
 		t.Fatalf("preview source = %q, want %q", got, want)
 	}
 }
@@ -164,9 +161,9 @@ func TestPreviewSourceFencesLongerThanContentBackticks(t *testing.T) {
 
 func TestPreviewSourceBlockNamesWhatItOmits(t *testing.T) {
 	const id = "aaaabbbbccccddddeeeeffff00001111"
-	text := attachmentPreview{kind: attachmentText, content: "alpha\n", note: "Showing the first 2000 lines"}
+	text := attachmentPreview{kind: attachmentText, content: "alpha\n", title: "big.log", note: "Showing the first 2000 lines"}
 	src, _ := previewSource(parser.New(parser.Default), "[big.log](:/"+id+")", func(string) attachmentPreview { return text })
-	want := "[Showing the first 2000 lines — open the attachment](:/" + id + ")"
+	want := "[Showing the first 2000 lines — big.log](:/" + id + ")"
 	if !strings.Contains(src, want) {
 		t.Fatalf("preview source = %q, want %q", src, want)
 	}
