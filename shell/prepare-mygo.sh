@@ -10,6 +10,7 @@ patches=(
   "$root/shell/patches/mygo-tooltip-modal.patch"
   "$root/shell/patches/mygo-linked-images.patch"
   "$root/shell/patches/mygo-link-underline.patch"
+  "$root/shell/patches/mygo-outline-prefix-item.patch"
 )
 dest="$root/tmp/mygo-patched"
 stamp="$version:$(git hash-object "${patches[@]}")"
