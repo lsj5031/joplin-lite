@@ -162,6 +162,14 @@ func (a *nativeApp) askHistoryMenu(c *ui.Context, anchor ui.Element, width float
 	_, height := c.Size()
 	ui.PopoverBase(c, anchor, &a.ask.historyOpen, func(panel ui.Element) {
 		panelStyle(panel, menuWidth).Padding(6).Gap(2)
+		// Up and Down move between the chats, as in the app's other menus.
+		panel.Role(ui.RoleMenu).Label("Chats").FocusGroup(ui.Vertical)
+		defer func() {
+			if panel.OverlayShortcut(0, ui.KeyEscape) {
+				a.ask.historyOpen = false
+				anchor.Focus()
+			}
+		}()
 		label(c, "Chats")
 		if a.ask.historyBusy {
 			ui.Text(c, "Loading…").FontSize(sizeSmall).TextColor(inkSoft).Padding(4, 6)
@@ -214,24 +222,9 @@ func (a *nativeApp) askHistoryMenu(c *ui.Context, anchor ui.Element, width float
 		} else if menuItem(c, "ask-chat:rename", "Rename current chat…", false) {
 			a.ask.renameID = a.ask.conversationID
 			a.ask.renameText = a.currentAskTitle()
-			a.ask.deleteID = ""
 		}
-		if a.ask.deleteID != "" {
-			ui.Text(c, "Delete this chat?").FontSize(sizeSmall).Bold().TextColor(signalRed).Padding(4, 6, 0, 6)
-			ui.Text(c, "Its messages and saved citations will be removed. This cannot be undone.").
-				FontSize(sizeSmall).TextColor(inkSoft).MaxWidth(menuWidth - 12)
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if actionButton(c.Key("ask-delete-cancel"), "Cancel").AutoFocus().Clicked() {
-					a.ask.deleteID = ""
-				}
-				if underTheme(c, dangerTheme, func() ui.Element { return ui.PrimaryButton(c, "Delete chat") }).
-					Transition(motionPress).Clicked() {
-					a.deleteAskChat()
-				}
-			})
-		} else if menuItem(c, "ask-chat:delete", "Delete current chat…", false) {
-			a.ask.deleteID = a.ask.conversationID
-			a.ask.renameID = ""
+		if menuItem(c, "ask-chat:delete", "Delete current chat…", false) {
+			a.deleteAskChat()
 		}
 	})
 }
