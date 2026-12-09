@@ -156,10 +156,10 @@ func (a *nativeApp) view(c *ui.Context) {
 	// A move reports itself and offers its undo in a toast: the supported
 	// message-with-an-action, which also handles its own time, focus and
 	// dismissal.
-	if a.pendingToast != nil {
-		c.AddToast(*a.pendingToast)
-		a.pendingToast = nil
+	for _, toast := range a.pendingToasts {
+		c.AddToast(toast)
 	}
+	a.pendingToasts = a.pendingToasts[:0]
 
 	if c.Shortcut(ui.Cmd, ui.KeyN) {
 		a.newNote()
@@ -178,12 +178,7 @@ func (a *nativeApp) view(c *ui.Context) {
 	// search keeps Cmd/Ctrl+K. With no note open there is nothing to find in,
 	// so the key falls back to the search field.
 	if c.Shortcut(ui.Cmd, ui.KeyF) {
-		if a.note != nil {
-			a.findOpen = true
-		} else {
-			a.focusSearch = true
-			a.focusBody = false
-		}
+		a.startFind(c.FocusTakesText())
 	}
 	if c.Shortcut(ui.Cmd, ui.KeyP) || c.Shortcut(ui.Cmd|ui.Shift, ui.KeyP) {
 		a.openPalette()
@@ -907,45 +902,108 @@ func (a *nativeApp) notebookOutline(c *ui.Context, t *ui.Theme) {
 			a.railOutline.Open.Add(id)
 		}
 	}
-	// The outline's choice starts on the notebook chosen, so its keys and a
-	// click reach the right row. The rail paints the accent itself.
-	a.railRowSel = -1
+	// Open the branches above the notebook chosen, so its row shows instead
+	// of falling back to the first row of a closed tree.
 	if a.selectedNotebook != "" && a.selectedNotebook != conflictsRail {
-		for i, n := 0, a.railOutline.Rows(); i < n; i++ {
-			if a.railOutline.Item(i) == a.selectedNotebook {
-				a.railRowSel = i
+		for id, steps := a.selectedNotebook, 0; id != "" && steps < 64; steps++ {
+			nb := byID[id]
+			if nb == nil || nb.ParentID == "" {
 				break
 			}
+			a.railOutline.Open.Add(nb.ParentID)
+			id = nb.ParentID
+		}
+	}
+	// The outline's choice starts on the notebook chosen, so Enter reaches the
+	// right row, and follows it when it changes elsewhere. Between changes the
+	// arrows move the choice freely, so Enter can choose the row they reach.
+	if a.railChoiceID != a.selectedNotebook {
+		a.railChoiceID = a.selectedNotebook
+		a.railRowSel = -1
+		if a.selectedNotebook != "" && a.selectedNotebook != conflictsRail {
+			a.railRowSel = a.railRowOf(roots, byID)
 		}
 	}
 	// Enter needs a chosen row to report a submit, so the first notebook is
 	// chosen when none is, as All notes leaves the tree.
-	if a.railRowSel < 0 && a.railOutline.Rows() > 0 {
+	if rows := a.railOutline.Rows(); rows > 0 && (a.railRowSel < 0 || a.railRowSel >= rows) {
 		a.railRowSel = 0
 	}
-	// Keys make the choice follow a notebook as rows open, close and sort
-	// above it, rather than the row number.
-	a.railOutline.List.Key = func(i int) any { return a.railOutline.Item(i) }
 	a.railOutline.List.Selected = &a.railRowSel
 	// The rail draws its own choice; a fill of the rail's own color leaves
 	// the outline's to show nothing over it.
 	a.railOutline.List.SelectionColor = railSurface()
-	a.railOutline.Indent = 12
+	// The outline walks the tree again only when it or the open branches
+	// change, instead of every frame.
+	a.railOutline.Generation = a.railGeneration
+	// The prefix needs the id of the row it builds, and the outline gives it
+	// no row number: the walk above supplies the same order.
+	a.railRows = a.railVisibleRows(roots, byID)
+	a.railPrefixAt = 0
 	a.railOutline.Prefix = func(r ui.OutlineRow) { a.railOutlinePrefix(c, r) }
 	out := ui.Outline(c, &a.railOutline, roots, children, func(id string) {
 		a.notebookOutlineRow(c, t, byID[id])
 	})
-	// A click, Enter and the arrow keys move the list's choice; the notebook
-	// chosen follows it, when it is not the notebook already chosen. A
-	// double click renames from the row itself.
+	// Enter submits the row chosen; a row click chooses its notebook itself.
+	// The arrow keys only browse the tree, so they never close a narrow
+	// drawer or change which notebook is open.
 	chosen := a.railRowSel
-	if out.Changed() || out.Submitted() {
+	if out.Submitted() {
 		if chosen >= 0 && chosen < a.railOutline.Rows() {
 			if nb := byID[a.railOutline.Item(chosen)]; nb != nil && nb.ID != a.selectedNotebook {
 				a.chooseNotebookRail(nb.ID)
 			}
 		}
 	}
+}
+
+// startFind opens the note's find bar. With no note on screen it focuses the
+// vault search instead; a text field that is not the note body keeps its keys,
+// so Cmd/Ctrl+F in the Ask pane is never a silent no-op.
+func (a *nativeApp) startFind(textFocused bool) {
+	if a.note == nil || (a.narrow && !a.narrowEditor) {
+		a.focusSearch = true
+		a.focusBody = false
+		return
+	}
+	if a.ask.open && textFocused {
+		return
+	}
+	a.findOpen = true
+}
+
+// railRowOf returns the row the notebook chosen shows, after its branches were
+// opened: the walk the outline makes, counted here because the rows of this
+// frame are built after the choice is set.
+func (a *nativeApp) railRowOf(roots []string, byID map[string]*models.Folder) int {
+	for i, id := range a.railVisibleRows(roots, byID) {
+		if id == a.selectedNotebook {
+			return i
+		}
+	}
+	return -1
+}
+
+// railVisibleRows lists the notebooks the outline shows, in its order.
+func (a *nativeApp) railVisibleRows(roots []string, byID map[string]*models.Folder) []string {
+	var rows []string
+	var walk func(ids []string)
+	walk = func(ids []string) {
+		for _, id := range ids {
+			rows = append(rows, id)
+			nb := byID[id]
+			if nb == nil || len(nb.Children) == 0 || !a.railOutline.Open.Has(id) {
+				continue
+			}
+			kids := make([]string, len(nb.Children))
+			for i, child := range nb.Children {
+				kids[i] = child.ID
+			}
+			walk(kids)
+		}
+	}
+	walk(roots)
+	return rows
 }
 
 // railOutlinePrefix draws a row's indent, hairline spine and arrow, in the
@@ -959,8 +1017,25 @@ func (a *nativeApp) railOutlinePrefix(c *ui.Context, r ui.OutlineRow) {
 			p.Line(x, rect.Y, x, rect.Y+rect.H, 1, hairline)
 		})
 	}
+	// The indent gutter is part of the row, as it was before the outline: a
+	// click there chooses the notebook, and a double click renames it.
+	item := ""
+	if a.railPrefixAt < len(a.railRows) {
+		item = a.railRows[a.railPrefixAt]
+	}
+	a.railPrefixAt++
 	box.Children(func() {
-		ui.Box(c).Width(indent).Shrink(0)
+		gutter := ui.Box(c).Width(indent).Shrink(0)
+		if item != "" {
+			if gutter.DoubleClicked() {
+				a.chooseNotebookRail(item)
+				if nb := a.notebookByID(item); nb != nil {
+					a.startInlineRename("notebook", item, nb.Title)
+				}
+			} else if gutter.Clicked() {
+				a.chooseNotebookRail(item)
+			}
+		}
 		arrow := r.Arrow().Size(16, 16).Center()
 		if !r.Branch {
 			return
@@ -2067,7 +2142,9 @@ func (a *nativeApp) writingBody(c *ui.Context) {
 		return false
 	})
 	if a.focusBody {
-		editor.SetTextSelection(0, 0).AutoFocus()
+		// Focus, not AutoFocus: the editor is not new when the find bar or
+		// Ask gives it back its place.
+		editor.SetTextSelection(0, 0).Focus()
 		a.focusBody = false
 	}
 	// The find bar selects its match in the writing surface, in rune offsets
@@ -2078,7 +2155,9 @@ func (a *nativeApp) writingBody(c *ui.Context) {
 		if hit.start >= 0 && hit.end <= len(a.body) && hit.start <= hit.end {
 			start := utf8.RuneCountInString(a.body[:hit.start])
 			end := start + utf8.RuneCountInString(a.body[hit.start:hit.end])
-			editor.SetTextSelection(start, end).Focus()
+			// Select the match without the focus: the find field keeps the next
+			// keystroke, so the rest of the query cannot replace the note.
+			editor.SetTextSelection(start, end)
 		}
 	}
 	if a.pendingInsert != "" {
@@ -2684,7 +2763,16 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 		if runtime.GOOS != "darwin" {
 			mod = "Ctrl+"
 		}
+		// Find falls back to the vault search when there is no note to search.
+		findTitle, findSubtitle := "Find in Note", "Search the open note"
+		if a.note == nil {
+			findTitle, findSubtitle = "Search Notes…", "Vault search"
+		}
 		cmds := []paletteEntry{
+			{
+				key: "cmd:find", title: findTitle, subtitle: findSubtitle, shortcut: mod + "F", icon: iconSearch,
+				run: func() { a.paletteOpen = false; a.startFind(false) },
+			},
 			{
 				key: "cmd:new-note", title: "New Note", subtitle: "Command", shortcut: mod + "N", icon: iconPlus,
 				run: func() { a.paletteOpen = false; a.newNote() },

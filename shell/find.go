@@ -27,8 +27,8 @@ func findHits(text, query string) []findHit {
 }
 
 // noteFind is the find bar of the open note: MyGO's FindBar with the matches of
-// the body. In the editor it selects the current match; in the preview it
-// scrolls the chunk that holds it into view.
+// the body. In the editor it selects the current match; in the preview the
+// chunk that holds it is scrolled into view once the preview is rewritten.
 func (a *nativeApp) noteFind(c *ui.Context) {
 	if a.note == nil {
 		a.findOpen = false
@@ -40,7 +40,12 @@ func (a *nativeApp) noteFind(c *ui.Context) {
 	} else {
 		a.findMatch = min(max(a.findMatch, 0), len(hits)-1)
 	}
+	wasOpen := a.findOpen
 	ui.FindBar(c, &a.findOpen, &a.findQuery, len(hits), &a.findMatch)
+	if wasOpen && !a.findOpen {
+		a.endFind()
+		return
+	}
 	if !a.findOpen {
 		return
 	}
@@ -48,6 +53,7 @@ func (a *nativeApp) noteFind(c *ui.Context) {
 	// the key inside a pane the note body also listens to.
 	if c.Shortcut(0, ui.KeyEscape) {
 		a.findOpen = false
+		a.endFind()
 		return
 	}
 	// FindBar writes the query and the match as it builds, so read them again:
@@ -64,15 +70,41 @@ func (a *nativeApp) noteFind(c *ui.Context) {
 	a.findShown = shown
 	hit := hits[a.findMatch]
 	if a.editing {
+		// The match is selected without taking the focus: the find field keeps
+		// what is typed next, or the rest of the query would replace the note.
 		a.findTarget = &hit
 		return
 	}
-	a.findPreviewRow = 0
-	for i, start := range a.previewChunkStarts {
+	// The preview renders a rewritten body, so its match is found there, in
+	// previewContent, once the rewrite is current.
+	a.findPreview = true
+}
+
+// findPreviewChunk returns the chunk that holds hit, whose starts are byte
+// offsets into the same text the hit was found in.
+func findPreviewChunk(starts []int, hit findHit) int {
+	row := 0
+	for i, start := range starts {
 		if start > hit.start {
 			break
 		}
-		a.findPreviewRow = i
+		row = i
 	}
-	a.findPreview = true
+	return row
+}
+
+// endFind returns the focus to the note when the find bar closes, and forgets
+// the match it last showed so the next note selects its own first match.
+func (a *nativeApp) endFind() {
+	a.findShown = ""
+	a.findPreview = false
+	a.findTarget = nil
+	if a.md != nil {
+		a.md.Anchor = ""
+	}
+	if a.editing {
+		a.focusBody = true
+	} else {
+		a.ask.titleFocus.Focus()
+	}
 }

@@ -125,9 +125,10 @@ type nativeApp struct {
 	railScroll   ui.ScrollState
 	listMeasured bool
 	railMeasured bool
-	// pendingToast is handed to the window on the next frame: a move happens in
-	// an event handler, where the context is out of reach.
-	pendingToast *ui.Toast
+	// pendingToasts are handed to the window on the next frame: a move happens
+	// in an event handler, where the context is out of reach. It is a queue so
+	// a second toast never clobbers one a just-finished action queued.
+	pendingToasts []ui.Toast
 	saveDue      time.Time
 	saveTimer    *time.Timer
 	invalidate   func()
@@ -137,9 +138,13 @@ type nativeApp struct {
 	focusSearch  bool
 	// railOutline is the notebook tree on MyGO's Outline; railRowSel is the
 	// row it chose, and railOpenSeen marks notebooks already opened.
-	railOutline  ui.OutlineState[string]
-	railRowSel   int
-	railOpenSeen map[string]bool
+	railOutline    ui.OutlineState[string]
+	railRowSel     int
+	railChoiceID   string // the notebook the outline's choice last followed
+	railRows       []string
+	railPrefixAt   int
+	railOpenSeen   map[string]bool
+	railGeneration uint64
 	// find is the find bar of the open note: its query, the match it shows,
 	// the match last shown (so a new one is selected once) and the row of the
 	// preview it scrolls to.
@@ -150,6 +155,11 @@ type nativeApp struct {
 	findTarget      *findHit
 	findPreview     bool
 	findPreviewRow  int
+	// findAnchor is the block the preview scrolls to for a match in a note
+	// short enough to render as one view, and its version.
+	findAnchor       int
+	findAnchorOffset int
+	findAnchorVer    uint64
 	announcedStatus map[string]string
 
 	// JEX export/import. The work runs off the UI thread and reports through
@@ -289,6 +299,8 @@ type nativeApp struct {
 	attachmentMD        *markdown.Options // owns the nested Markdown image cache for this note
 	previewRaw          string
 	previewBody         string
+	// previewScroll is the short preview's place, so a find can move it.
+	previewScroll ui.ScrollState
 	previewChunks       []string
 	previewChunkStarts  []int
 	previewChunkTops    []float32
@@ -494,6 +506,11 @@ func (a *nativeApp) reloadNotebooks() {
 		return
 	}
 	a.notebookTree = tree
+	// New rows: the outline walks the tree again instead of every frame.
+	a.railGeneration++
+	if a.railGeneration == 0 {
+		a.railGeneration = 1
+	}
 	a.paletteEntries = nil
 	a.notebooks = nil
 	a.notebookDepth = make(map[string]int)
@@ -514,6 +531,12 @@ func (a *nativeApp) reloadNotebooks() {
 		slog.Int("notebooks", len(a.notebooks)),
 		slog.Int("conflicts", a.conflictCount),
 	)
+}
+
+// queueToast adds a toast for the next frame to show. Toasts queue instead of
+// replacing each other, so two quick actions keep both undos.
+func (a *nativeApp) queueToast(t ui.Toast) {
+	a.pendingToasts = append(a.pendingToasts, t)
 }
 
 func (a *nativeApp) reloadConflictCount() {
@@ -959,6 +982,10 @@ func (a *nativeApp) showNote(id string) {
 	a.title, a.body = note.Title, note.Body
 	a.editing = false
 	a.focusBody = false
+	// A newly opened note shows its own first match.
+	a.findShown = ""
+	a.findPreview = false
+	a.findTarget = nil
 	a.dirty = false
 	a.saveErr = ""
 	a.todo = note.IsTodo != 0
@@ -2447,7 +2474,7 @@ func (a *nativeApp) reportMoved(count int, target *models.Folder) {
 	// alone.
 	a.undoSeq++
 	seq, undo := a.undoSeq, a.undoMove
-	a.pendingToast = &ui.Toast{
+	a.queueToast(ui.Toast{
 		ID:       fmt.Sprintf("move-%d", seq),
 		Title:    a.moveNotice,
 		Type:     "success",
@@ -2455,7 +2482,7 @@ func (a *nativeApp) reportMoved(count int, target *models.Folder) {
 		Timeout:  8 * time.Second,
 		OnAction: func() { a.undoMoveOf(undo, seq) },
 		OnClose:  func() { a.clearUndo(seq) },
-	}
+	})
 	// Two successive single-note moves can produce the same words.
 	delete(a.announcedStatus, "move")
 }

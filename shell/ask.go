@@ -49,7 +49,10 @@ type askState struct {
 
 	messages       []assistant.Message
 	citations      []assistant.Citation
-	citationStatus map[string]bool
+	// pendingCitations wait for the run to finish: applying them mid-stream
+	// rewrites text already parsed and restarts the answer's stream.
+	pendingCitations []assistant.Citation
+	citationStatus   map[string]bool
 	conversationID string
 	conversations  []assistant.ConversationSummary
 
@@ -68,6 +71,7 @@ type askState struct {
 	maxText      string
 	settingsErr  string
 	invalidField string // key of the connection field rejected by draft validation
+	focusInvalid bool   // the invalid field has not taken the focus yet
 	testNotice   string
 	testing      bool
 	connection   string
@@ -206,6 +210,7 @@ func (a *nativeApp) applyAskEvent(event assistant.Event) {
 		a.ask.activity = "Starting"
 		a.ask.err = ""
 		a.ask.citations = nil
+		a.ask.pendingCitations = nil
 		a.refreshAsk()
 	case "activity.updated":
 		if event.Activity != nil && event.Activity.Active > 0 {
@@ -231,14 +236,14 @@ func (a *nativeApp) applyAskEvent(event assistant.Event) {
 	case "citation.resolved":
 		if event.Citation != nil {
 			found := false
-			for _, citation := range a.ask.citations {
+			for _, citation := range a.ask.pendingCitations {
 				if citation.Token == event.Citation.Token {
 					found = true
 					break
 				}
 			}
 			if !found {
-				a.ask.citations = append(a.ask.citations, *event.Citation)
+				a.ask.pendingCitations = append(a.ask.pendingCitations, *event.Citation)
 			}
 		}
 	case "run.completed":
@@ -246,9 +251,15 @@ func (a *nativeApp) applyAskEvent(event assistant.Event) {
 		a.ask.busy = false
 		a.ask.activity = ""
 		a.ask.runID = ""
+		// One finished answer, with its citations applied once, so the stream
+		// does not restart for every citation that arrives.
+		a.ask.citations = nil
 		if len(event.Citations) > 0 {
 			a.ask.citations = event.Citations
+		} else {
+			a.ask.citations = a.ask.pendingCitations
 		}
+		a.ask.pendingCitations = nil
 		a.refreshAsk()
 		a.ask.answer = ""
 		a.ask.thinking = ""
@@ -276,6 +287,7 @@ func (a *nativeApp) applyAskEvent(event assistant.Event) {
 		a.ask.answer = ""
 		a.ask.thinking = ""
 		a.ask.citations = nil
+		a.ask.pendingCitations = nil
 		a.ask.busy = false
 		a.ask.activity = ""
 	}
@@ -415,6 +427,8 @@ func (a *nativeApp) newAskChat(notice string) {
 				a.ask.answer = ""
 				a.ask.thinking = ""
 				a.ask.citations = nil
+				a.ask.pendingCitations = nil
+				a.ask.err = ""
 				a.ask.notice = notice
 				a.refreshAsk()
 			}
@@ -451,6 +465,9 @@ func (a *nativeApp) selectAskChat(id string) {
 				a.ask.answer = ""
 				a.ask.thinking = ""
 				a.ask.citations = nil
+				a.ask.pendingCitations = nil
+				// The error that made this switch necessary no longer applies.
+				a.ask.err = ""
 				a.ask.notice = "Loaded saved chat."
 				a.refreshAsk()
 			}
@@ -509,7 +526,14 @@ func (a *nativeApp) deleteAskChat() {
 func (a *nativeApp) finishAskChatDelete(trash assistant.ConversationTrash, snapshot assistant.ConversationSnapshot, err error) {
 	a.ask.historyBusy = false
 	if err != nil {
-		a.ask.historyErr = err.Error()
+		// The delete can land before switching away from the chat fails. The
+		// trash still restores what was removed, so its undo must survive.
+		if trash.ConversationID != "" {
+			a.offerChatUndo(trash)
+			a.ask.err = "The chat was deleted, but Ask could not leave it: " + err.Error()
+		} else {
+			a.ask.historyErr = err.Error()
+		}
 		return
 	}
 	a.ask.messages = snapshot.Messages
@@ -526,7 +550,7 @@ func (a *nativeApp) finishAskChatDelete(trash assistant.ConversationTrash, snaps
 func (a *nativeApp) offerChatUndo(trash assistant.ConversationTrash) {
 	a.ask.chatDeletes++
 	seq := a.ask.chatDeletes
-	a.pendingToast = &ui.Toast{
+	a.queueToast(ui.Toast{
 		ID:      fmt.Sprintf("ask-chat-delete-%d", seq),
 		Title:   "Chat deleted",
 		Type:    "success",
@@ -535,20 +559,39 @@ func (a *nativeApp) offerChatUndo(trash assistant.ConversationTrash) {
 		OnAction: func() {
 			a.restoreAskChat(trash)
 		},
-	}
+	})
 	a.ask.announcement = "Chat deleted. Undo is in the toast."
 }
 
-// restoreAskChat puts a trashed chat back and shows it again.
+// restoreAskChat puts a trashed chat back and shows it again. The restore is
+// one small transaction, so it runs now and cannot be lost to a later failure.
+// Opening the restored chat can start its runtime, so that runs off the UI
+// thread.
 func (a *nativeApp) restoreAskChat(trash assistant.ConversationTrash) {
 	mgr := a.askManager()
 	if mgr == nil {
 		return
 	}
+	if err := mgr.RestoreConversation(trash); err != nil {
+		a.finishAskChatRestore(err)
+		return
+	}
+	a.finishAskChatRestore(nil)
 	go func() {
-		err := mgr.RestoreConversation(trash)
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		snapshot, err := mgr.SelectConversation(ctx, trash.ConversationID)
 		mygo.RunOnMain(func() {
-			a.finishAskChatRestore(err)
+			if err != nil {
+				a.ask.err = "Chat restored, but it could not be opened: " + err.Error()
+				if a.invalidate != nil {
+					a.invalidate()
+				}
+				return
+			}
+			a.ask.messages = snapshot.Messages
+			a.ask.answer, a.ask.thinking, a.ask.citations = "", "", nil
+			a.ask.notice = "Chat restored."
 			if a.invalidate != nil {
 				a.invalidate()
 			}
@@ -559,9 +602,14 @@ func (a *nativeApp) restoreAskChat(trash assistant.ConversationTrash) {
 // finishAskChatRestore applies a restore that finished off the UI thread.
 func (a *nativeApp) finishAskChatRestore(err error) {
 	if err != nil {
+		// The toast is gone by now, so the failure belongs on the visible
+		// status line, not inside a closed history menu.
 		a.ask.historyErr = err.Error()
+		a.ask.err = "Could not restore the chat: " + err.Error()
+		a.ask.notice = ""
 		return
 	}
+	a.ask.err = ""
 	a.refreshAsk()
 	a.ask.notice = "Chat restored."
 	a.ask.announcement = "Chat restored"
@@ -595,19 +643,26 @@ func (a *nativeApp) openAskSettings() {
 	a.ask.settingsOpen = true
 }
 
+// markInvalid names the field that rejected the draft, so the dialog can move
+// the focus to it once it has been built with the error.
+func (a *nativeApp) markInvalid(key string) {
+	a.ask.invalidField = key
+	a.ask.focusInvalid = key != ""
+}
+
 func (a *nativeApp) askSettingsDraft() (assistant.Settings, error) {
-	a.ask.invalidField = ""
+	a.ask.invalidField, a.ask.focusInvalid = "", false
 	settings := a.ask.settings
 	settings.APIKey = strings.TrimSpace(a.ask.key)
 	settings.RememberKey = a.ask.rememberKey
 	contextWindow, err := strconv.Atoi(strings.TrimSpace(a.ask.contextText))
 	if err != nil {
-		a.ask.invalidField = "ask-context"
+		a.markInvalid("ask-context")
 		return settings, fmt.Errorf("context window must be a number")
 	}
 	maxOutput, err := strconv.Atoi(strings.TrimSpace(a.ask.maxText))
 	if err != nil {
-		a.ask.invalidField = "ask-max-output"
+		a.markInvalid("ask-max-output")
 		return settings, fmt.Errorf("maximum output must be a number")
 	}
 	settings.ContextWindow = contextWindow
@@ -618,13 +673,13 @@ func (a *nativeApp) askSettingsDraft() (assistant.Settings, error) {
 		// messages here and leave provider or transport failures on the form.
 		switch message := err.Error(); {
 		case strings.HasPrefix(message, "the model base URL "):
-			a.ask.invalidField = "ask-base-url"
+			a.markInvalid("ask-base-url")
 		case strings.HasPrefix(message, "the model ID "):
-			a.ask.invalidField = "ask-model-id"
+			a.markInvalid("ask-model-id")
 		case strings.HasPrefix(message, "the context window "):
-			a.ask.invalidField = "ask-context"
+			a.markInvalid("ask-context")
 		case strings.HasPrefix(message, "the maximum output "):
-			a.ask.invalidField = "ask-max-output"
+			a.markInvalid("ask-max-output")
 		}
 		return settings, err
 	}
@@ -760,6 +815,12 @@ func (a *nativeApp) askSettingsDialog(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "Only the configured scheme, host, port and API base path are allowed. Redirects are rejected; no web tools are installed.").
 				FontSize(sizeSmall).TextColor(inkSoft).MaxWidth(460)
 		})
+		// AutoFocus fires only in the frame a field appears; validation names
+		// the field after that, so move the focus to it here.
+		if a.ask.focusInvalid && invalid.Valid() {
+			invalid.Focus()
+			a.ask.focusInvalid = false
+		}
 		if a.ask.testing {
 			ui.Text(c, "Testing the configured endpoint…").FontSize(sizeSmall).TextColor(inkSoft)
 		}
@@ -927,7 +988,9 @@ func (a *nativeApp) askRows() []string {
 		rows = append(rows, "reasoning")
 	}
 	if a.ask.answer != "" {
-		rows = append(rows, "answer")
+		// The live row carries the key its stored turn gets when the run
+		// finishes, so finishing keeps the element instead of rebuilding it.
+		rows = append(rows, "turn:"+strconv.Itoa(len(a.ask.messages)))
 	}
 	if a.ask.activity != "" {
 		rows = append(rows, "activity")
@@ -939,15 +1002,21 @@ func (a *nativeApp) askRows() []string {
 func (a *nativeApp) askRow(c *ui.Context, id string, innerWidth float32) {
 	switch {
 	case strings.HasPrefix(id, "turn:"):
-		if index, err := strconv.Atoi(strings.TrimPrefix(id, "turn:")); err == nil && index < len(a.ask.messages) {
+		index, err := strconv.Atoi(strings.TrimPrefix(id, "turn:"))
+		if err != nil {
+			return
+		}
+		if index == len(a.ask.messages) {
+			a.askAnswerHeader(c, a.ask.answer, "live", !a.ask.busy)
+			a.askAnswer(c, a.ask.answer, a.ask.citations, "live", innerWidth, a.ask.busy)
+			a.askCitationButtons(c, a.ask.citations, innerWidth)
+			return
+		}
+		if index < len(a.ask.messages) {
 			a.askTurn(c, index, a.ask.messages[index], innerWidth)
 		}
 	case id == "reasoning":
 		a.askReasoning(c, innerWidth)
-	case id == "answer":
-		a.askAnswerHeader(c, a.ask.answer, "live")
-		a.askAnswer(c, a.ask.answer, a.ask.citations, "live", innerWidth, a.ask.busy)
-		a.askCitationButtons(c, a.ask.citations, innerWidth)
 	case id == "activity":
 		ui.Text(c, a.ask.activity+"…").FontSize(sizeSmall).TextColor(amberInk)
 	}
@@ -962,8 +1031,11 @@ func (a *nativeApp) askStatusLine(c *ui.Context, innerWidth float32) {
 	}
 	ui.Column(c).Shrink(0).Padding(0, 14, 2, 14).Gap(2).Children(func() {
 		if a.ask.err != "" {
+			// A long failure shows in full, wrapped, rather than cut to one line.
+			// The run's live announcement says it once; an alert region would
+			// announce the same words again.
 			ui.Text(c, a.ask.err).FontSize(sizeSmall).TextColor(signalRed).
-				SingleLine().MaxWidth(innerWidth).Tooltip(a.ask.err).Role(ui.RoleAlert)
+				MaxWidth(innerWidth).Tooltip(a.ask.err)
 		}
 		if a.ask.notice != "" {
 			ui.Text(c, a.ask.notice).FontSize(sizeSmall).TextColor(inkSoft).
@@ -978,7 +1050,7 @@ func (a *nativeApp) askStatusLine(c *ui.Context, innerWidth float32) {
 func (a *nativeApp) askTurn(c *ui.Context, index int, message assistant.Message, innerWidth float32) {
 	switch message.Role {
 	case "assistant":
-		a.askAnswerHeader(c, message.Text, strconv.Itoa(index))
+		a.askAnswerHeader(c, message.Text, strconv.Itoa(index), true)
 		a.askAnswer(c, message.Text, message.Citations, strconv.Itoa(index), innerWidth, false)
 		a.askCitationButtons(c, message.Citations, innerWidth)
 	case "error":

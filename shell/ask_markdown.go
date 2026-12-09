@@ -82,15 +82,19 @@ func (a *nativeApp) askAnswer(c *ui.Context, text string, citations []assistant.
 }
 
 // askAnswerHeader labels an answer and offers its Markdown, as the panes offer
-// theirs: one quiet icon button with the answer's text on the clipboard.
-func (a *nativeApp) askAnswerHeader(c *ui.Context, text, ref string) {
+// theirs: one quiet icon button with the answer's text on the clipboard. A
+// live answer gets the button only once it has finished and holds text.
+func (a *nativeApp) askAnswerHeader(c *ui.Context, text, ref string, finished bool) {
 	ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 		ui.Text(c, "Answer").FontSize(sizeSmall).Bold().TextColor(inkNavy)
 		ui.Spacer(c)
+		if !finished || strings.TrimSpace(text) == "" {
+			return
+		}
 		if iconButton(c, "ask-copy:"+ref, iconCopy, "Copy answer", "Copy this answer as Markdown").Clicked() {
 			c.WriteClipboard(text)
-			a.ask.announcement = "Answer copied"
-			a.pendingToast = &ui.Toast{ID: "ask-copy", Title: "Answer copied", Type: "success", Timeout: 4 * time.Second}
+			// The toast announces itself; the same words are not announced twice.
+			a.queueToast(ui.Toast{ID: "ask-copy", Title: "Answer copied", Type: "success", Timeout: 4 * time.Second})
 		}
 	})
 }
@@ -164,7 +168,11 @@ func (a *nativeApp) askHistoryMenu(c *ui.Context, anchor ui.Element, width float
 		panelStyle(panel, menuWidth).Padding(6).Gap(2)
 		// Up and Down move between the chats, as in the app's other menus.
 		panel.Role(ui.RoleMenu).Label("Chats").FocusGroup(ui.Vertical)
+		// The arrows work at once: the chosen chat has the focus as the popover
+		// opens, as the app's other menus give it to their chosen row.
+		opened := ui.Local(panel, "opened", func() bool { return false })
 		defer func() {
+			*opened = true
 			if panel.OverlayShortcut(0, ui.KeyEscape) {
 				a.ask.historyOpen = false
 				anchor.Focus()
@@ -183,7 +191,10 @@ func (a *nativeApp) askHistoryMenu(c *ui.Context, anchor ui.Element, width float
 					title = "New chat"
 				}
 				chosen := conversation.ConversationID == a.ask.conversationID
-				row := menuRow(c, "ask-chat:"+conversation.ConversationID, chosen).Tooltip(title)
+				row := menuRow(c, "ask-chat:"+conversation.ConversationID, chosen).Label(title).Tooltip(title)
+				if chosen && !*opened {
+					row.Focus()
+				}
 				row.Children(func() {
 					ui.Text(c, title).MaxWidth(menuWidth - 46).Grow(1)
 					if chosen {
