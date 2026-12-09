@@ -907,17 +907,29 @@ func (a *nativeApp) notebookOutline(c *ui.Context, t *ui.Theme) {
 			a.railOutline.Open.Add(id)
 		}
 	}
-	// A chosen row is what makes Enter report a submit; the rail keeps one
-	// chosen from the first notebook on, and draws its own accent.
-	if a.railRowSel < 0 && len(roots) > 0 {
+	// The outline's choice starts on the notebook chosen, so its keys and a
+	// click reach the right row. The rail paints the accent itself.
+	a.railRowSel = -1
+	if a.selectedNotebook != "" && a.selectedNotebook != conflictsRail {
+		for i, n := 0, a.railOutline.Rows(); i < n; i++ {
+			if a.railOutline.Item(i) == a.selectedNotebook {
+				a.railRowSel = i
+				break
+			}
+		}
+	}
+	// Enter needs a chosen row to report a submit, so the first notebook is
+	// chosen when none is, as All notes leaves the tree.
+	if a.railRowSel < 0 && a.railOutline.Rows() > 0 {
 		a.railRowSel = 0
 	}
 	// Keys make the choice follow a notebook as rows open, close and sort
 	// above it, rather than the row number.
 	a.railOutline.List.Key = func(i int) any { return a.railOutline.Item(i) }
 	a.railOutline.List.Selected = &a.railRowSel
-	// The rail draws its own choice; the list's fill would double it.
-	a.railOutline.List.SelectionColor = ui.Transparent
+	// The rail draws its own choice; a fill of the rail's own color leaves
+	// the outline's to show nothing over it.
+	a.railOutline.List.SelectionColor = railSurface()
 	a.railOutline.Indent = 12
 	a.railOutline.Prefix = func(r ui.OutlineRow) { a.railOutlinePrefix(c, r) }
 	out := ui.Outline(c, &a.railOutline, roots, children, func(id string) {
