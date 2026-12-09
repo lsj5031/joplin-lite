@@ -936,10 +936,6 @@ func (a *nativeApp) notebookOutline(c *ui.Context, t *ui.Theme) {
 	// The outline walks the tree again only when it or the open branches
 	// change, instead of every frame.
 	a.railOutline.Generation = a.railGeneration
-	// The prefix needs the id of the row it builds, and the outline gives it
-	// no row number: the walk above supplies the same order.
-	a.railRows = a.railVisibleRows(roots, byID)
-	a.railPrefixAt = 0
 	a.railOutline.Prefix = func(r ui.OutlineRow) { a.railOutlinePrefix(c, r) }
 	out := ui.Outline(c, &a.railOutline, roots, children, func(id string) {
 		a.notebookOutlineRow(c, t, byID[id])
@@ -1010,7 +1006,7 @@ func (a *nativeApp) railVisibleRows(roots []string, byID map[string]*models.Fold
 // place of mygo's own indentation.
 func (a *nativeApp) railOutlinePrefix(c *ui.Context, r ui.OutlineRow) {
 	indent := float32(min(r.Depth, 6)) * 12
-	box := ui.Row(c).Width(indent + 20).Shrink(0).AlignItems(ui.Center)
+	box := ui.Row(c).Width(indent + 20).Height(navRowHeight).Shrink(0).AlignItems(ui.Center)
 	if r.Depth > 0 {
 		box.Draw(func(p *ui.Painter, rect ui.Rect) {
 			x := rect.X + indent - 4
@@ -1018,14 +1014,14 @@ func (a *nativeApp) railOutlinePrefix(c *ui.Context, r ui.OutlineRow) {
 		})
 	}
 	// The indent gutter is part of the row, as it was before the outline: a
-	// click there chooses the notebook, and a double click renames it.
-	item := ""
-	if a.railPrefixAt < len(a.railRows) {
-		item = a.railRows[a.railPrefixAt]
-	}
-	a.railPrefixAt++
+	// click there chooses the notebook, and a double click renames it. It
+	// takes the row's whole height, so a click near its edge still lands in
+	// it. The row brings its own notebook: an outline builds the rows in
+	// view, and a focused row out of order, so a count of the rows built
+	// cannot say which notebook a row is.
+	item, _ := r.Item.(string)
 	box.Children(func() {
-		gutter := ui.Box(c).Width(indent).Shrink(0)
+		gutter := ui.Box(c).Width(indent).Height(navRowHeight).Shrink(0)
 		if item != "" {
 			if gutter.DoubleClicked() {
 				a.chooseNotebookRail(item)

@@ -129,38 +129,36 @@ type nativeApp struct {
 	// in an event handler, where the context is out of reach. It is a queue so
 	// a second toast never clobbers one a just-finished action queued.
 	pendingToasts []ui.Toast
-	saveDue      time.Time
-	saveTimer    *time.Timer
-	invalidate   func()
-	savedAt      time.Time
-	saveErr      string
-	focusBody    bool
-	focusSearch  bool
+	saveDue       time.Time
+	saveTimer     *time.Timer
+	invalidate    func()
+	savedAt       time.Time
+	saveErr       string
+	focusBody     bool
+	focusSearch   bool
 	// railOutline is the notebook tree on MyGO's Outline; railRowSel is the
 	// row it chose, and railOpenSeen marks notebooks already opened.
 	railOutline    ui.OutlineState[string]
 	railRowSel     int
 	railChoiceID   string // the notebook the outline's choice last followed
-	railRows       []string
-	railPrefixAt   int
 	railOpenSeen   map[string]bool
 	railGeneration uint64
 	// find is the find bar of the open note: its query, the match it shows,
 	// the match last shown (so a new one is selected once) and the row of the
 	// preview it scrolls to.
-	findOpen        bool
-	findQuery       string
-	findMatch       int
-	findShown       string
-	findTarget      *findHit
-	findPreview     bool
-	findPreviewRow  int
+	findOpen       bool
+	findQuery      string
+	findMatch      int
+	findShown      string
+	findTarget     *findHit
+	findPreview    bool
+	findPreviewRow int
 	// findAnchor is the block the preview scrolls to for a match in a note
 	// short enough to render as one view, and its version.
 	findAnchor       int
 	findAnchorOffset int
 	findAnchorVer    uint64
-	announcedStatus map[string]string
+	announcedStatus  map[string]string
 
 	// JEX export/import. The work runs off the UI thread and reports through
 	// backupBusy / backupNotice / backupErr; the pick* seams let tests avoid
@@ -283,24 +281,24 @@ type nativeApp struct {
 	target    int
 	targetSet bool
 
-	md                  *markdown.Options
-	imageCache          *decodedImageCache
-	mermaid             *mermaidCache // the diagrams this session parsed, by source and appearance
-	pdf                 pdfRenderer
-	loadImagePage       func(string, int) (ui.ImageSource, error)
-	pdfPages            map[string]int // image reference → selected zero-based page in this note
-	previewImages       []previewImage
-	pdfRevision         int
-	mdTheme             *markdown.Theme
-	mdThemeDark         bool
-	mdThemeWash         string
-	mdThemeBodySize     float32
-	previewDoc          *parser.Document
-	attachmentMD        *markdown.Options // owns the nested Markdown image cache for this note
-	previewRaw          string
-	previewBody         string
+	md              *markdown.Options
+	imageCache      *decodedImageCache
+	mermaid         *mermaidCache // the diagrams this session parsed, by source and appearance
+	pdf             pdfRenderer
+	loadImagePage   func(string, int) (ui.ImageSource, error)
+	pdfPages        map[string]int // image reference → selected zero-based page in this note
+	previewImages   []previewImage
+	pdfRevision     int
+	mdTheme         *markdown.Theme
+	mdThemeDark     bool
+	mdThemeWash     string
+	mdThemeBodySize float32
+	previewDoc      *parser.Document
+	attachmentMD    *markdown.Options // owns the nested Markdown image cache for this note
+	previewRaw      string
+	previewBody     string
 	// previewScroll is the short preview's place, so a find can move it.
-	previewScroll ui.ScrollState
+	previewScroll       ui.ScrollState
 	previewChunks       []string
 	previewChunkStarts  []int
 	previewChunkTops    []float32
