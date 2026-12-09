@@ -75,7 +75,8 @@ Keep those same flags whenever you want to reopen your trial notebook collection
 | New note | `Cmd+N` | `Ctrl+N` |
 | New notebook | `Cmd+Shift+N` | `Ctrl+Shift+N` |
 | New tag | `Cmd+Shift+T` | `Ctrl+Shift+T` |
-| Search notes | `Cmd+K` or `Cmd+F` | `Ctrl+K` or `Ctrl+F` |
+| Search notes | `Cmd+K` | `Ctrl+K` |
+| Find in the open note | `Cmd+F` | `Ctrl+F` |
 | Command & note palette | `Cmd+P` | `Ctrl+P` |
 | Toggle Edit / Preview | `Cmd+E` | `Ctrl+E` |
 | Toggle Notebooks rail | `Cmd+\` | `Ctrl+\` |

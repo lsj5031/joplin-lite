@@ -103,19 +103,8 @@ func TestAskHistoryStaysReachableAndKeyboardOpeningIsInstant(t *testing.T) {
 			if !ok || last.H < 10 || last.Y+last.H > height {
 				t.Fatalf("oldest full title could not be reached: %+v", last)
 			}
-			if err := tt.Click("Delete current chat…"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			if !tt.Focused("Cancel") {
-				t.Fatal("destructive confirmation did not initially focus Cancel")
-			}
 			if dir := os.Getenv("ASK_FIX_CAPTURE_DIR"); dir != "" {
 				capture(t, dir, fmt.Sprintf("history-%d", int(height)), tt)
-			}
-			tt.Key(0, ui.KeyEnter)
-			if app.ask.deleteID != "" {
-				t.Fatal("Enter did not cancel deletion")
 			}
 		})
 	}
@@ -128,10 +117,13 @@ func TestAskStreamFollowsBottomAndAllowsReadingAbove(t *testing.T) {
 	app.ask.answer = strings.Repeat("## Section\n\nAnswer detail with a little more context.\n\n", 18)
 	tt := ui.NewTester(app.view, 1280, 800)
 	tt.Frame()
-	if app.ask.scroll.MaxY <= 0 || app.ask.scroll.Y < app.ask.scroll.MaxY-2 {
-		t.Fatalf("initial answer did not follow bottom: %+v", app.ask.scroll)
+	if !app.ask.list.AtEnd() {
+		t.Fatal("initial answer did not follow bottom")
 	}
 	app.ask.answer += "\n\nLatest answer paragraph."
+	tt.Frame()
+	// markdown.Stream reveals what arrives over a moment, as a model streams.
+	tt.Advance(time.Second)
 	tt.Frame()
 	latest, _ := tt.Find("Latest answer paragraph.")
 	if latest.H < 10 {
@@ -140,10 +132,9 @@ func TestAskStreamFollowsBottomAndAllowsReadingAbove(t *testing.T) {
 	click(t, tt, "Question")
 	tt.Type("Draft")
 	tt.Scroll(latest.X+20, latest.Y, 0, -300)
-	prior := app.ask.scroll.Y
 	app.ask.answer += "\n\nMore streamed content."
 	tt.Frame()
-	if app.ask.scroll.Y != prior || !tt.HasText("Jump to latest") {
+	if app.ask.list.AtEnd() || !tt.HasText("Jump to latest") {
 		t.Fatal("streaming interrupted deliberate reading above")
 	}
 	tt.Type(" follow-up")
@@ -154,11 +145,12 @@ func TestAskStreamFollowsBottomAndAllowsReadingAbove(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if app.ask.scroll.Y < app.ask.scroll.MaxY-2 {
+	if !app.ask.list.AtEnd() {
 		t.Fatal("Jump to latest did not reach bottom")
 	}
 	// Reasoning starts collapsed, so a long trace cannot push a short answer away.
 	app.ask.answer = "A short answer remains visible."
+	app.ask.list.ScrollToEnd()
 	tt.Frame()
 	if !tt.HasText("Show reasoning") || tt.HasText(app.ask.thinking) {
 		t.Fatal("reasoning did not start collapsed")

@@ -295,6 +295,89 @@ func (a *assistantDB) renameConversation(conversationID, title string) error {
 	return err
 }
 
+// loadConversationTrash reads a chat and its messages, before a delete, so
+// that RestoreConversation can put them back.
+func (a *assistantDB) loadConversationTrash(conversationID string) (ConversationTrash, error) {
+	var trash ConversationTrash
+	err := a.db.QueryRow(`SELECT id, title, created_time, updated_time FROM jl_ask_conversations WHERE id = ?`, conversationID).
+		Scan(&trash.ConversationID, &trash.Title, &trash.CreatedTime, &trash.UpdatedTime)
+	if errors.Is(err, sql.ErrNoRows) {
+		return trash, errors.New("that Ask chat no longer exists")
+	}
+	if err != nil {
+		return trash, err
+	}
+	rows, err := a.db.Query(`SELECT role, text, citations_json FROM jl_ask_messages WHERE conversation_id = ? ORDER BY seq`, conversationID)
+	if err != nil {
+		return trash, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var message Message
+		var raw string
+		if err := rows.Scan(&message.Role, &message.Text, &raw); err != nil {
+			return trash, err
+		}
+		if raw != "" {
+			if err := json.Unmarshal([]byte(raw), &message.Citations); err != nil {
+				return trash, err
+			}
+		}
+		trash.Messages = append(trash.Messages, message)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return trash, err
+	}
+	rows.Close()
+	// The runs go with the chat, so the undo brings them back as well.
+	runs, err := a.db.Query(`SELECT id, request_id, scope, status, answer, created_time, finished_time FROM jl_ask_runs WHERE conversation_id = ? ORDER BY created_time, rowid`, conversationID)
+	if err != nil {
+		return trash, err
+	}
+	defer runs.Close()
+	for runs.Next() {
+		var run RunRecord
+		if err := runs.Scan(&run.ID, &run.RequestID, &run.Scope, &run.Status, &run.Answer, &run.CreatedTime, &run.FinishedTime); err != nil {
+			return trash, err
+		}
+		trash.Runs = append(trash.Runs, run)
+	}
+	return trash, runs.Err()
+}
+
+// restoreConversation writes a trashed chat back under its own ID. A plain
+// INSERT keeps a chat that exists again untouched, so an old undo cannot
+// overwrite newer messages.
+func (a *assistantDB) restoreConversation(trash ConversationTrash) error {
+	tx, err := a.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO jl_ask_conversations (id, title, created_time, updated_time) VALUES (?, ?, ?, ?)`,
+		trash.ConversationID, trash.Title, trash.CreatedTime, trash.UpdatedTime); err != nil {
+		return err
+	}
+	for i, message := range trash.Messages {
+		raw, err := json.Marshal(message.Citations)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT INTO jl_ask_messages (conversation_id, seq, role, text, citations_json) VALUES (?, ?, ?, ?, ?)`,
+			trash.ConversationID, i+1, message.Role, message.Text, string(raw)); err != nil {
+			return err
+		}
+	}
+	for _, run := range trash.Runs {
+		if _, err := tx.Exec(`INSERT INTO jl_ask_runs (id, conversation_id, request_id, scope, status, answer, created_time, finished_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			run.ID, trash.ConversationID, run.RequestID, run.Scope, run.Status, run.Answer, run.CreatedTime, run.FinishedTime); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (a *assistantDB) deleteConversation(conversationID string) error {
 	tx, err := a.db.Begin()
 	if err != nil {

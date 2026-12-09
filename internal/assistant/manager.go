@@ -246,28 +246,60 @@ func (m *Manager) RenameConversation(conversationID, title string) error {
 	return nil
 }
 
+// ConversationTrash is a deleted chat, kept so that its delete can be undone:
+// the chat's identity, its messages in order, and the runs it recorded.
+type ConversationTrash struct {
+	ConversationID string
+	Title          string
+	CreatedTime    int64
+	UpdatedTime    int64
+	Messages       []Message
+	Runs           []RunRecord
+}
+
+// RunRecord is one run a chat recorded: the request, how it ended and the
+// answer it finished with.
+type RunRecord struct {
+	ID                        string
+	RequestID, Scope          string
+	Status, Answer            string
+	CreatedTime, FinishedTime int64
+}
+
 func (m *Manager) DeleteConversation(ctx context.Context, conversationID string) (ConversationSnapshot, error) {
+	_, snapshot, err := m.TrashConversation(ctx, conversationID)
+	return snapshot, err
+}
+
+// TrashConversation deletes a chat and returns what RestoreConversation needs
+// to put it back. The trash is a value of its own, so a later delete or undo
+// cannot change what this one restores.
+func (m *Manager) TrashConversation(ctx context.Context, conversationID string) (ConversationTrash, ConversationSnapshot, error) {
 	conversationID = strings.TrimSpace(conversationID)
 	if conversationID == "" {
-		return ConversationSnapshot{}, errors.New("choose an Ask chat")
+		return ConversationTrash{}, ConversationSnapshot{}, errors.New("choose an Ask chat")
 	}
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
-		return ConversationSnapshot{}, ErrClosed
+		return ConversationTrash{}, ConversationSnapshot{}, ErrClosed
 	}
 	if m.active != nil {
 		m.mu.Unlock()
-		return ConversationSnapshot{}, ErrBusy
+		return ConversationTrash{}, ConversationSnapshot{}, ErrBusy
 	}
 	current := m.conversation.ConversationID == conversationID
 	m.mu.Unlock()
+	trash, err := m.asst.loadConversationTrash(conversationID)
+	if err != nil {
+		return ConversationTrash{}, ConversationSnapshot{}, err
+	}
 
 	target := ""
 	if current {
 		conversations, err := m.asst.listConversations()
 		if err != nil {
-			return ConversationSnapshot{}, err
+			return ConversationTrash{}, ConversationSnapshot{}, err
 		}
 		for _, conversation := range conversations {
 			if conversation.ConversationID != conversationID {
@@ -278,17 +310,36 @@ func (m *Manager) DeleteConversation(ctx context.Context, conversationID string)
 		if target == "" {
 			target = uuid()
 			if err := m.asst.ensureConversation(target); err != nil {
-				return ConversationSnapshot{}, err
+				return ConversationTrash{}, ConversationSnapshot{}, err
 			}
 		}
 	}
 	if err := m.asst.deleteConversation(conversationID); err != nil {
-		return ConversationSnapshot{}, err
+		return ConversationTrash{}, ConversationSnapshot{}, err
 	}
 	if !current {
-		return m.Snapshot(""), nil
+		snapshot, err := m.Snapshot(""), error(nil)
+		return trash, snapshot, err
 	}
-	return m.activateConversation(ctx, target)
+	snapshot, err := m.activateConversation(ctx, target)
+	return trash, snapshot, err
+}
+
+// RestoreConversation puts a trashed chat back, messages and all, under the
+// same ID. It never overwrites a chat that exists again: the caller's undo
+// only restores the chat its own delete removed.
+func (m *Manager) RestoreConversation(trash ConversationTrash) error {
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return ErrClosed
+	}
+	if m.active != nil {
+		m.mu.Unlock()
+		return ErrBusy
+	}
+	m.mu.Unlock()
+	return m.asst.restoreConversation(trash)
 }
 
 func (m *Manager) activateConversation(ctx context.Context, conversationID string) (ConversationSnapshot, error) {

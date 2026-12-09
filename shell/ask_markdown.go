@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -66,10 +67,35 @@ func askCitationMarkdown(text string, citations []assistant.Citation, ref string
 	return text
 }
 
-func (a *nativeApp) askAnswer(c *ui.Context, text string, citations []assistant.Citation, ref string, width float32) {
+// askAnswer shows an answer. A live one streams: markdown.Stream parses only
+// the text appended since the last frame and fades it in as it comes. A
+// finished one shows as a view, whose text the reader can select and copy.
+func (a *nativeApp) askAnswer(c *ui.Context, text string, citations []assistant.Citation, ref string, width float32, streaming bool) {
 	source := askCitationMarkdown(text, citations, ref)
 	ui.Column(c).Width(width).Children(func() {
+		if streaming {
+			markdown.Stream(c, source, a.askMarkdownOptions(c)).MaxWidth(width)
+			return
+		}
 		markdown.View(c, source, a.askMarkdownOptions(c)).MaxWidth(width)
+	})
+}
+
+// askAnswerHeader labels an answer and offers its Markdown, as the panes offer
+// theirs: one quiet icon button with the answer's text on the clipboard. A
+// live answer gets the button only once it has finished and holds text.
+func (a *nativeApp) askAnswerHeader(c *ui.Context, text, ref string, finished bool) {
+	ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Text(c, "Answer").FontSize(sizeSmall).Bold().TextColor(inkNavy)
+		ui.Spacer(c)
+		if !finished || strings.TrimSpace(text) == "" {
+			return
+		}
+		if iconButton(c, "ask-copy:"+ref, iconCopy, "Copy answer", "Copy this answer as Markdown").Clicked() {
+			c.WriteClipboard(text)
+			// The toast announces itself; the same words are not announced twice.
+			a.queueToast(ui.Toast{ID: "ask-copy", Title: "Answer copied", Type: "success", Timeout: 4 * time.Second})
+		}
 	})
 }
 
@@ -140,6 +166,18 @@ func (a *nativeApp) askHistoryMenu(c *ui.Context, anchor ui.Element, width float
 	_, height := c.Size()
 	ui.PopoverBase(c, anchor, &a.ask.historyOpen, func(panel ui.Element) {
 		panelStyle(panel, menuWidth).Padding(6).Gap(2)
+		// Up and Down move between the chats, as in the app's other menus.
+		panel.Role(ui.RoleMenu).Label("Chats").FocusGroup(ui.Vertical)
+		// The arrows work at once: the chosen chat has the focus as the popover
+		// opens, as the app's other menus give it to their chosen row.
+		opened := ui.Local(panel, "opened", func() bool { return false })
+		defer func() {
+			*opened = true
+			if panel.OverlayShortcut(0, ui.KeyEscape) {
+				a.ask.historyOpen = false
+				anchor.Focus()
+			}
+		}()
 		label(c, "Chats")
 		if a.ask.historyBusy {
 			ui.Text(c, "Loading…").FontSize(sizeSmall).TextColor(inkSoft).Padding(4, 6)
@@ -153,7 +191,10 @@ func (a *nativeApp) askHistoryMenu(c *ui.Context, anchor ui.Element, width float
 					title = "New chat"
 				}
 				chosen := conversation.ConversationID == a.ask.conversationID
-				row := menuRow(c, "ask-chat:"+conversation.ConversationID, chosen).Tooltip(title)
+				row := menuRow(c, "ask-chat:"+conversation.ConversationID, chosen).Label(title).Tooltip(title)
+				if chosen && !*opened {
+					row.Focus()
+				}
 				row.Children(func() {
 					ui.Text(c, title).MaxWidth(menuWidth - 46).Grow(1)
 					if chosen {
@@ -192,24 +233,9 @@ func (a *nativeApp) askHistoryMenu(c *ui.Context, anchor ui.Element, width float
 		} else if menuItem(c, "ask-chat:rename", "Rename current chat…", false) {
 			a.ask.renameID = a.ask.conversationID
 			a.ask.renameText = a.currentAskTitle()
-			a.ask.deleteID = ""
 		}
-		if a.ask.deleteID != "" {
-			ui.Text(c, "Delete this chat?").FontSize(sizeSmall).Bold().TextColor(signalRed).Padding(4, 6, 0, 6)
-			ui.Text(c, "Its messages and saved citations will be removed. This cannot be undone.").
-				FontSize(sizeSmall).TextColor(inkSoft).MaxWidth(menuWidth - 12)
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if actionButton(c.Key("ask-delete-cancel"), "Cancel").AutoFocus().Clicked() {
-					a.ask.deleteID = ""
-				}
-				if underTheme(c, dangerTheme, func() ui.Element { return ui.PrimaryButton(c, "Delete chat") }).
-					Transition(motionPress).Clicked() {
-					a.deleteAskChat()
-				}
-			})
-		} else if menuItem(c, "ask-chat:delete", "Delete current chat…", false) {
-			a.ask.deleteID = a.ask.conversationID
-			a.ask.renameID = ""
+		if menuItem(c, "ask-chat:delete", "Delete current chat…", false) {
+			a.deleteAskChat()
 		}
 	})
 }

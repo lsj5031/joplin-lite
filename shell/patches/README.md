@@ -3,7 +3,8 @@
 The shell pins MyGO v0.11.1 and replaces it with `tmp/mygo-patched`.
 `bash shell/prepare-mygo.sh` copies that release from the verified Go module
 cache and applies `mygo-list-estimate.patch`, `mygo-tooltip-modal.patch`,
-`mygo-linked-images.patch` and `mygo-link-underline.patch`.
+`mygo-linked-images.patch`, `mygo-link-underline.patch` and
+`mygo-outline-prefix-item.patch`.
 `shell/build.sh` runs this step before building.
 
 The directory is a derived copy, not a checkout: do not edit it, and do not
@@ -56,6 +57,14 @@ What this costs: an image within text is drawn as a text object, as math is, so
 a screen reader reads the paragraph without its description, and copying the
 paragraph as text yields the image's Markdown rather than its description. A
 figure of its own keeps both, as an image element with its description.
+
+### `mygo-outline-prefix-item.patch`
+
+Adds `ui.OutlineRow.Item`, the row's item as the outline's type `K`, so a
+`Prefix` acts on the row it builds. An outline builds only the rows in view,
+then a focused row out of order, so the rail's gutter could not tell which
+notebook a row was by counting the rows it built: scrolled past the first rows,
+a click chose another notebook and a double click renamed it.
 
 ### `mygo-link-underline.patch`
 

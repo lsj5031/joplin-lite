@@ -20,6 +20,12 @@ func (a *nativeApp) previewContent(c *ui.Context) {
 		a.metrics.observeAttrs(spanUIMarkdownPreview, start, slog.Int("body_bytes", len(a.body)))
 	}()
 	body := a.prepareMarkdownOptions()
+	// A find scrolls the preview to its match, in the text the chunks came
+	// from: the rewrite moves offsets, so the raw body's do not apply here.
+	if a.findPreview {
+		a.findPreview = false
+		a.scrollPreviewToFind()
+	}
 	if len(a.previewChunks) > 0 {
 		ui.List(c.Key("preview-pages"), &a.previewList, len(a.previewChunks), func(row int) {
 			ui.Row(c).FillWidth().Children(func() {
@@ -34,7 +40,7 @@ func (a *nativeApp) previewContent(c *ui.Context) {
 		}).Fill().Gap(0).Padding(20, a.contentPadding(), 48, a.contentPadding()).Label("Note preview")
 		return
 	}
-	ui.Scroll(c).Fill().Padding(20, a.contentPadding(), 48, a.contentPadding()).Children(func() {
+	ui.Scroll(c).Fill().TrackScroll(&a.previewScroll).Padding(20, a.contentPadding(), 48, a.contentPadding()).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
 			ui.Column(c).Grow(1).MaxWidth(contentMeasure).Gap(20).Children(func() {
 				if body == "" {
@@ -45,6 +51,46 @@ func (a *nativeApp) previewContent(c *ui.Context) {
 			})
 		})
 	})
+}
+
+// scrollPreviewToFind moves the preview to the match of the find bar, in the
+// rewritten body the chunks and the single view are drawn from. A note long
+// enough to be chunked scrolls to its chunk; a short one anchors the view at
+// the block that holds the match.
+func (a *nativeApp) scrollPreviewToFind() {
+	hits := findHits(a.previewBody, a.findQuery)
+	if len(hits) == 0 {
+		return
+	}
+	hit := hits[min(max(a.findMatch, 0), len(hits)-1)]
+	if len(a.previewChunks) > 0 {
+		row := findPreviewChunk(a.previewChunkStarts, hit)
+		a.findPreviewRow = row
+		a.previewList.ScrollTo(row, ui.Start)
+		return
+	}
+	a.findAnchorOffset = hit.start
+	a.findAnchorVer++
+	a.findAnchor = 1
+	a.md.Anchor = "find-match"
+	a.md.AnchorVersion = a.findAnchorVer
+	a.md.AnchorBlock = a.matchBlock
+}
+
+// matchBlock is the Markdown block that holds the preview's find match, named
+// by the offset the bar found in the rewritten body.
+func (a *nativeApp) matchBlock(d *parser.Document, _ string) int {
+	off := a.findAnchorOffset
+	for i := 1; i < d.Len(); i = d.Block(i).Next {
+		b := d.Block(i)
+		if b.Start <= off && off < b.End {
+			return i
+		}
+		if b.Start > off {
+			break
+		}
+	}
+	return -1
 }
 
 func (a *nativeApp) previewMarkdown(c *ui.Context, source string, start int, top float32) {

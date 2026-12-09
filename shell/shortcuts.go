@@ -78,7 +78,8 @@ func shortcutGroups() []shortcutGroup {
 			{"Delete note", shortcutDeleteKey()},
 		}},
 		{title: "Find and navigate", entries: []shortcutEntry{
-			{"Search notes", shortcutKey("K") + " or " + shortcutKey("F")},
+			{"Search notes", shortcutKey("K")},
+			{"Find in the open note", shortcutKey("F")},
 			{"Command palette", shortcutKey("P")},
 			{"Back", shortcutHistoryKeys(false)},
 			{"Forward", shortcutHistoryKeys(true)},

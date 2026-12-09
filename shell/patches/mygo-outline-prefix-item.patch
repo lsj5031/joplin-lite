@@ -1,0 +1,27 @@
+diff --git a/ui/outline.go b/ui/outline.go
+--- a/ui/outline.go
++++ b/ui/outline.go
+@@ -60,9 +60,13 @@
+ // builds it.
+ type OutlineRow struct {
+ 	// Depth is how deep the row's item is: 0 at the top. Branch tells
+-	// that it has children, and Open that they show.
++	// that it has children, and Open that they show. Item is the row's
++	// item, as the outline's type K, for a Prefix that acts on the row
++	// it builds: rows build only when in view, and a row out of order
++	// after them, so a count of them is not their place.
+ 	Depth        int
+ 	Branch, Open bool
++	Item         any
+ 	c            *context
+ 	// The outline, row and tree item Arrow makes the arrow of, without a
+ 	// closure built for each row in every frame.
+@@ -246,7 +250,7 @@
+ 		})
+ 	}
+ 	if s.Prefix != nil {
+-		s.Prefix(OutlineRow{Depth: r.depth, Branch: r.branch, Open: open, c: c, outline: s, row: i, item: item})
++		s.Prefix(OutlineRow{Depth: r.depth, Branch: r.branch, Open: open, Item: any(r.item), c: c, outline: s, row: i, item: item})
+ 		content()
+ 		return
+ 	}

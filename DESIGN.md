@@ -189,12 +189,16 @@ Keep PNG, ICO, ICNS, and Windows executable resources consistent.
 ## Interaction and accessibility
 
 Preserve keyboard navigation, visible focus, dialog dismissal/return, explicit destructive
-confirmation, save errors, and no-sync operation. Typography and layout changes must not
+confirmation, save errors, and no-sync operation. Deleting a note, notebook, or tag confirms
+first; deleting an Ask chat does not, because its toast carries the chat for five seconds and
+puts it back in one step. The undo of a chat ends with its toast, or with a restart. Cmd/Ctrl+K searches the notes, while
+Cmd/Ctrl+F finds within the open note through MyGO's `FindBar`; Escape closes Ask, which
+keeps its failed-run line above the composer. Typography and layout changes must not
 change note persistence or hide controls. Test both writing and reading, empty/error states,
 notebook management, and compact windows using rendered screens.
-Event-driven motion may settle a state into place: streamed Ask answers use a short
-translate-and-fade (about 180ms), and state entrances settle immediately when Reduce
-Motion is on.
+Event-driven motion may settle a state into place: streamed Ask answers arrive through
+`markdown.Stream`, which fades in the text it adds and follows the end of the list, and
+state entrances settle immediately when Reduce Motion is on.
 No idle animation or new runtime dependency is needed for this visual language.
 
 Compare native platforms using the same commit, disposable notes, theme, wash, viewport
