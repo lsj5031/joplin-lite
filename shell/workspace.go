@@ -313,7 +313,12 @@ func (a *nativeApp) view(c *ui.Context) {
 				})
 			}
 		case a.ask.open:
-			a.askPanel(c, a.panes.ask)
+			// Ask fills the narrow window, so the sync state keeps its own line
+			// below it: a sync failure must never be the pane that folds away.
+			ui.Column(c.Key("single-pane-ask")).Fill().Children(func() {
+				a.askPanel(c, a.panes.ask)
+				a.sidebarFooter(c, t)
+			})
 		default:
 			// Returning from Ask remounts this workspace immediately. Only
 			// switching between its list and editor crossfades the panes.
@@ -2484,6 +2489,10 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 					a.paletteOpen = false
 					a.toggleDark()
 				},
+			},
+			{
+				key: "cmd:ask", title: "Ask Across Notes…", subtitle: "Ask", shortcut: mod + "⇧A", icon: iconAsk,
+				run: func() { a.paletteOpen = false; a.toggleAsk() },
 			},
 			{
 				key: "cmd:sync-now", title: "Sync Now", subtitle: "Sync", shortcut: mod + "R", icon: iconSync,
