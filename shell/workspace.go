@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/transfer"
@@ -169,9 +170,20 @@ func (a *nativeApp) view(c *ui.Context) {
 	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyT) {
 		a.openNewTag()
 	}
-	if c.Shortcut(ui.Cmd, ui.KeyK) || c.Shortcut(ui.Cmd, ui.KeyF) {
+	if c.Shortcut(ui.Cmd, ui.KeyK) {
 		a.focusSearch = true
 		a.focusBody = false
+	}
+	// Cmd/Ctrl+F finds within the open note, as a document app does; the vault
+	// search keeps Cmd/Ctrl+K. With no note open there is nothing to find in,
+	// so the key falls back to the search field.
+	if c.Shortcut(ui.Cmd, ui.KeyF) {
+		if a.note != nil {
+			a.findOpen = true
+		} else {
+			a.focusSearch = true
+			a.focusBody = false
+		}
 	}
 	if c.Shortcut(ui.Cmd, ui.KeyP) || c.Shortcut(ui.Cmd|ui.Shift, ui.KeyP) {
 		a.openPalette()
@@ -533,7 +545,6 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 					Placeholder(placeholder).
 					Label("Search notes").
 					KeyShortcuts(ui.Cmd, ui.KeyK).
-					KeyShortcuts(ui.Cmd, ui.KeyF).
 					TextColor(inkNavy).
 					SelectionColor(routeBlueSoft.Alpha(0.35)).
 					Background(ui.Transparent).
@@ -1748,6 +1759,7 @@ func (a *nativeApp) editorPane(c *ui.Context, t *ui.Theme) {
 	}
 	pane.Children(func() {
 		a.editorHeader(c, t)
+		a.noteFind(c)
 		if a.note == nil {
 			a.emptyEditor(c, t)
 			return
@@ -1830,6 +1842,17 @@ func (a *nativeApp) writingBody(c *ui.Context) {
 	if a.focusBody {
 		editor.SetTextSelection(0, 0).AutoFocus()
 		a.focusBody = false
+	}
+	// The find bar selects its match in the writing surface, in rune offsets
+	// as the text input counts them.
+	if a.findTarget != nil {
+		hit := *a.findTarget
+		a.findTarget = nil
+		if hit.start >= 0 && hit.end <= len(a.body) && hit.start <= hit.end {
+			start := utf8.RuneCountInString(a.body[:hit.start])
+			end := start + utf8.RuneCountInString(a.body[hit.start:hit.end])
+			editor.SetTextSelection(start, end).Focus()
+		}
 	}
 	if a.pendingInsert != "" {
 		start, end := editor.TextSelection()

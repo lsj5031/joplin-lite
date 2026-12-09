@@ -327,7 +327,8 @@ Dropbox and S3 targets still come from
 the config file and are kept (shown read-only) by the dialog.
 
 Shortcuts: Cmd/Ctrl+N new note, Cmd/Ctrl+Shift+N new notebook, Cmd/Ctrl+Shift+T
-new tag, Cmd/Ctrl+K (or Cmd/Ctrl+F) search, Cmd/Ctrl+P command and note palette,
+new tag, Cmd/Ctrl+K search, Cmd/Ctrl+F find in the open note, Cmd/Ctrl+P command and
+note palette,
 Cmd/Ctrl+\ toggle notebooks rail, Cmd/Ctrl+, settings, Cmd/Ctrl+S save now,
 Cmd/Ctrl+E edit/preview, Cmd/Ctrl+Shift+D mark as to-do, Cmd/Ctrl+Shift+Backspace
 delete (it yields the key to the editor while typing and always asks first),

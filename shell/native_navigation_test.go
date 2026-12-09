@@ -70,18 +70,32 @@ func TestNativeNavigation(t *testing.T) {
 			}
 
 			// A shortcut must move actual focus away from the note body, even
-			// after the search input has already mounted.
-			for _, key := range []ui.Key{ui.KeyK, ui.KeyF} {
-				if !app.editing {
-					click(t, tt, "Edit")
-				}
-				click(t, tt, "Note body")
-				tt.Key(ui.Cmd, key)
-				tt.Type("Alpha")
-				if app.query != "Alpha" || app.body != "alpha body" {
-					t.Fatalf("shortcut %v typing: query=%q body=%q", key, app.query, app.body)
-				}
-				click(t, tt, "Clear search")
+			// after the search input has already mounted. K searches the notes;
+			// F finds within the open note.
+			if !app.editing {
+				click(t, tt, "Edit")
+			}
+			click(t, tt, "Note body")
+			tt.Key(ui.Cmd, ui.KeyK)
+			tt.Type("Alpha")
+			if app.query != "Alpha" || app.body != "alpha body" {
+				t.Fatalf("search shortcut typing: query=%q body=%q", app.query, app.body)
+			}
+			click(t, tt, "Clear search")
+
+			click(t, tt, "Note body")
+			tt.Key(ui.Cmd, ui.KeyF)
+			if !app.findOpen {
+				t.Fatal("Cmd/Ctrl+F did not open the find bar")
+			}
+			tt.Type("Alpha")
+			if app.findQuery != "Alpha" || app.query != "" || app.body != "alpha body" {
+				t.Fatalf("find typing: find=%q query=%q body=%q", app.findQuery, app.query, app.body)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if app.findOpen {
+				t.Fatal("Escape did not close the find bar")
 			}
 
 			// Long metadata and many tags cannot displace any note action.

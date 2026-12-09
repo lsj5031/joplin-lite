@@ -127,14 +127,24 @@ type nativeApp struct {
 	railMeasured bool
 	// pendingToast is handed to the window on the next frame: a move happens in
 	// an event handler, where the context is out of reach.
-	pendingToast    *ui.Toast
-	saveDue         time.Time
-	saveTimer       *time.Timer
-	invalidate      func()
-	savedAt         time.Time
-	saveErr         string
-	focusBody       bool
-	focusSearch     bool
+	pendingToast *ui.Toast
+	saveDue      time.Time
+	saveTimer    *time.Timer
+	invalidate   func()
+	savedAt      time.Time
+	saveErr      string
+	focusBody    bool
+	focusSearch  bool
+	// find is the find bar of the open note: its query, the match it shows,
+	// the match last shown (so a new one is selected once) and the row of the
+	// preview it scrolls to.
+	findOpen        bool
+	findQuery       string
+	findMatch       int
+	findShown       string
+	findTarget      *findHit
+	findPreview     bool
+	findPreviewRow  int
 	announcedStatus map[string]string
 
 	// JEX export/import. The work runs off the UI thread and reports through
@@ -3131,7 +3141,11 @@ func (a *nativeApp) appMenu() *mygo.Menu {
 				{Role: mygo.RolePaste},
 				{Role: mygo.RoleSelectAll},
 				mygo.Separator(),
-				{Label: "Find in Notes…", Accelerator: "CmdOrCtrl+F", Click: do(func() {
+				{Label: "Find in Note…", Accelerator: "CmdOrCtrl+F", Click: do(func() {
+					if a.note != nil {
+						a.findOpen = true
+						return
+					}
 					a.focusSearch = true
 					a.focusBody = false
 				})},

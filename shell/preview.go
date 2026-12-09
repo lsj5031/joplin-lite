@@ -21,6 +21,11 @@ func (a *nativeApp) previewContent(c *ui.Context) {
 	}()
 	body := a.prepareMarkdownOptions()
 	if len(a.previewChunks) > 0 {
+		// A find scrolls the preview to the chunk that holds its match.
+		if a.findPreview {
+			a.previewList.ScrollTo(a.findPreviewRow, ui.Start)
+			a.findPreview = false
+		}
 		ui.List(c.Key("preview-pages"), &a.previewList, len(a.previewChunks), func(row int) {
 			ui.Row(c).FillWidth().Children(func() {
 				ui.Column(c).Grow(1).MaxWidth(contentMeasure).Children(func() {
