@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -27,6 +28,88 @@ func newRailFixture(t *testing.T) (*nativeApp, *service.Service, *models.Folder,
 	app.reloadNotes()
 	app.railOpen = true
 	return app, svc, work, child
+}
+
+// newTallRailFixture opens the rail on a tree taller than the window: one
+// notebook holding 40 children, so the rail scrolls past its first rows.
+func newTallRailFixture(t *testing.T) (*nativeApp, map[string]*models.Folder) {
+	t.Helper()
+	app, db := openNativeTestApp(t)
+	svc := service.New(db)
+	parent := &models.Folder{Title: "Projects"}
+	if err := svc.CreateNotebook(parent); err != nil {
+		t.Fatal(err)
+	}
+	children := make(map[string]*models.Folder, 40)
+	for i := 0; i < 40; i++ {
+		nb := &models.Folder{Title: fmt.Sprintf("Shelf %02d", i), ParentID: parent.ID}
+		if err := svc.CreateNotebook(nb); err != nil {
+			t.Fatal(err)
+		}
+		children[nb.Title] = nb
+	}
+	app.reloadNotebooks()
+	app.selectedNotebook = parent.ID
+	app.reloadNotes()
+	app.railOpen = true
+	return app, children
+}
+
+// scrollRailPastFirstRows scrolls the rail as the pointer does, so its first
+// rows leave the view, and returns the box of the row title now in view.
+func scrollRailPastFirstRows(t *testing.T, tt *ui.Tester, title string) ui.Rect {
+	t.Helper()
+	first, ok := tt.Find("Projects")
+	if !ok {
+		t.Fatalf("the rail shows no first row: %v", tt.Texts())
+	}
+	tt.Scroll(first.X+first.W/2, first.Y+first.H/2, 0, 600)
+	tt.Frame()
+	row, ok := tt.Find(title)
+	if !ok || row.W <= 0 || row.H <= 0 {
+		t.Fatalf("row %q is not in view after scrolling: %+v", title, row)
+	}
+	if row.Y < first.Y || row.Y > 800 {
+		t.Fatalf("row %q is at %v, outside the rail's view", title, row.Y)
+	}
+	return row
+}
+
+// gutterPoint returns a point in the indent gutter left of a row's title:
+// the gutter is the row's indent, 12 DIPs for a child, left of its arrow.
+func gutterPoint(row ui.Rect) (float32, float32) {
+	return row.X - 26, row.Y + row.H/2
+}
+
+// A click in a scrolled rail's gutter chooses the notebook of the row the
+// gutter is in.
+func TestRailGutterClickAfterScrollChoosesItsNotebook(t *testing.T) {
+	app, children := newTallRailFixture(t)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	row := scrollRailPastFirstRows(t, tt, "Shelf 20")
+	x, y := gutterPoint(row)
+	tt.ClickAt(x, y)
+	tt.Frame()
+	if want := children["Shelf 20"].ID; app.selectedNotebook != want {
+		t.Fatalf("the gutter chose %q, want %q", app.selectedNotebook, want)
+	}
+}
+
+// A double click in a scrolled rail's gutter renames the notebook of the row
+// the gutter is in.
+func TestRailGutterDoubleClickAfterScrollRenamesItsNotebook(t *testing.T) {
+	app, children := newTallRailFixture(t)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	row := scrollRailPastFirstRows(t, tt, "Shelf 20")
+	x, y := gutterPoint(row)
+	tt.ClickAt(x, y)
+	tt.ClickAt(x, y)
+	tt.Frame()
+	if want := children["Shelf 20"].ID; app.inlineRenameID != want || app.inlineRenameKind != "notebook" {
+		t.Fatalf("the double click renamed %q of %q, want %q", app.inlineRenameKind, app.inlineRenameID, want)
+	}
 }
 
 // Browsing the tree with the arrow keys keeps a narrow drawer open: only a
