@@ -42,8 +42,12 @@ func TestAskChatDeleteOffersUndo(t *testing.T) {
 		t.Fatal(err)
 	}
 	app.finishAskChatDelete(trash, snapshot, nil)
-	if toast := app.pendingToast; toast == nil || toast.Title != "Chat deleted" || toast.Action != "Undo" || toast.Timeout != 5*time.Second || toast.OnAction == nil {
-		t.Fatalf("delete toast = %+v", app.pendingToast)
+	if len(app.pendingToasts) != 1 {
+		t.Fatalf("delete queued %d toasts", len(app.pendingToasts))
+	}
+	toast := app.pendingToasts[0]
+	if toast.Title != "Chat deleted" || toast.Action != "Undo" || toast.Timeout != 5*time.Second || toast.OnAction == nil {
+		t.Fatalf("delete toast = %+v", toast)
 	}
 	tt := ui.NewTester(app.view, 1280, 800)
 	tt.Advance(400 * time.Millisecond)
@@ -51,11 +55,8 @@ func TestAskChatDeleteOffersUndo(t *testing.T) {
 	if !tt.HasText("Chat deleted") {
 		t.Fatalf("delete shows no toast: %v", tt.Texts())
 	}
-	// The undo restores the chat it removed, messages or not.
-	if err := mgr.RestoreConversation(trash); err != nil {
-		t.Fatal(err)
-	}
-	app.finishAskChatRestore(nil)
+	// The toast's own Undo restores the chat it removed, messages or not.
+	toast.OnAction()
 	if app.ask.notice != "Chat restored." {
 		t.Fatalf("restore notice = %q", app.ask.notice)
 	}

@@ -199,15 +199,15 @@ func TestMoveUndoSurvivesANewerMove(t *testing.T) {
 	second := addTestNote(t, svc, from.ID, "Ferry times", "The last boat leaves at six.")
 
 	app.moveNotes([]string{first.ID}, to.ID)
-	if app.pendingToast == nil {
-		t.Fatal("the first move shows no toast")
+	if len(app.pendingToasts) != 1 {
+		t.Fatalf("the first move queued %d toasts", len(app.pendingToasts))
 	}
-	firstToast := *app.pendingToast
+	firstToast := app.pendingToasts[0]
 	app.moveNotes([]string{second.ID}, other.ID)
-	if app.pendingToast == nil {
-		t.Fatal("the second move shows no toast")
+	if len(app.pendingToasts) != 2 {
+		t.Fatalf("the second move clobbered the first toast: %d queued", len(app.pendingToasts))
 	}
-	secondToast := *app.pendingToast
+	secondToast := app.pendingToasts[1]
 	if firstToast.ID == "" || firstToast.ID == secondToast.ID {
 		t.Fatalf("the two toasts do not have their own IDs: %q and %q", firstToast.ID, secondToast.ID)
 	}
@@ -233,13 +233,13 @@ func TestMoveToastUndoesTheMoveItWasMadeFor(t *testing.T) {
 	second := addTestNote(t, svc, from.ID, "Ferry times", "The last boat leaves at six.")
 
 	app.moveNotes([]string{first.ID}, to.ID)
-	if app.pendingToast == nil {
-		t.Fatal("the first move shows no toast")
+	if len(app.pendingToasts) != 1 {
+		t.Fatalf("the first move queued %d toasts", len(app.pendingToasts))
 	}
-	firstToast := *app.pendingToast
+	firstToast := app.pendingToasts[0]
 	app.moveNotes([]string{second.ID}, other.ID)
-	if app.pendingToast == nil {
-		t.Fatal("the second move shows no toast")
+	if len(app.pendingToasts) != 2 {
+		t.Fatalf("the second move clobbered the first toast: %d queued", len(app.pendingToasts))
 	}
 
 	firstToast.OnClose()

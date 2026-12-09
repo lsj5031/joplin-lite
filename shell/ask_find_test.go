@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -46,6 +48,80 @@ func TestAskAnswerCopyWritesClipboard(t *testing.T) {
 	}
 	if !tt.HasText("Answer copied") {
 		t.Fatalf("no copy toast: %v", tt.Texts())
+	}
+}
+
+// A rejected draft moves the focus to the field that failed, after the dialog
+// is already mounted, not only when it opens.
+func TestAskSettingsMovesFocusToRejectedField(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	mgr, err := assistant.NewManager(db, t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = mgr.Close(ctx)
+	})
+	app.be = &backend{ask: mgr}
+	app.ask.open = true
+	app.openAskSettings()
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	app.ask.contextText = "many tokens"
+	tt.Frame()
+	if err := tt.Click("Save connection"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if app.ask.invalidField != "ask-context" {
+		t.Fatalf("validation reported %q", app.ask.invalidField)
+	}
+	if !tt.Focused("Context window (tokens)") {
+		t.Fatal("the rejected field did not take the focus")
+	}
+}
+
+// The chosen chat takes the focus as the history popover opens, so the arrows
+// work without Tab first.
+func TestAskHistoryFocusesChosenChat(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	mgr, err := assistant.NewManager(db, t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = mgr.Close(ctx)
+	})
+	app.be = &backend{ask: mgr}
+	ctx := context.Background()
+	first, err := mgr.NewConversation(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.RenameConversation(first.ConversationID, "Earlier chat"); err != nil {
+		t.Fatal(err)
+	}
+	second, err := mgr.NewConversation(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.RenameConversation(second.ConversationID, "Current chat"); err != nil {
+		t.Fatal(err)
+	}
+	app.ask.open = true
+	app.refreshAsk()
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	if err := tt.Click("History"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.Focused("Current chat") {
+		t.Fatal("the chosen chat did not take the focus as the popover opened")
 	}
 }
 
