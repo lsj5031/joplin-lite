@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -66,10 +67,31 @@ func askCitationMarkdown(text string, citations []assistant.Citation, ref string
 	return text
 }
 
-func (a *nativeApp) askAnswer(c *ui.Context, text string, citations []assistant.Citation, ref string, width float32) {
+// askAnswer shows an answer. A live one streams: markdown.Stream parses only
+// the text appended since the last frame and fades it in as it comes. A
+// finished one shows as a view, whose text the reader can select and copy.
+func (a *nativeApp) askAnswer(c *ui.Context, text string, citations []assistant.Citation, ref string, width float32, streaming bool) {
 	source := askCitationMarkdown(text, citations, ref)
 	ui.Column(c).Width(width).Children(func() {
+		if streaming {
+			markdown.Stream(c, source, a.askMarkdownOptions(c)).MaxWidth(width)
+			return
+		}
 		markdown.View(c, source, a.askMarkdownOptions(c)).MaxWidth(width)
+	})
+}
+
+// askAnswerHeader labels an answer and offers its Markdown, as the panes offer
+// theirs: one quiet icon button with the answer's text on the clipboard.
+func (a *nativeApp) askAnswerHeader(c *ui.Context, text, ref string) {
+	ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Text(c, "Answer").FontSize(sizeSmall).Bold().TextColor(inkNavy)
+		ui.Spacer(c)
+		if iconButton(c, "ask-copy:"+ref, iconCopy, "Copy answer", "Copy this answer as Markdown").Clicked() {
+			c.WriteClipboard(text)
+			a.ask.announcement = "Answer copied"
+			a.pendingToast = &ui.Toast{ID: "ask-copy", Title: "Answer copied", Type: "success", Timeout: 4 * time.Second}
+		}
 	})
 }
 

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -35,14 +34,13 @@ type askState struct {
 	titleFocus    ui.Handle
 	searchFocus   ui.Handle
 	returnFocus   *ui.Handle
-	scroll        ui.ScrollState
+	list          ui.ListState
 	historyScroll ui.ScrollState
 	showThinking  bool
 
 	busy         bool
 	runID        string
 	answer       string
-	answerAt     time.Time // last streamed chunk, for the settle
 	thinking     string
 	activity     string
 	err          string
@@ -141,7 +139,8 @@ func (a *nativeApp) refreshAsk() {
 	id := mgr.CurrentConversationID()
 	snapshot := mgr.Snapshot(id)
 	if a.ask.conversationID != snapshot.ConversationID {
-		a.ask.scroll.Y = math.MaxFloat32
+		// Another chat starts at its own place; its list follows the end.
+		a.ask.list = ui.ListState{}
 	}
 	if a.ask.conversationID != snapshot.ConversationID && snapshot.Scope != nil {
 		// Reopening history restores its evidence boundary. Ordinary editor
@@ -216,7 +215,6 @@ func (a *nativeApp) applyAskEvent(event assistant.Event) {
 		}
 	case "answer.delta":
 		a.ask.answer += event.Text
-		a.ask.answerAt = time.Now()
 		a.ask.activity = ""
 	case "thinking.delta":
 		a.ask.thinking += event.Text
@@ -228,9 +226,6 @@ func (a *nativeApp) applyAskEvent(event assistant.Event) {
 		a.ask.activity = ""
 	case "answer.snapshot":
 		if event.Text != "" || a.ask.answer == "" {
-			if event.Text != a.ask.answer {
-				a.ask.answerAt = time.Now()
-			}
 			a.ask.answer = event.Text
 		}
 	case "citation.resolved":
@@ -349,7 +344,7 @@ func (a *nativeApp) askSend() {
 	a.ask.thinking = ""
 	a.ask.activity = "Starting"
 	a.ask.citations = nil
-	a.ask.scroll.Y = math.MaxFloat32
+	a.ask.list.ScrollToEnd()
 	a.refreshAsk()
 	// Start already recorded the user message; refreshAsk brought it back.
 	if _, active := mgr.ActiveRun(); active {
@@ -651,6 +646,12 @@ func (a *nativeApp) saveAskSettings() {
 func (a *nativeApp) askSettingsDialog(c *ui.Context, t *ui.Theme) {
 	a.modal(c, "ask-settings", &a.ask.settingsOpen, func() {
 		var invalid ui.Element
+		// The form opens on the field that needs work: the one validation
+		// rejected, else the endpoint every other field depends on.
+		focusKey := a.ask.invalidField
+		if focusKey == "" {
+			focusKey = "ask-base-url"
+		}
 		field := func(key string, value *string) ui.Element {
 			input := ui.TextInput(c.Key(key), value)
 			if key == a.ask.invalidField {
@@ -659,6 +660,9 @@ func (a *nativeApp) askSettingsDialog(c *ui.Context, t *ui.Theme) {
 				} else {
 					invalid = input
 				}
+			}
+			if key == focusKey {
+				input.AutoFocus()
 			}
 			return input
 		}
@@ -739,10 +743,6 @@ func (a *nativeApp) askPanel(c *ui.Context, width float32) {
 		elevateCard(panel)
 	}
 	idle := a.askIdle()
-	atBottom := idle || a.ask.scroll.Y >= a.ask.scroll.MaxY-2
-	if atBottom {
-		a.ask.scroll.Y = math.MaxFloat32
-	}
 	panel.Children(func() {
 		a.askHeader(c, innerWidth)
 		a.askScopeRow(c, innerWidth)
@@ -751,8 +751,15 @@ func (a *nativeApp) askPanel(c *ui.Context, width float32) {
 		} else {
 			a.askTranscript(c, innerWidth)
 		}
-		a.askComposer(c, innerWidth, atBottom)
+		a.askStatusLine(c, innerWidth)
+		a.askComposer(c, innerWidth)
 	})
+	// The panel is a working surface, so Escape leaves it the way the Close
+	// button does. The history popover registers its own Escape first; a dialog
+	// owns the keys while it is open.
+	if !a.ask.historyOpen && !a.modalOpen() && c.Shortcut(0, ui.KeyEscape) {
+		a.toggleAsk()
+	}
 }
 
 // askHeader names the surface and the chat being read. Its management actions
@@ -824,61 +831,87 @@ func (a *nativeApp) askEmpty(c *ui.Context, innerWidth float32) {
 	ui.Column(c).Grow(1).MinHeight(0).Justify(ui.Center).Children(func() {
 		ui.Scroll(c.Key("ask-empty")).Shrink(1).MinHeight(0).AlignItems(ui.Center).
 			Gap(6).Padding(24).Children(func() {
-			if a.ask.err != "" {
-				ui.Text(c, a.ask.err).FontSize(sizeSmall).TextColor(signalRed).MaxWidth(measure)
-			}
 			ui.Text(c, "Answers cite notes in the selected scope.").
 				FontSize(sizeUI).TextColor(inkSoft).MaxWidth(measure).TextAlign(ui.Center)
 			ui.Text(c, "Ask skips unreadable notes and conflicts. Your notes stay unchanged.").
 				FontSize(sizeLabel).TextColor(inkSoft).MaxWidth(measure).TextAlign(ui.Center)
-			if a.ask.notice != "" {
-				ui.Text(c, a.ask.notice).FontSize(sizeSmall).TextColor(inkSoft).MaxWidth(measure)
-			}
 		})
 	})
 }
 
-// askTranscript is the running conversation: stored turns, the streamed
-// answer, and the status lines under it.
+// askTranscript is the running conversation as a MyGO list: stored turns, the
+// reasoning fold, the live answer and the activity line. The list builds only
+// the rows in view and follows the end until the reader scrolls up.
 func (a *nativeApp) askTranscript(c *ui.Context, innerWidth float32) {
+	rows := a.askRows()
+	a.ask.list.Key = func(i int) any { return rows[i] }
+	a.ask.list.FollowEnd = true
+	a.ask.list.FollowAnimation = &ui.Smooth
 	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Scroll(c.Key("ask-scroll")).TrackScroll(&a.ask.scroll).Grow(1).MinHeight(0).
-			Padding(0, 14, 10, 14).Children(func() {
-			ui.Column(c).Gap(10).Width(innerWidth).Children(func() {
-				for i, message := range a.ask.messages {
-					a.askTurn(c, i, message, innerWidth)
-				}
-				if a.ask.thinking != "" {
-					a.askReasoning(c, innerWidth)
-				}
-				if a.ask.answer != "" {
-					ui.Text(c, "Answer").FontSize(sizeSmall).Bold().TextColor(inkNavy)
-					// Each streamed chunk settles a few DIP into place instead of
-					// appearing as a hard cut. The block is keyed so this is the
-					// live answer, never a stored turn.
-					settle := loadProgress(c, a.ask.answerAt, 180*time.Millisecond)
-					ui.Column(c.Key("ask-live-answer")).Translate(0, (1-settle)*3).
-						Opacity(0.90 + 0.10*settle).Children(func() {
-						a.askAnswer(c, a.ask.answer, a.ask.citations, "live", innerWidth)
-					})
-					a.askCitationButtons(c, a.ask.citations, innerWidth)
-				}
-				if a.ask.activity != "" {
-					ui.Text(c, a.ask.activity+"…").FontSize(sizeSmall).TextColor(amberInk)
-				}
-				if a.ask.notice != "" {
-					ui.Text(c, a.ask.notice).FontSize(sizeSmall).TextColor(inkSoft).MaxWidth(innerWidth)
-				}
-				if a.ask.err != "" {
-					ui.Text(c, a.ask.err).FontSize(sizeSmall).TextColor(signalRed).MaxWidth(innerWidth)
-				}
-			})
-		})
+		ui.List(c, &a.ask.list, len(rows), func(i int) {
+			a.askRow(c, rows[i], innerWidth)
+		}).Grow(1).MinHeight(0).Padding(0, 14, 10, 14).Gap(10).Justify(ui.End)
 		// Answers scroll under the scope row; fade the cut the way the preview
 		// fades under the editor header instead of slicing a line in half.
-		if a.ask.scroll.MaxY > 0 && a.ask.scroll.Y > 0 && !c.Preferences().ReduceTransparency {
+		if !a.ask.list.AtEnd() && !c.Preferences().ReduceTransparency {
 			ui.Box(c.Key("ask-edge")).Absolute().Top(0).Left(0).Right(0).Height(16).PassThrough().
 				Material(glass.ScrollEdge{Background: paperRaised})
+		}
+	})
+}
+
+// askRows names the rows of the transcript this frame. A key follows its item
+// as rows come and grow, so streaming does not rebuild the turns above it.
+func (a *nativeApp) askRows() []string {
+	rows := make([]string, 0, len(a.ask.messages)+3)
+	for i := range a.ask.messages {
+		rows = append(rows, "turn:"+strconv.Itoa(i))
+	}
+	if a.ask.thinking != "" {
+		rows = append(rows, "reasoning")
+	}
+	if a.ask.answer != "" {
+		rows = append(rows, "answer")
+	}
+	if a.ask.activity != "" {
+		rows = append(rows, "activity")
+	}
+	return rows
+}
+
+// askRow builds one row of the transcript.
+func (a *nativeApp) askRow(c *ui.Context, id string, innerWidth float32) {
+	switch {
+	case strings.HasPrefix(id, "turn:"):
+		if index, err := strconv.Atoi(strings.TrimPrefix(id, "turn:")); err == nil && index < len(a.ask.messages) {
+			a.askTurn(c, index, a.ask.messages[index], innerWidth)
+		}
+	case id == "reasoning":
+		a.askReasoning(c, innerWidth)
+	case id == "answer":
+		a.askAnswerHeader(c, a.ask.answer, "live")
+		a.askAnswer(c, a.ask.answer, a.ask.citations, "live", innerWidth, a.ask.busy)
+		a.askCitationButtons(c, a.ask.citations, innerWidth)
+	case id == "activity":
+		ui.Text(c, a.ask.activity+"…").FontSize(sizeSmall).TextColor(amberInk)
+	}
+}
+
+// askStatusLine is the one feedback line between the transcript and the
+// composer. A failed run or a notice stays in view there, never below the fold
+// of a long answer.
+func (a *nativeApp) askStatusLine(c *ui.Context, innerWidth float32) {
+	if a.ask.err == "" && a.ask.notice == "" {
+		return
+	}
+	ui.Column(c).Shrink(0).Padding(0, 14, 2, 14).Gap(2).Children(func() {
+		if a.ask.err != "" {
+			ui.Text(c, a.ask.err).FontSize(sizeSmall).TextColor(signalRed).
+				SingleLine().MaxWidth(innerWidth).Tooltip(a.ask.err).Role(ui.RoleAlert)
+		}
+		if a.ask.notice != "" {
+			ui.Text(c, a.ask.notice).FontSize(sizeSmall).TextColor(inkSoft).
+				SingleLine().MaxWidth(innerWidth).Tooltip(a.ask.notice)
 		}
 	})
 }
@@ -889,8 +922,8 @@ func (a *nativeApp) askTranscript(c *ui.Context, innerWidth float32) {
 func (a *nativeApp) askTurn(c *ui.Context, index int, message assistant.Message, innerWidth float32) {
 	switch message.Role {
 	case "assistant":
-		ui.Text(c, "Answer").FontSize(sizeSmall).Bold().TextColor(inkNavy)
-		a.askAnswer(c, message.Text, message.Citations, strconv.Itoa(index), innerWidth)
+		a.askAnswerHeader(c, message.Text, strconv.Itoa(index))
+		a.askAnswer(c, message.Text, message.Citations, strconv.Itoa(index), innerWidth, false)
 		a.askCitationButtons(c, message.Citations, innerWidth)
 	case "error":
 		ui.Text(c, "Could not answer").FontSize(sizeSmall).Bold().TextColor(signalRed)
@@ -932,13 +965,13 @@ func (a *nativeApp) askReasoning(c *ui.Context, innerWidth float32) {
 
 // askComposer is the question surface: a sunken input track, the same shape and
 // fill as the scope control above it, closed by one quiet action row.
-func (a *nativeApp) askComposer(c *ui.Context, innerWidth float32, atBottom bool) {
+func (a *nativeApp) askComposer(c *ui.Context, innerWidth float32) {
 	ui.Column(c).Shrink(0).BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).
 		Padding(8, 14, 12, 14).Gap(6).Children(func() {
-		if !atBottom {
+		if !a.askIdle() && !a.ask.list.AtEnd() {
 			ui.Row(c).Justify(ui.Center).Children(func() {
 				if chromeButton(c, "Jump to latest").Clicked() {
-					a.ask.scroll.Y = math.MaxFloat32
+					a.ask.list.ScrollToEnd()
 				}
 			})
 		}
