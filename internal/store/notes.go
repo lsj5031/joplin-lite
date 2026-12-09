@@ -240,6 +240,9 @@ func createNoteTx(ex execer, n *models.Note) error {
 	if err != nil {
 		return err
 	}
+	if err := indexNoteCharTx(ex, n.ID, n.Title, n.Body); err != nil {
+		return err
+	}
 	return recordItemChangeTx(ex, models.TypeNote, n.ID, 1)
 }
 
@@ -279,6 +282,9 @@ func (db *DB) UpdateNote(n *models.Note) error {
 		if err != nil {
 			return err
 		}
+		if err := indexNoteCharTx(ex, n.ID, n.Title, n.Body); err != nil {
+			return err
+		}
 		return recordItemChangeTx(ex, models.TypeNote, n.ID, 2)
 	})
 }
@@ -315,7 +321,10 @@ func UpsertNoteTx(ex execer, n *models.Note) error {
 		n.EncryptionApplied, n.MarkupLanguage, n.IsShared, n.ShareID, n.ConflictOriginalID,
 		n.MasterKeyID, n.UserData, n.DeletedTime,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	return indexNoteCharTx(ex, n.ID, n.Title, n.Body)
 }
 
 // DeleteNote removes a note by ID. The note and its note-tag links are
@@ -333,6 +342,9 @@ func (db *DB) DeleteNote(id string) error {
 			if err := recordDeletionTx(ex, ntID, models.TypeNoteTag); err != nil {
 				return err
 			}
+		}
+		if err := deleteNoteCharTx(ex, id); err != nil {
+			return err
 		}
 		if _, err := ex.Exec("DELETE FROM notes WHERE id = ?", id); err != nil {
 			return err

@@ -221,24 +221,69 @@ func (b *S3Backend) parsePath(path string) (key, op string) {
 	return "", ""
 }
 
+// s3DeltaCursorPrefix versions the persisted S3 delta cursor. The cursor
+// is a composite "v2:<sinceTs>:<maxTs>:<continuationToken>": sinceTs is the
+// timestamp floor to emit from (0 on a first sync), maxTs the newest object
+// time seen in this pass. A completed pass persists (maxTs, maxTs, "") so the
+// next sync lists pages but emits only newer objects - previously the final
+// page's empty continuation token was persisted as the cursor, so EVERY
+// sync re-listed the whole library and re-downloaded every object's
+// content before the apply step's stale check discarded it (10k GETs for a
+// no-change sync). Legacy raw continuation tokens (mid-pass crash cursors
+// from older builds) parse as sinceTs=0 with the whole string as the token.
+// Emission is at-least-once: objects at or after sinceTs-overlap are
+// re-emitted and dropped by the apply step's updated_time check, which
+// covers S3 LastModified's ~1s granularity at page boundaries.
+const s3DeltaCursorPrefix = "v2:"
+const s3DeltaOverlapMs = 2000
+
+func parseS3DeltaCursor(cursor string) (sinceTs, maxTs int64, token string) {
+	rest, ok := strings.CutPrefix(cursor, s3DeltaCursorPrefix)
+	if !ok {
+		return 0, 0, cursor
+	}
+	parts := strings.SplitN(rest, ":", 3)
+	if len(parts) != 3 {
+		return 0, 0, cursor
+	}
+	sinceTs, err1 := strconv.ParseInt(parts[0], 10, 64)
+	maxTs, err2 := strconv.ParseInt(parts[1], 10, 64)
+	if err1 != nil || err2 != nil {
+		return 0, 0, cursor
+	}
+	return sinceTs, maxTs, parts[2]
+}
+
+func encodeS3DeltaCursor(sinceTs, maxTs int64, token string) string {
+	return fmt.Sprintf("%s%d:%d:%s", s3DeltaCursorPrefix, sinceTs, maxTs, token)
+}
+
 func (b *S3Backend) getDelta(rawQuery string) ([]byte, error) {
 	var cursor string
 	if rawQuery != "" {
 		vals, _ := url.ParseQuery(rawQuery)
 		cursor = vals.Get("cursor")
 	}
-	keys, updatedTimes, nextToken, err := b.client.ListObjects(context.Background(), "", cursor, 1000)
+	sinceTs, _, token := parseS3DeltaCursor(cursor)
+	keys, updatedTimes, nextToken, err := b.client.ListObjects(context.Background(), "", token, 1000)
 	if err != nil {
 		return nil, err
 	}
 	items := make([]DeltaItem, 0, len(keys))
+	var maxTs int64
 	for i, k := range keys {
 		if isSystemPath(k) {
-			continue
+			continue // system objects (locks, info) never move the cursor
 		}
 		ts := int64(0)
 		if i < len(updatedTimes) {
 			ts = updatedTimes[i]
+		}
+		if ts > maxTs {
+			maxTs = ts
+		}
+		if sinceTs > 0 && ts < sinceTs-s3DeltaOverlapMs {
+			continue // already applied by an earlier pass; listing only
 		}
 		items = append(items, DeltaItem{
 			ItemName:    k,
@@ -246,9 +291,13 @@ func (b *S3Backend) getDelta(rawQuery string) ([]byte, error) {
 			UpdatedTime: ts,
 		})
 	}
+	nextCursor := encodeS3DeltaCursor(sinceTs, maxTs, nextToken)
+	if nextToken == "" {
+		nextCursor = encodeS3DeltaCursor(maxTs, maxTs, "")
+	}
 	resp := DeltaResponse{
 		Items:   items,
-		Cursor:  nextToken,
+		Cursor:  nextCursor,
 		HasMore: nextToken != "",
 	}
 	return json.Marshal(resp)

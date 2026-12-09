@@ -92,7 +92,9 @@ func attachmentImages(doc *parser.Document, body string) []previewImage {
 	if !strings.Contains(body, ":/") {
 		return nil
 	}
-	doc.Set(body)
+	if doc.Source() != body {
+		doc.Set(body)
+	}
 	var images []previewImage
 	for i := 1; i < doc.Len(); i++ {
 		for _, n := range doc.Inlines(i) {

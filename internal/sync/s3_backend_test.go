@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -106,6 +107,59 @@ func TestS3Backend_Locks(t *testing.T) {
 	}
 	if _, ok := f.data[lockPath]; ok {
 		t.Fatal("lock object still present after release")
+	}
+}
+
+func TestS3Backend_DeltaCursorSkipsUnchanged(t *testing.T) {
+	b := newS3Backend(newFakeS3())
+	f := b.client.(*fakeS3)
+	old := time.Unix(1700000000, 0)
+	for k, ts := range map[string]time.Time{"aaa.md": old.Add(-time.Hour), "bbb.md": old} {
+		if err := f.PutObject(context.Background(), k, []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+		f.times[k] = ts
+	}
+	delta := func(cursor string) DeltaResponse {
+		path := "/api/items/root:/:/delta"
+		if cursor != "" {
+			path += "?cursor=" + url.QueryEscape(cursor)
+		}
+		data, err := b.Get(path)
+		if err != nil {
+			t.Fatalf("delta: %v", err)
+		}
+		var d DeltaResponse
+		if err := json.Unmarshal(data, &d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	first := delta("")
+	if len(first.Items) != 2 || first.HasMore {
+		t.Fatalf("first sync delta = %+v, want both items, no more pages", first)
+	}
+	if first.Cursor == "" {
+		t.Fatal("completed pass must persist a cursor, not reset to empty")
+	}
+	// No-change pass: objects older than the cursor are not re-emitted
+	// (previously every object was re-emitted and re-downloaded). The object
+	// exactly at the cursor timestamp is re-delivered by design
+	// (at-least-once across S3's ~1s LastModified granularity); the apply
+	// step's updated_time check drops it without a write.
+	second := delta(first.Cursor)
+	if len(second.Items) != 1 || second.Items[0].ItemName != "bbb.md" || second.HasMore {
+		t.Fatalf("no-change delta = %+v, want only the boundary object bbb.md", second.Items)
+	}
+	// A newer write is picked up; the unchanged object is still skipped.
+	f.times["aaa.md"] = old.Add(time.Hour)
+	third := delta(second.Cursor)
+	found := map[string]bool{}
+	for _, it := range third.Items {
+		found[it.ItemName] = true
+	}
+	if !found["aaa.md"] {
+		t.Fatalf("changed delta = %+v, want aaa.md after its update", third.Items)
 	}
 }
 

@@ -25,7 +25,9 @@ func previewSource(doc *parser.Document, body string, resolve func(id string) at
 	if !strings.Contains(body, ":/") {
 		return body, nil
 	}
-	doc.Set(body)
+	if doc.Source() != body {
+		doc.Set(body)
+	}
 	var reps []previewReplace
 	previews := map[string]attachmentPreview{}
 	preview := func(ref string) attachmentPreview {
