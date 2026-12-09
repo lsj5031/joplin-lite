@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// A trashed chat comes back with its messages, under the same ID, and an undo
-// after another delete still restores only its own chat.
+// Two trashed chats keep their own content: an undo returns the chat it
+// removed, and never the other one's messages.
 func TestTrashConversationRestoresItsOwnMessages(t *testing.T) {
 	db := openTestVault(t)
 	m, err := NewManager(db, t.TempDir(), nil)
@@ -14,31 +14,58 @@ func TestTrashConversationRestoresItsOwnMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Close(context.Background())
+	ctx := context.Background()
 
 	m.asst.appendMessage(defaultConversationID, "user", "keep this question")
 	m.asst.appendMessage(defaultConversationID, "assistant", "keep this answer")
 	if err := m.asst.renameConversation(defaultConversationID, "Kept chat"); err != nil {
 		t.Fatal(err)
 	}
-	trash, _, err := m.TrashConversation(context.Background(), defaultConversationID)
+	// A second chat, so the two trashes interleave.
+	second, err := m.NewConversation(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(trash.Messages) != 2 || trash.Title != "Kept chat" {
-		t.Fatalf("trash lost content: %+v", trash)
-	}
-	if err := m.RestoreConversation(trash); err != nil {
+	secondID := second.ConversationID
+	m.asst.appendMessage(secondID, "user", "second question")
+
+	firstTrash, _, err := m.TrashConversation(ctx, defaultConversationID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SelectConversation(context.Background(), trash.ConversationID); err != nil {
+	if len(firstTrash.Messages) != 2 || firstTrash.Title != "Kept chat" {
+		t.Fatalf("first trash lost content: %+v", firstTrash)
+	}
+	secondTrash, _, err := m.TrashConversation(ctx, secondID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(secondTrash.Messages) != 1 || secondTrash.Messages[0].Text != "second question" {
+		t.Fatalf("second trash lost content: %+v", secondTrash)
+	}
+
+	if err := m.RestoreConversation(firstTrash); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RestoreConversation(secondTrash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SelectConversation(ctx, firstTrash.ConversationID); err != nil {
 		t.Fatal(err)
 	}
 	snapshot := m.Snapshot("")
 	if len(snapshot.Messages) != 2 || snapshot.Messages[0].Text != "keep this question" || snapshot.Messages[1].Text != "keep this answer" {
-		t.Fatalf("restored chat = %+v", snapshot.Messages)
+		t.Fatalf("restored first chat = %+v", snapshot.Messages)
+	}
+	if _, err := m.SelectConversation(ctx, secondTrash.ConversationID); err != nil {
+		t.Fatal(err)
+	}
+	snapshot = m.Snapshot("")
+	if len(snapshot.Messages) != 1 || snapshot.Messages[0].Text != "second question" {
+		t.Fatalf("restored second chat = %+v", snapshot.Messages)
 	}
 	// A second restore of the same trash must not overwrite the chat.
-	if err := m.RestoreConversation(trash); err == nil {
+	if err := m.RestoreConversation(firstTrash); err == nil {
 		t.Fatal("restoring over an existing chat must fail")
 	}
 }

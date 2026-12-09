@@ -189,7 +189,9 @@ Keep PNG, ICO, ICNS, and Windows executable resources consistent.
 ## Interaction and accessibility
 
 Preserve keyboard navigation, visible focus, dialog dismissal/return, explicit destructive
-confirmation, save errors, and no-sync operation. Cmd/Ctrl+K searches the notes, while
+confirmation, save errors, and no-sync operation. Deleting a note, notebook, or tag confirms
+first; deleting an Ask chat does not, because its toast carries the chat for five seconds and
+puts it back in one step. The undo of a chat ends with its toast, or with a restart. Cmd/Ctrl+K searches the notes, while
 Cmd/Ctrl+F finds within the open note through MyGO's `FindBar`; Escape closes Ask, which
 keeps its failed-run line above the composer. Typography and layout changes must not
 change note persistence or hide controls. Test both writing and reading, empty/error states,
