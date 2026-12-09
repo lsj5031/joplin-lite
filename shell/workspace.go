@@ -954,8 +954,8 @@ func (a *nativeApp) notebookOutline(c *ui.Context, t *ui.Theme) {
 }
 
 // startFind opens the note's find bar. With no note on screen it focuses the
-// vault search instead; a text field that is not the note body keeps its keys,
-// so Cmd/Ctrl+F in the Ask pane is never a silent no-op.
+// vault search instead. A focused text field that is not the note body keeps
+// the key: in the Ask pane, Cmd/Ctrl+F does nothing there on purpose.
 func (a *nativeApp) startFind(textFocused bool) {
 	if a.note == nil || (a.narrow && !a.narrowEditor) {
 		a.focusSearch = true
