@@ -247,13 +247,23 @@ func (m *Manager) RenameConversation(conversationID, title string) error {
 }
 
 // ConversationTrash is a deleted chat, kept so that its delete can be undone:
-// the chat's identity and its messages, in order.
+// the chat's identity, its messages in order, and the runs it recorded.
 type ConversationTrash struct {
 	ConversationID string
 	Title          string
 	CreatedTime    int64
 	UpdatedTime    int64
 	Messages       []Message
+	Runs           []RunRecord
+}
+
+// RunRecord is one run a chat recorded: the request, how it ended and the
+// answer it finished with.
+type RunRecord struct {
+	ID                        string
+	RequestID, Scope          string
+	Status, Answer            string
+	CreatedTime, FinishedTime int64
 }
 
 func (m *Manager) DeleteConversation(ctx context.Context, conversationID string) (ConversationSnapshot, error) {

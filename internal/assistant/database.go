@@ -325,7 +325,25 @@ func (a *assistantDB) loadConversationTrash(conversationID string) (Conversation
 		}
 		trash.Messages = append(trash.Messages, message)
 	}
-	return trash, rows.Err()
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return trash, err
+	}
+	rows.Close()
+	// The runs go with the chat, so the undo brings them back as well.
+	runs, err := a.db.Query(`SELECT id, request_id, scope, status, answer, created_time, finished_time FROM jl_ask_runs WHERE conversation_id = ? ORDER BY created_time, rowid`, conversationID)
+	if err != nil {
+		return trash, err
+	}
+	defer runs.Close()
+	for runs.Next() {
+		var run RunRecord
+		if err := runs.Scan(&run.ID, &run.RequestID, &run.Scope, &run.Status, &run.Answer, &run.CreatedTime, &run.FinishedTime); err != nil {
+			return trash, err
+		}
+		trash.Runs = append(trash.Runs, run)
+	}
+	return trash, runs.Err()
 }
 
 // restoreConversation writes a trashed chat back under its own ID. A plain
@@ -348,6 +366,12 @@ func (a *assistantDB) restoreConversation(trash ConversationTrash) error {
 		}
 		if _, err := tx.Exec(`INSERT INTO jl_ask_messages (conversation_id, seq, role, text, citations_json) VALUES (?, ?, ?, ?, ?)`,
 			trash.ConversationID, i+1, message.Role, message.Text, string(raw)); err != nil {
+			return err
+		}
+	}
+	for _, run := range trash.Runs {
+		if _, err := tx.Exec(`INSERT INTO jl_ask_runs (id, conversation_id, request_id, scope, status, answer, created_time, finished_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			run.ID, trash.ConversationID, run.RequestID, run.Scope, run.Status, run.Answer, run.CreatedTime, run.FinishedTime); err != nil {
 			return err
 		}
 	}
