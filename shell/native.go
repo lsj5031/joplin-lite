@@ -135,6 +135,11 @@ type nativeApp struct {
 	saveErr      string
 	focusBody    bool
 	focusSearch  bool
+	// railOutline is the notebook tree on MyGO's Outline; railRowSel is the
+	// row it chose, and railOpenSeen marks notebooks already opened.
+	railOutline  ui.OutlineState[string]
+	railRowSel   int
+	railOpenSeen map[string]bool
 	// find is the find bar of the open note: its query, the match it shows,
 	// the match last shown (so a new one is selected once) and the row of the
 	// preview it scrolls to.
@@ -328,6 +333,7 @@ func newNativeApp(db *store.DB) *nativeApp {
 		dark:         dark,
 		savedDark:    dark,
 		selectedNote: -1,
+		railRowSel:   -1,
 		railW:        railWidth,
 		listW:        listWidth,
 		metrics:      newUIMetrics(),

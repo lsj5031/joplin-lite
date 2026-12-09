@@ -868,15 +868,225 @@ func (a *nativeApp) notebookSection(c *ui.Context, t *ui.Theme) {
 		if a.conflictCount > 0 || a.selectedNotebook == conflictsRail {
 			a.railRow(c, t, "conflicts", conflictsRail, "Conflicts", "", a.conflictCount, 0)
 		}
-		var walk func(nodes []*models.Folder)
-		walk = func(nodes []*models.Folder) {
-			for _, nb := range nodes {
-				a.railRow(c, t, nb.ID, nb.ID, nb.Title, "", nb.NoteCount, a.notebookDepth[nb.ID])
-				walk(nb.Children)
+		a.notebookOutline(c, t)
+	})
+}
+
+// notebookOutline is the notebook tree on MyGO's Outline: opening, the
+// choice, Up/Down to move and Left/Right to close and open come from mygo,
+// with the tree's accessible nesting. The prefix draws the rail's indent and
+// spine, and each row keeps the rail's look and actions.
+func (a *nativeApp) notebookOutline(c *ui.Context, t *ui.Theme) {
+	byID := make(map[string]*models.Folder, len(a.notebooks))
+	for _, nb := range a.notebooks {
+		byID[nb.ID] = nb
+	}
+	roots := make([]string, 0, len(a.notebookTree))
+	for _, nb := range a.notebookTree {
+		roots = append(roots, nb.ID)
+	}
+	children := func(id string) []string {
+		nb := byID[id]
+		if nb == nil || len(nb.Children) == 0 {
+			return nil
+		}
+		ids := make([]string, len(nb.Children))
+		for i, child := range nb.Children {
+			ids[i] = child.ID
+		}
+		return ids
+	}
+	// Every notebook starts open, as the hand-built tree showed it; a notebook
+	// that first loads joins the open set.
+	if a.railOpenSeen == nil {
+		a.railOpenSeen = make(map[string]bool, len(byID))
+	}
+	for id := range byID {
+		if !a.railOpenSeen[id] {
+			a.railOpenSeen[id] = true
+			a.railOutline.Open.Add(id)
+		}
+	}
+	// A chosen row is what makes Enter report a submit; the rail keeps one
+	// chosen from the first notebook on, and draws its own accent.
+	if a.railRowSel < 0 && len(roots) > 0 {
+		a.railRowSel = 0
+	}
+	// Keys make the choice follow a notebook as rows open, close and sort
+	// above it, rather than the row number.
+	a.railOutline.List.Key = func(i int) any { return a.railOutline.Item(i) }
+	a.railOutline.List.Selected = &a.railRowSel
+	// The rail draws its own choice; the list's fill would double it.
+	a.railOutline.List.SelectionColor = ui.Transparent
+	a.railOutline.Indent = 12
+	a.railOutline.Prefix = func(r ui.OutlineRow) { a.railOutlinePrefix(c, r) }
+	out := ui.Outline(c, &a.railOutline, roots, children, func(id string) {
+		a.notebookOutlineRow(c, t, byID[id])
+	})
+	// A click, Enter and the arrow keys move the list's choice; the notebook
+	// chosen follows it, when it is not the notebook already chosen. A
+	// double click renames from the row itself.
+	chosen := a.railRowSel
+	if out.Changed() || out.Submitted() {
+		if chosen >= 0 && chosen < a.railOutline.Rows() {
+			if nb := byID[a.railOutline.Item(chosen)]; nb != nil && nb.ID != a.selectedNotebook {
+				a.chooseNotebookRail(nb.ID)
 			}
 		}
-		walk(a.notebookTree)
+	}
+}
+
+// railOutlinePrefix draws a row's indent, hairline spine and arrow, in the
+// place of mygo's own indentation.
+func (a *nativeApp) railOutlinePrefix(c *ui.Context, r ui.OutlineRow) {
+	indent := float32(min(r.Depth, 6)) * 12
+	box := ui.Row(c).Width(indent + 20).Shrink(0).AlignItems(ui.Center)
+	if r.Depth > 0 {
+		box.Draw(func(p *ui.Painter, rect ui.Rect) {
+			x := rect.X + indent - 4
+			p.Line(x, rect.Y, x, rect.Y+rect.H, 1, hairline)
+		})
+	}
+	box.Children(func() {
+		ui.Box(c).Width(indent).Shrink(0)
+		arrow := r.Arrow().Size(16, 16).Center()
+		if !r.Branch {
+			return
+		}
+		arrow.Draw(func(p *ui.Painter, rect ui.Rect) {
+			cx, cy := rect.X+rect.W/2, rect.Y+rect.H/2
+			var path ui.Path
+			if r.Open {
+				path.MoveTo(cx-3.5, cy-1.5).LineTo(cx+3.5, cy-1.5).LineTo(cx, cy+3)
+			} else {
+				path.MoveTo(cx-1.5, cy-3.5).LineTo(cx+3, cy).LineTo(cx-1.5, cy+3.5)
+			}
+			path.Close()
+			p.FillPath(&path, inkSoft)
+		})
 	})
+}
+
+// chooseNotebookRail selects a notebook from the outline row the user chose.
+func (a *nativeApp) chooseNotebookRail(id string) {
+	a.searchAllNotes = false
+	a.selectedTag, a.selectedNotebook, a.selectedID = "", id, ""
+	a.reloadNotes()
+	if a.narrow {
+		a.railOpen = false
+	}
+}
+
+// notebookOutlineRow builds one notebook's content inside its outline row.
+func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Folder) {
+	if nb == nil {
+		return
+	}
+	id := nb.ID
+	chosen := a.chosenRail() == id
+	renaming := a.inlineRenameKind == "notebook" && a.inlineRenameID == id
+	row := ui.Row(c).Height(navRowHeight).Grow(1).MinWidth(0).
+		Radius(radiusControl).AlignItems(ui.Center).Gap(6).PaddingEnd(8).TextColor(inkNavy)
+	hover := row.Animate("hover", boolF(row.Hovered()), motionHover.Duration)
+	dropping := false
+	if !renaming {
+		drag, over := ui.DragOver[noteDrag](row)
+		dropping = over && drag.commonParent != id
+		if drag, ok := ui.Drop[noteDrag](row); ok && drag.commonParent != id {
+			a.moveNotes(drag.ids, id)
+		}
+	}
+	if dropping {
+		row.Background(routeBlue.Alpha(0.20)).
+			Border(1, routeBlue)
+		// MyGO draws its row copy above all window layers, with the press as
+		// its hotspot. Leave a note row's height clear for off-center presses.
+		ui.Overlay(c, func() {
+			ui.Text(c.Key("drop:"+id), "Move to “"+nb.Title+"”").
+				AttachTo(row, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(rowHeight+4, 0, 0, 0).
+				MaxWidth(row.Bounds().W).Padding(5, 9).Radius(radiusControl).
+				Background(paperRaised).Border(1, routeBlue).TextColor(routeBlueDeep).FontSize(sizeUI).
+				IgnoreInput(true)
+		})
+	} else {
+		chosenPill(row, chosen, a.railFocus, hover > 0.002)
+	}
+	row.ContextMenu(func(m *ui.Menu) {
+		if m.Item("New note here").Chosen() {
+			a.chosenNotebookForMenu(id)
+			a.newNote()
+		}
+		if m.Item("New sub-notebook…").Chosen() {
+			a.chosenNotebookForMenu(id)
+			a.openNewNotebook()
+		}
+		if m.Item("Rename notebook…").Chosen() {
+			a.chosenNotebookForMenu(id)
+			a.openRenameNotebook()
+		}
+		m.Separator()
+		if m.Item("Delete notebook…").Chosen() {
+			a.chosenNotebookForMenu(id)
+			a.confirmDeleteNotebook = true
+		}
+	})
+	if !renaming {
+		row.Label(nb.Title).Focusable()
+		// The row takes the click itself, as the hand-built rail's did: the
+		// outline's list still moves its choice with the keys and Enter.
+		if row.Clicked() {
+			a.chooseNotebookRail(id)
+		}
+		if row.DoubleClicked() {
+			a.chooseNotebookRail(id)
+			a.startInlineRename("notebook", id, nb.Title)
+		}
+	}
+	row.Children(func() {
+		if dropping {
+			return
+		}
+		iconColor := inkSoft
+		if chosen {
+			iconColor = inkNavy
+		}
+		ui.Icon(c, iconFolder).Size(13, 13).TextColor(iconColor).Shrink(0)
+		if renaming {
+			in := ui.TextInput(c.Key("inline-rename:notebook:"+id), &a.inlineRenameTitle).
+				Label("Inline rename").
+				FontSize(sizeUI).
+				Padding(2, 6).
+				Grow(1).
+				AutoFocus()
+			if a.inlineRenameFocus {
+				in.Focus()
+				a.inlineRenameFocus = false
+			}
+			if in.Submitted() {
+				a.commitInlineRename()
+			} else if c.Shortcut(0, ui.KeyEscape) {
+				a.cancelInlineRename()
+			}
+			return
+		}
+		name := ui.Text(c, nb.Title).FontSize(sizeUI).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+		if chosen && a.railFocus {
+			name.Bold()
+		}
+		// A double click on the name renames in place, as the hand-built
+		// row's did; the outline still chooses the row for the first click.
+
+		if nb.NoteCount > 0 {
+			ui.Text(c, fmt.Sprintf("%d", nb.NoteCount)).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).TextColor(inkSoft)
+		}
+	})
+}
+
+// chosenNotebookForMenu makes a row's not-yet-chosen notebook the target of
+// a context-menu action, as the hand-built row did.
+func (a *nativeApp) chosenNotebookForMenu(id string) {
+	a.selectedTag, a.selectedNotebook, a.selectedID = "", id, ""
+	a.reloadNotes()
 }
 
 // tagRows lists the tags, chosen the same way; the list is capped so many tags
