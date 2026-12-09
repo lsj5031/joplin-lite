@@ -121,6 +121,18 @@ func (s *Server) handleDeleteFolder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "folder is read-only")
 		return
 	}
+	// Deleting only the folder row leaves its notes pointing at a notebook that
+	// no longer exists, so they drop out of every notebook view. Refuse while
+	// anything is still in the notebook, the way the desktop UI does.
+	hasNotes, _, err := s.db.ListNotesByFolder(id, true, "", "", 1, 0)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if len(hasNotes) > 0 {
+		writeError(w, http.StatusBadRequest, "notebook is not empty: move or delete its notes first")
+		return
+	}
 	if err := s.db.DeleteFolder(id); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

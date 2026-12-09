@@ -257,14 +257,16 @@ func (db *DB) CreateNoteAndRaw(n *models.Note, raw []byte) error {
 	})
 }
 
-// UpdateNote updates an existing note.
+// UpdateNote updates an existing note. An update that matches no row is an
+// error: a sync can remove the note while the editor still holds it, and a
+// save that stored nothing must not report success.
 func (db *DB) UpdateNote(n *models.Note) error {
 	n.Title, n.Body = n.TitleBody()
 	n.UpdatedTime = time.Now().UnixMilli()
 	n.UserUpdatedTime = n.UpdatedTime
 
 	return db.writeTx(func(ex execer) error {
-		_, err := ex.Exec(`UPDATE notes SET parent_id=?, title=?, body=?, updated_time=?,
+		result, err := ex.Exec(`UPDATE notes SET parent_id=?, title=?, body=?, updated_time=?,
 			is_conflict=?, latitude=?, longitude=?, altitude=?, author=?, source_url=?,
 			is_todo=?, todo_due=?, todo_completed=?, source=?, source_application=?, application_data=?,
 			"order"=?, user_updated_time=?, encryption_cipher_text=?,
@@ -281,6 +283,13 @@ func (db *DB) UpdateNote(n *models.Note) error {
 		)
 		if err != nil {
 			return err
+		}
+		matched, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if matched == 0 {
+			return fmt.Errorf("note %s no longer exists on this device; the save was not stored", n.ID)
 		}
 		if err := indexNoteCharTx(ex, n.ID, n.Title, n.Body); err != nil {
 			return err
