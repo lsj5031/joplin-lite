@@ -18,7 +18,10 @@ Read the corresponding guides in `docs/` before running a scenario. Scenario
 profiles and targets belong under `qa/run/`; they are not application profiles.
 
 `qa/features.csv` is the machine-readable feature specification, and
-`qa/collect_go.py` maps the Go suites onto it. The seed scripts and
+`qa/collect_go.py` maps the Go suites onto it. That script builds both Go
+modules before it runs any test, so a desktop shell that does not compile
+fails the run instead of passing quietly; the shell needs
+`bash shell/prepare-mygo.sh` first, as CI does. The seed scripts and
 `qa/test_*.py` run against disposable backends. Results, screenshots and
 activity logs are generated outputs and are deliberately not versioned.
 
