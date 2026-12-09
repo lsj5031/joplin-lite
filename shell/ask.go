@@ -733,7 +733,7 @@ func (a *nativeApp) askSettingsDialog(c *ui.Context, t *ui.Theme) {
 // askPanel is the collapsible native Ask surface. It never renders HTML; the
 // answer is text and verified citations are buttons that open their note.
 func (a *nativeApp) askPanel(c *ui.Context, width float32) {
-	panel := ui.Column(c).Shrink(0).Background(paperRaised)
+	panel := ui.Column(c).Shrink(0)
 	innerWidth := max(1, width-28)
 	if a.narrow {
 		panel.Grow(1).MinWidth(0).Clip().BorderWidth(1, 0, 0, 0).BorderColor(hairline)
