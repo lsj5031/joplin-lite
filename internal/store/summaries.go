@@ -151,6 +151,27 @@ func (db *DB) searchNotesTable(fts string) (string, error) {
 	return "notes n NOT INDEXED", nil
 }
 
+// searchBroadThreshold is the match count above which a ranked search stops
+// scoring every match with BM25 and instead walks the updated_time index
+// (the same trade searchNotesTable makes with its 200-match probe). A broad
+// page then costs one index walk to the first pageful instead of ranking
+// the whole match set; selective queries keep BM25 order.
+const searchBroadThreshold = 200
+
+// ftsHasOver reports whether an FTS match expression matches more than
+// threshold rows, stopping at threshold+1 postings.
+func (db *DB) ftsHasOver(index, expr string, threshold int) (bool, error) {
+	stmt, err := db.prepared(fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM %s WHERE %s MATCH ? LIMIT 1 OFFSET %d)", index, index, threshold))
+	if err != nil {
+		return false, err
+	}
+	var over bool
+	if err := stmt.QueryRow(expr).Scan(&over); err != nil {
+		return false, err
+	}
+	return over, nil
+}
+
 // ListNoteSummaries returns one page of list rows. Browsing keeps q.Sort
 // order (newest first by default) and pages by keyset. A query switches the
 // list to offset paging over the top searchResultCap matches. Indexed terms
@@ -173,13 +194,23 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 	search := q.Query != ""
 	offset := 0
 	var rank string
+	var plan searchPlan
 	if search {
 		expr := parseSearchExpr(q.Query)
 		if len(expr.positive) == 0 {
 			return []*models.NoteSummary{}, false, "", nil
 		}
 		offset, _ = parseSearchCursor(cursor)
-		plan := expr.plan(q.WithMatchSnippet)
+		if hasShortCJKTerm(expr) {
+			if err := db.refreshCharIndex(); err != nil {
+				return nil, false, "", err
+			}
+		}
+		probeBroad := func(index, expr string) bool {
+			over, err := db.ftsHasOver(index, expr, searchBroadThreshold)
+			return err == nil && over
+		}
+		plan = expr.plan(q.WithMatchSnippet, probeBroad)
 		table += plan.joins
 		where, whereArgs = plan.where, plan.args
 		rank = strings.Join(plan.ranks, " + ")
@@ -203,6 +234,23 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 	}
 
 	fetch := limit + 1
+	broadSearch := false
+	if search && plan.positiveGroups == 1 && plan.matchExpr != "" {
+		broad, err := db.ftsHasOver(plan.matchIndex, plan.matchExpr, searchBroadThreshold)
+		if err != nil {
+			return nil, false, "", err
+		}
+		broadSearch = broad
+		if broad {
+			// Force the walk: notes drives in idx_notes_updated_id order
+			// and the FTS table is probed by rowid per row, stopping at
+			// LIMIT. Without CROSS JOIN the planner drives from the FTS
+			// match set and sorts it - the full cost this path exists to
+			// avoid (measured: no gain at 1k notes).
+			table = "notes n INDEXED BY idx_notes_updated_id CROSS JOIN " + plan.matchIndex
+			where = append(where, "n.rowid = "+plan.matchIndex+".rowid")
+		}
+	}
 	order := ""
 	if search {
 		remaining := searchResultCap - offset
@@ -211,12 +259,37 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 		}
 		fetch = min(fetch, remaining)
 		order = " ORDER BY "
+		idDir := " ASC"
+		if broadSearch {
+			// No BM25 over the whole match set: walk idx_notes_updated_id
+			// in order and stop after one page (id DESC matches that
+			// index, so the walk needs no sorter).
+			rank = ""
+			idDir = " DESC"
+		}
 		if rank != "" {
 			order += rank + " ASC, "
 		}
-		order += "n.updated_time DESC, n.id ASC"
+		order += "n.updated_time DESC, n.id" + idDir
 	} else {
 		spec := noteSortSpecFor(q.Sort)
+		if q.FolderID == "" {
+			// Force the sort's index. Without this the planner (no
+			// ANALYZE stats) picks idx_notes_conflict_updated + sorter
+			// for created/title orders - a full scan evaluating substr
+			// and the tag subquery for every row (44ms at 2k notes,
+			// measured) instead of an index walk that stops at LIMIT.
+			// Folder-scoped browses keep the planner free to seek via
+			// idx_notes_parent_conflict_updated.
+			browseIndex := "idx_notes_updated_id"
+			switch spec.sort {
+			case SortCreatedDesc, SortCreatedAsc:
+				browseIndex = "idx_notes_created_id"
+			case SortTitleAsc, SortTitleDesc:
+				browseIndex = "idx_notes_title_nocase_id"
+			}
+			table += " INDEXED BY " + browseIndex
+		}
 		// A cursor made for a different order cannot describe a position in
 		// this one; ignore it and start from the first page instead of
 		// returning a confusing slice.

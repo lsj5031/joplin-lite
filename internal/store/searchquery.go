@@ -158,6 +158,19 @@ func hasCJK(s string) bool {
 	return false
 }
 
+// hasShortCJKTerm reports whether any term needs the char index, so the
+// caller can count-check its freshness before planning (the plan decides
+// per group, but a stale char index must be refreshed before the broad
+// probe inside plan() runs).
+func hasShortCJKTerm(e searchExpr) bool {
+	for _, t := range append(e.positive, e.negative...) {
+		if hasCJK(t.text) && utf8.RuneCountInString(t.text) < 3 {
+			return true
+		}
+	}
+	return false
+}
+
 // bm25Clause ranks a row: the FTS index is (id, title, body), so the title
 // outweighs the body four to one and a title hit comes first. Lower is better.
 func bm25Clause(index string) string {
@@ -200,19 +213,32 @@ type searchPlan struct {
 	joins                  string
 	where, ranks, passages []string
 	args, passageArgs      []any
+	// usesChar marks plans that query the short-CJK char index, whose
+	// spaced copy must be count-checked for freshness before execution.
+	usesChar bool
+	// When exactly one index group has positive terms, matchIndex/matchExpr
+	// name it so the caller can probe match breadth (>200) for the
+	// early-exit walk and drop BM25 ranking there.
+	positiveGroups int
+	matchIndex     string
+	matchExpr      string
 }
 
-func (e searchExpr) plan(snippets bool) searchPlan {
+// plan builds the SQL fragments for e. probeBroad, when non-nil, reports
+// whether an index match expression matches over searchBroadThreshold
+// rows; the char group uses it to fall back to an instr() walk for broad
+// queries (see addCharIndex).
+func (e searchExpr) plan(snippets bool, probeBroad func(index, expr string) bool) searchPlan {
 	var p searchPlan
-	var words, trigrams searchExpr
+	var words, trigrams, chars searchExpr
 	add := func(t searchTerm, negative bool) {
 		group := &words
 		if hasCJK(t.text) {
 			if utf8.RuneCountInString(t.text) < 3 {
-				p.addSubstring(t, negative, snippets)
-				return
+				group = &chars
+			} else {
+				group = &trigrams
 			}
-			group = &trigrams
 		}
 		if negative {
 			group.negative = append(group.negative, t)
@@ -228,6 +254,7 @@ func (e searchExpr) plan(snippets bool) searchPlan {
 	}
 	p.addIndex(noteSearchIndex, words, snippets)
 	p.addIndex(noteSearchTrigramIndex, trigrams, snippets)
+	p.addCharIndex(chars, snippets, probeBroad)
 	return p
 }
 
@@ -242,6 +269,9 @@ func (p *searchPlan) addIndex(index string, e searchExpr, snippets bool) {
 		}
 		return
 	}
+	p.positiveGroups++
+	p.matchIndex = index
+	p.matchExpr = e.fts(trigram)
 	p.joins += " JOIN " + index + " ON n.rowid = " + index + ".rowid"
 	p.where = append(p.where, index+" MATCH ?")
 	p.args = append(p.args, e.fts(trigram))
@@ -277,4 +307,94 @@ func (p *searchPlan) addSubstring(t searchTerm, negative, snippets bool) {
 		predicate = "NOT (" + predicate + ")"
 	}
 	p.where = append(p.where, predicate)
+}
+
+// addCharIndex plans terms against jl_notes_fts_char: each term becomes a
+// spaced phrase (one token per rune), so a short CJK term is a posting-list
+// lookup instead of an instr() scan of every body. Snippet passages are cut
+// from the original body with instr(), exactly like addSubstring - the
+// spaced index's own highlight offsets would not map back to the original.
+func (p *searchPlan) addCharIndex(e searchExpr, snippets bool, probeBroad func(index, expr string) bool) {
+	if len(e.positive) == 0 && len(e.negative) == 0 {
+		return
+	}
+	p.usesChar = true
+	termExpr := func(t searchTerm) string {
+		q := quoteFTS(strings.TrimSpace(spacedText(t.text)))
+		if t.title {
+			return "title : " + q
+		}
+		return q
+	}
+	if len(e.positive) == 0 {
+		for _, t := range e.negative {
+			p.where = append(p.where, "n.rowid NOT IN (SELECT rowid FROM "+noteSearchCharIndex+" WHERE "+noteSearchCharIndex+" MATCH ?)")
+			p.args = append(p.args, termExpr(t))
+		}
+		return
+	}
+	terms := make([]string, 0, len(e.positive))
+	for _, t := range e.positive {
+		terms = append(terms, termExpr(t))
+	}
+	expr := "(" + strings.Join(terms, " AND ") + ")"
+	for _, t := range e.negative {
+		expr += " NOT (" + termExpr(t) + ")"
+	}
+	// Broad char-only search (>200 matches): an instr() walk in
+	// updated_time order finds a page almost immediately (hits are
+	// dense by definition), while phrase-matching every walked row
+	// against the spaced FTS was measured slower than the old instr()
+	// scan on all-match libraries. Selective and miss queries keep the
+	// posting-list lookup below, which is where the 10-100x lives.
+	// Instr substring semantics are exactly the spaced-phrase
+	// semantics, so results are unchanged.
+	// Probe breadth with the first term's first rune alone: phrase
+	// matches are a subset of single-rune matches, so <=threshold
+	// single-rune matches prove the phrase is selective, and the
+	// single-token posting count is far cheaper than counting phrase
+	// matches (measured ~1ms vs ~0ms at 2k notes - the probe ran on
+	// every short-CJK search). A false broad here only costs the
+	// instr walk below, whose results are identical.
+	probeExpr := expr
+	if len(e.positive) > 0 {
+		first, _ := utf8.DecodeRuneInString(e.positive[0].text)
+		probeExpr = quoteFTS(string(first))
+		if e.positive[0].title {
+			probeExpr = "title : " + probeExpr
+		}
+	}
+	if p.positiveGroups == 0 && probeBroad != nil && probeBroad(noteSearchCharIndex, probeExpr) {
+		for _, t := range e.positive {
+			p.addSubstring(t, false, snippets)
+		}
+		for _, t := range e.negative {
+			p.addSubstring(t, true, snippets)
+		}
+		p.usesChar = false
+		return
+	}
+	p.positiveGroups++
+	p.matchIndex = noteSearchCharIndex
+	p.matchExpr = expr
+	p.joins += " JOIN " + noteSearchCharIndex + " ON n.rowid = " + noteSearchCharIndex + ".rowid"
+	p.where = append(p.where, noteSearchCharIndex+" MATCH ?")
+	p.args = append(p.args, expr)
+	p.ranks = append(p.ranks, bm25Clause(noteSearchCharIndex))
+	if !snippets {
+		return
+	}
+	for _, t := range e.positive {
+		if t.title {
+			continue
+		}
+		position := func(column string) string {
+			if strings.ContainsAny(t.text, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+				return "instr(lower(" + column + "), lower(?))"
+			}
+			return "instr(" + column + ", ?)"
+		}
+		p.passages = append(p.passages, "WHEN "+position("n.title")+" = 0 THEN substr(n.body, max(1, "+position("n.body")+" - 12), 96)")
+		p.passageArgs = append(p.passageArgs, t.text, t.text)
+	}
 }

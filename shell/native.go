@@ -2665,7 +2665,9 @@ func previewChunksAbove(doc *parser.Document, src string, limit, threshold int, 
 	if limit <= 0 || utf8.RuneCountInString(src) <= threshold {
 		return nil
 	}
-	doc.Set(src)
+	if doc.Source() != src {
+		doc.Set(src)
+	}
 	type cut struct {
 		at  int
 		top float32

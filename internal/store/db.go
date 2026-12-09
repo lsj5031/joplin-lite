@@ -154,7 +154,10 @@ func (db *DB) migrate() error {
 	if err := db.ensureSidecarSchema(); err != nil {
 		return err
 	}
-	return db.ensureSearchIndex()
+	if err := db.ensureSearchIndex(); err != nil {
+		return err
+	}
+	return db.ensureCharIndex()
 }
 
 // coreTablesExist reports whether the Joplin core tables are already present.
@@ -229,6 +232,8 @@ func (db *DB) ensureSidecarSchema() error {
 	// already matches the ORDER BY lets keyset paging seek instead of sort.
 	for _, stmt := range []string{
 		`CREATE INDEX IF NOT EXISTS idx_notes_updated_id ON notes(updated_time DESC, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_notes_created_id ON notes(created_time DESC, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_notes_title_nocase_id ON notes(title COLLATE NOCASE, id ASC)`,
 		`CREATE INDEX IF NOT EXISTS idx_notes_parent_conflict_updated ON notes(parent_id, is_conflict, updated_time DESC)`,
 		`CREATE INDEX IF NOT EXISTS idx_notes_conflict_updated ON notes(is_conflict, updated_time DESC)`,
 		`CREATE INDEX IF NOT EXISTS idx_note_tags_tag_note ON note_tags(tag_id, note_id)`,

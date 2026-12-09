@@ -221,6 +221,9 @@ func (db *DB) DeleteLocalItem(itemID string, itemType int) error {
 	switch itemType {
 	case models.TypeNote:
 		err = db.writeTx(func(ex execer) error {
+			if err := deleteNoteCharTx(ex, itemID); err != nil {
+				return err
+			}
 			if _, err := ex.Exec("DELETE FROM notes WHERE id = ?", itemID); err != nil {
 				return err
 			}
