@@ -58,7 +58,7 @@ type askState struct {
 	historyErr  string
 	renameID    string
 	renameText  string
-	deleteID    string
+	chatDeletes int
 
 	settingsOpen bool
 	settings     assistant.Settings
@@ -476,39 +476,95 @@ func (a *nativeApp) renameAskChat() {
 	a.refreshAsk()
 }
 
+// deleteAskChat deletes at once and offers the undo in a toast: losing a
+// conversation is rare enough that a confirmation would be one more dialog for
+// a mistake the undo already covers.
 func (a *nativeApp) deleteAskChat() {
 	mgr := a.askManager()
-	if mgr == nil || a.ask.deleteID == "" {
+	if mgr == nil || a.ask.conversationID == "" {
 		return
 	}
 	if _, active := mgr.ActiveRun(); active {
 		a.ask.historyErr = "Stop the current Ask run before deleting a chat."
 		return
 	}
-	id := a.ask.deleteID
+	id := a.ask.conversationID
+	a.ask.historyOpen = false
 	a.ask.historyBusy = true
-	a.ask.deleteID = ""
+	a.ask.historyErr = ""
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		snapshot, err := mgr.DeleteConversation(ctx, id)
+		trash, snapshot, err := mgr.TrashConversation(ctx, id)
 		mygo.RunOnMain(func() {
-			a.ask.historyBusy = false
-			if err != nil {
-				a.ask.historyErr = err.Error()
-			} else {
-				a.ask.messages = snapshot.Messages
-				a.ask.answer = ""
-				a.ask.thinking = ""
-				a.ask.citations = nil
-				a.ask.notice = "Chat deleted."
-				a.refreshAsk()
-			}
+			a.finishAskChatDelete(trash, snapshot, err)
 			if a.invalidate != nil {
 				a.invalidate()
 			}
 		})
 	}()
+}
+
+// finishAskChatDelete applies a delete that finished off the UI thread.
+func (a *nativeApp) finishAskChatDelete(trash assistant.ConversationTrash, snapshot assistant.ConversationSnapshot, err error) {
+	a.ask.historyBusy = false
+	if err != nil {
+		a.ask.historyErr = err.Error()
+		return
+	}
+	a.ask.messages = snapshot.Messages
+	a.ask.answer = ""
+	a.ask.thinking = ""
+	a.ask.citations = nil
+	a.ask.notice = "Chat deleted."
+	a.refreshAsk()
+	a.offerChatUndo(trash)
+}
+
+// offerChatUndo puts the deleted chat in a toast. Each toast owns the trash
+// it restores, so a second delete never rewrites the first toast's undo.
+func (a *nativeApp) offerChatUndo(trash assistant.ConversationTrash) {
+	a.ask.chatDeletes++
+	seq := a.ask.chatDeletes
+	a.pendingToast = &ui.Toast{
+		ID:      fmt.Sprintf("ask-chat-delete-%d", seq),
+		Title:   "Chat deleted",
+		Type:    "success",
+		Action:  "Undo",
+		Timeout: 5 * time.Second,
+		OnAction: func() {
+			a.restoreAskChat(trash)
+		},
+	}
+	a.ask.announcement = "Chat deleted. Undo is in the toast."
+}
+
+// restoreAskChat puts a trashed chat back and shows it again.
+func (a *nativeApp) restoreAskChat(trash assistant.ConversationTrash) {
+	mgr := a.askManager()
+	if mgr == nil {
+		return
+	}
+	go func() {
+		err := mgr.RestoreConversation(trash)
+		mygo.RunOnMain(func() {
+			a.finishAskChatRestore(err)
+			if a.invalidate != nil {
+				a.invalidate()
+			}
+		})
+	}()
+}
+
+// finishAskChatRestore applies a restore that finished off the UI thread.
+func (a *nativeApp) finishAskChatRestore(err error) {
+	if err != nil {
+		a.ask.historyErr = err.Error()
+		return
+	}
+	a.refreshAsk()
+	a.ask.notice = "Chat restored."
+	a.ask.announcement = "Chat restored"
 }
 
 func (a *nativeApp) askStop() {

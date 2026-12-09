@@ -103,19 +103,8 @@ func TestAskHistoryStaysReachableAndKeyboardOpeningIsInstant(t *testing.T) {
 			if !ok || last.H < 10 || last.Y+last.H > height {
 				t.Fatalf("oldest full title could not be reached: %+v", last)
 			}
-			if err := tt.Click("Delete current chat…"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			if !tt.Focused("Cancel") {
-				t.Fatal("destructive confirmation did not initially focus Cancel")
-			}
 			if dir := os.Getenv("ASK_FIX_CAPTURE_DIR"); dir != "" {
 				capture(t, dir, fmt.Sprintf("history-%d", int(height)), tt)
-			}
-			tt.Key(0, ui.KeyEnter)
-			if app.ask.deleteID != "" {
-				t.Fatal("Enter did not cancel deletion")
 			}
 		})
 	}
