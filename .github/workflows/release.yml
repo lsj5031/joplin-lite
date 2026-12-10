@@ -1,0 +1,155 @@
+name: release
+
+# Build release artifacts on their native platforms. A v* tag creates a draft
+# release with both binaries; publish it with publish-release.yml once the
+# assets check passes. workflow_dispatch can rebuild an existing release.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without the v prefix (e.g. 0.2.0)"
+        required: true
+      ref:
+        description: "Git ref to build (defaults to main for manual runs)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      ref: ${{ steps.resolve.outputs.ref }}
+    steps:
+      - name: Resolve version, tag and source ref
+        id: resolve
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            version="${{ inputs.version }}"
+            ref="${{ inputs.ref }}"
+            if [ -z "$ref" ]; then ref="main"; fi
+          else
+            ref="${GITHUB_REF_NAME}"
+            version="${ref#v}"
+          fi
+          version="${version#v}"
+          if [ -z "$version" ]; then
+            echo "empty release version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: meta
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.ref }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.3"
+          # The shell is a module of its own, so both sums key the caches.
+          cache-dependency-path: |
+            go.sum
+            shell/go.sum
+      - name: Materialize MyGO dependency
+        shell: bash
+        run: bash shell/prepare-mygo.sh
+      - name: Package portable Windows ZIP
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: bash shell/package-windows.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-amd64
+          path: tmp/Joplin-Lite-*.zip
+          if-no-files-found: error
+
+  macos:
+    needs: meta
+    # Build the arm64 bundle on the Intel image: the arm64 macOS runners are
+    # capacity constrained and a v0.4.6 release failed after waiting 15 minutes
+    # for one. The app is CGO-free, so GOARCH=arm64 yields the same binary
+    # while codesign ad-hoc signs it on either host.
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.ref }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.3"
+          # The shell is a module of its own, so both sums key the caches.
+          cache-dependency-path: |
+            go.sum
+            shell/go.sum
+      - name: Materialize MyGO dependency
+        shell: bash
+        run: bash shell/prepare-mygo.sh
+      - name: Package macOS app bundle
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          GOOS: darwin
+          GOARCH: arm64
+        run: bash shell/package-macos.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-arm64
+          path: tmp/Joplin-Lite-*.zip
+          if-no-files-found: error
+
+  release:
+    needs: [meta, windows, macos]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Upload assets to the release
+        shell: bash
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          cd dist
+          sha256sum *.zip > SHA256SUMS.txt
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" *.zip SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" *.zip SHA256SUMS.txt \
+              --draft --verify-tag --title "Joplin Lite v$VERSION" --generate-notes
+          fi
+      - name: Check the release has every asset
+        shell: bash
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -eu
+          names="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          for asset in \
+            "Joplin-Lite-$VERSION-windows-amd64.zip" \
+            "Joplin-Lite-$VERSION-macos-arm64.zip" \
+            SHA256SUMS.txt; do
+            echo "$names" | grep -qxF "$asset" || {
+              echo "::error::$TAG has no $asset"
+              exit 1
+            }
+          done
