@@ -15,13 +15,13 @@ stay stable so the suggested order and later reviews can cite them.
   `cd shell && RENDER_DIR=../tmp/render2 CGO_ENABLED=0 go test -run TestRenderScreens -count=1 .`
   The fixture is one notebook, one tag and two notes updated in the same minute, so it
   shows composition but not list density or long titles.
-- **State stills.** Edit, Ask, empty vault, Settings, sync failure, bulk select and narrow
+- **State stills.** Edit, empty vault, Settings, sync failure, bulk select and narrow
   layouts come from `tmp/cap/*`, generated 2026-11-27 with
   `cd shell && CAPTURE_DIR=../tmp/ui-audit go test -run TestCaptureScreens .`. These captures
   predate parts of the current shell; every observation taken from them was checked
   against the code, and a stale conclusion is noted where it changed.
 - **Code.** The search, sync, motion, Settings and type-scale findings were verified
-  against `shell/workspace.go`, `shell/native.go`, `shell/settings.go`, `shell/ask.go`
+  against `shell/workspace.go`, `shell/native.go`, `shell/settings.go`
   and `shell/design.go` on this commit.
 - **Not observed.** Motion, hover, focus, real-Mac vibrancy, Windows non-client geometry,
   screen-reader output and text scales above 100%. Stills cannot establish those, and a
@@ -41,14 +41,14 @@ unmistakable, and the editor — the largest surface — is still unstyled Markd
 A same-day implementation pass addressed findings 1–3 and 5–9. The mark now has a home in
 the empty vault above the one New note invitation; the rail and list share a navigation
 backdrop and the editor is a raised paper card; multi-selection is a leading 3 DIP rail
-with an unchanged title weight; the top bar labels New note, Ask and Sort, compresses to
+with an unchanged title weight; the top bar labels New note and Sort, compresses to
 icons at enlarged text, and Settings has a gear; metadata is 12 DIP; the footer opens sync
 details and keeps retry available for recoverable errors; the clipper token has a copy action; tags follow notebooks; selection
-and streamed answers settle with motion; body-only search results show a one-line
+settles with motion; body-only search results show a one-line
 excerpt. Finding 4 is partial: MyGO v0.11.1 has no editor with Markdown syntax styling,
 so Edit is still plain text; it gained a Markdown insert strip, and the seam turned out to
 be the writing column's scroll thumb, hidden so the card stays one surface. Finding 8 is
-partial: the selection rail and streamed answers settle, but list insert/remove/reorder
+partial: the selection rail settles, but list insert/remove/reorder
 is not animated. The narrow-list tail of finding 9 keeps its compact rows, now on the
 shared backdrop with the footer below. The populated-notebook lookup and the 125%/200%
 visual pass remain unrun; only the enlarged Settings and toolbar geometry is covered by
@@ -112,17 +112,16 @@ tests.
 
 ### 5. Chrome mixes control styles — Medium
 
-- **Top bar (macOS):** an unlabeled `+` icon, a text `Ask`, and a sliders icon that reads as
-  a filter but opens Settings. New note has no visible label, while Ask — the headline
-  feature — is the only text action and still has little presence. The list header adds an
-  unlabeled sort icon.
+- **Top bar (macOS):** an unlabeled `+` icon and a sliders icon that reads as a filter but
+  opens Settings. New note has no visible label. The list header adds an unlabeled sort
+  icon.
 - **Editor header:** notebook and tag pills, a 10 DIP mono timestamp, Edit/Preview and `...`
   on one line. The pills use the same glass capsule as toolbar buttons, so context reads as
   actions.
 - **Footer:** "Set up sync" is a real button, but the chrome style is transparent at rest, so
   it reads as text. When sync is off the 7 DIP dot is `navyLine`, nearly invisible on paper.
-- Fix: one style per role — icon-only with a tooltip, or labelled — a visible Ask entry
-  point, and a footer whose status and action read as interactive.
+- Fix: one style per role — icon-only with a tooltip, or labelled — and a footer whose
+  status and action read as interactive.
 
 ### 6. Metadata type is below comfortable — Medium
 
@@ -130,8 +129,6 @@ tests.
   render is the notebook and tag counts, the inline count after `Notebooks`, and the
   timestamps in rows and the editor header (10 DIP mono). `shell/ui_review.md` already found
   the issue is size, not contrast.
-- Ask answers are no longer part of this: the answer body is 15 DIP (`shell/ask_markdown.go`),
-  up from the 13 recorded in that earlier review.
 - Fix: raise the metadata floor to 12 DIP in a measured pass rather than bumping every token,
   and test at 125% and 200% text scale.
 
@@ -164,10 +161,9 @@ tests.
   entrances, a 160 ms pane crossfade, a 20 ms-per-row load stagger with a 650 ms flash, and a
   painted crossfade on the selected pill (`shell/design.go`, `noteRow`).
 - What is missing is motion that explains change: selection does not travel between rows,
-  list insert/remove/reorder is not animated, and streamed Ask text appears without a settle.
-  There is no spring anywhere.
-- Fix: use `ui.Snappy` and `ui.Smooth` for selection travel, list changes and Ask streaming,
-  gated by the existing ReduceMotion check. Keep idle still.
+  and list insert/remove/reorder is not animated. There is no spring anywhere.
+- Fix: use `ui.Snappy` and `ui.Smooth` for selection travel and list changes, gated by the
+  existing ReduceMotion check. Keep idle still.
 
 ### 9. Search shows no body context — Low
 

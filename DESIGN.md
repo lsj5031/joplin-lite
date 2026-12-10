@@ -11,7 +11,7 @@ also step the edge strength.
 | Role | Light | Dark |
 | --- | --- | --- |
 | Paper | `#F9FAF5` | `#20271F` |
-| Editor / Ask panel | `#FCFCF8` | `#262E26` |
+| Editor panel | `#FCFCF8` | `#262E26` |
 | Binding / navigation | `#E9EEE3` | `#151B14` |
 | Ink | `#344238` | `#E8ECDF` |
 | Secondary ink | `#566450` | `#AFBAA5` |
@@ -38,13 +38,13 @@ keeps at least 3:1 against paper.
 - **CJK** glyphs missing from the reading, heading or code font use the platform's
   language-aware fallback so shared Han characters take their regional forms.
 - Preview headings use 600 weight at every level; size, not weight, carries the
-  hierarchy. Ask answers use a gentler heading scale (1.25em down to 0.95em).
+  hierarchy.
 - **Overpass Mono** for code and compact machine data such as timestamps and counts.
 - Labels use sentence case. Avoid heavy, widely spaced uppercase navigation.
 
 Optima and Avenir Next are requested from installed system fonts; Apple font files are never
 redistributed. Native builds fall back to bundled Overpass when those families are absent.
-Native controls, chrome and the Ask panel heading use the platform UI font (default theme size 14 DIP on Windows,
+Native controls and chrome use the platform UI font (default theme size 14 DIP on Windows,
 13 DIP on macOS); the Windows header uses that font too. OS scaling must preserve
 reachable controls and readable text.
 
@@ -110,15 +110,14 @@ list-local header and reserves traffic-light space; its wide inset layout curren
 omits the brand group.
 Windows has the global integrated header described above, with logo/name first,
 then the notebook action. Both preserve the same primary
-actions. New note, Sort, Edit, and Preview use Remix Icons. Ask pairs its icon
-with a label when space allows. Compact layouts retain the tooltip and shortcut. Keep system menus, caption controls, Cmd/Ctrl conventions and native font
-rasterization. Mica and macOS sidebar vibrancy are platform backdrops, not shared
+actions. New note, Sort, Edit, and Preview use Remix Icons. Compact layouts retain
+the tooltip and shortcut. Keep system menus, caption controls, Cmd/Ctrl conventions
+and native font rasterization. Mica and macOS sidebar vibrancy are platform backdrops, not shared
 shader glass. Native corner rendering can differ with the platform renderer.
 
 Notebooks and tags open on demand. Native desktop exposes a temporary inline notebook panel
 so dragging notes remains possible. Narrow native windows show the list or editor with an
-explicit Back action and a notebook drawer. When the rail, list and Ask are all open, the rail yields first: if the editor would
-fall below 480 DIP, opening Ask temporarily hides the rail and restores it when Ask closes.
+explicit Back action and a notebook drawer.
 Management, search, and recovery controls must remain reachable at compact heights.
 
 ### Material roles
@@ -132,11 +131,8 @@ neighbours — on the gradient wash. What differs is only how far each is lifted
 - **Editor.** The strongest, because it holds the focus: the raised paper, a top-lit
   edge in the dark and a two-layer ambient shadow. Its edge stays the same tone as
   the list's; lift, not a heavier border, says which surface is nearest.
-The gaps are the resize handles, so no pane draws a divider line. Ask is the fourth
-card: raised card color, the same radius, a fine border and a soft ambient shadow.
-Windows surfaces stay opaque for ClearType; macOS Ask normally uses 96% light / 94%
-dark card color, becoming opaque with Reduce Transparency. This is an intentional
-text-rendering exception.
+The gaps are the resize handles, so no pane draws a divider line. Windows surfaces
+stay opaque for ClearType.
 Menus and popovers use opaque raised paper, one hairline and one soft shadow.
 Quiet note rows have a straight separator. Settings groups use tonal backgrounds,
 and selected segments use a fill and border.
@@ -145,8 +141,8 @@ Use a solid accent for the primary action and a solid danger fill for destructiv
 confirmation. Use the shared 6 DIP corner radius for action buttons, including
 their hover layers. Secondary toolbar buttons use flat hover and pressed fills. Use the existing Remix Icon
 line set for familiar actions such as formatting, moving, and deleting. Each
-icon button has an accessible name and a tooltip. Keep visible words for scope
-choices, sync states, and confirmation actions.
+icon button has an accessible name and a tooltip. Keep visible words for sync
+states and confirmation actions.
 
 The [MyGO Glass guide](https://mygo.run/docs/plugins/glass)
 assigns Regular glass to readable bars/buttons/panels and Clear to content that brings
@@ -190,15 +186,12 @@ Keep PNG, ICO, ICNS, and Windows executable resources consistent.
 
 Preserve keyboard navigation, visible focus, dialog dismissal/return, explicit destructive
 confirmation, save errors, and no-sync operation. Deleting a note, notebook, or tag confirms
-first; deleting an Ask chat does not, because its toast carries the chat for five seconds and
-puts it back in one step. The undo of a chat ends with its toast, or with a restart. Cmd/Ctrl+K searches the notes, while
-Cmd/Ctrl+F finds within the open note through MyGO's `FindBar`; Escape closes Ask, which
-keeps its failed-run line above the composer. Typography and layout changes must not
+first. Cmd/Ctrl+K searches the notes, while Cmd/Ctrl+F finds within the open note
+through MyGO's `FindBar`. Typography and layout changes must not
 change note persistence or hide controls. Test both writing and reading, empty/error states,
 notebook management, and compact windows using rendered screens.
-Event-driven motion may settle a state into place: streamed Ask answers arrive through
-`markdown.Stream`, which fades in the text it adds and follows the end of the list, and
-state entrances settle immediately when Reduce Motion is on.
+Event-driven motion may settle a state into place, and state entrances settle
+immediately when Reduce Motion is on.
 No idle animation or new runtime dependency is needed for this visual language.
 
 Compare native platforms using the same commit, disposable notes, theme, wash, viewport

@@ -332,7 +332,7 @@ note palette,
 Cmd/Ctrl+\ toggle notebooks rail, Cmd/Ctrl+, settings, Cmd/Ctrl+S save now,
 Cmd/Ctrl+E edit/preview, Cmd/Ctrl+Shift+D mark as to-do, Cmd/Ctrl+Shift+Backspace
 delete (it yields the key to the editor while typing and always asks first),
-Cmd/Ctrl+R sync now, Cmd/Ctrl+Shift+A Ask, and Cmd/Ctrl+/ or F1 for the full
+Cmd/Ctrl+R sync now, and Cmd/Ctrl+/ or F1 for the full
 platform-labeled reference. Inline rename is F2 (or Return on macOS), and
 back/forward is Alt+Left/Right, or Cmd+[ / Cmd+] on macOS, where the focused
 editor keeps Alt and an arrow for word movement. Edits are flushed when
@@ -431,10 +431,8 @@ are cards of one shape: the shared 12 DIP corner, an 8 DIP gap to the window edg
 and between neighbours, and an edge of one ink that steps with the lift: 6% ink over
 the wash for the rail, 7% for the list and 8% for the editor (a hairline in the dark).
 The rail rests one step lower (no shadow, softer edge), the list is
-softly raised and the editor is the strongest, as it holds the writing. Ask is the
-fourth card, with a subtle border and shadow. Windows surfaces stay opaque for ClearType, while
-macOS Ask normally uses translucent paper and becomes opaque with Reduce
-Transparency. Platform
+softly raised and the editor is the strongest, as it holds the writing. Windows
+surfaces stay opaque for ClearType. Platform
 caption controls, menus and Cmd/Ctrl conventions remain native.
 
 The pinned MyGO accessibility backport carries Reduce Transparency from platform

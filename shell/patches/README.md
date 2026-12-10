@@ -71,7 +71,7 @@ a click chose another notebook and a double click renamed it.
 Adds `markdown.Theme.LinkUnderline`, which draws a link's text with a 1px rule in
 the link color. v0.11.1 can color a link but not underline it, so a URL in a note
 body read as plain text on the warm paper. The field is off by default; the shell
-sets it in `prepareMarkdownOptions`, so Ask answers and the UI review use it too.
+sets it in `prepareMarkdownOptions`, so the UI review uses it too.
 
 ## Upstreamed in v0.9.1
 
