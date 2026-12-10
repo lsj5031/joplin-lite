@@ -31,7 +31,7 @@ var (
 	paper       = ui.Hex("#F9FAF5") // warm paper
 	paperSunken = ui.Hex("#E9EEE3") // sage binding
 	paperRaised = ui.Hex("#F9FAF5") // dialog and menu surfaces
-	paperCard   = ui.Hex("#FCFCF8") // the raised editor and Ask cards
+	paperCard   = ui.Hex("#FCFCF8") // the raised editor card
 	inkNavy     = ui.Hex("#344238") // deep green ink
 	inkSoft     = ui.Hex("#566450") // secondary text: at least 4.5:1 on sage and paper
 
@@ -173,10 +173,7 @@ const (
 	listMaxWidth = float32(460)
 	topBarHeight = float32(56)
 	narrowWidth  = float32(1024)
-	// Below this much editor content, opening Ask temporarily hides the rail
-	// rather than squeezing the note into an unreadable column.
-	minEditorBesideAsk = float32(480)
-	rowHeight          = float32(36)
+	rowHeight    = float32(36)
 	cardGap            = float32(8)
 	radiusControl      = float32(6)
 	radiusSmall        = float32(4)
@@ -586,33 +583,6 @@ func editorCard(p ui.Element) ui.Element {
 	return p.Border(1, ui.RGBA(15, 29, 20, 0.08)).
 		Shadow(0, 1, 2, 0, ui.RGBA(15, 29, 20, 0.05)).
 		Shadow(0, 5, 18, 0, ui.RGBA(15, 29, 20, 0.08))
-}
-
-// elevateCard styles the Ask panel, the one surface above the cards, with a
-// subtle border (or top-lit linear gradient in dark mode) and soft ambient
-// shadow, matching Kero's raised card treatment over the Oklab gradient
-// backdrop.
-func elevateCard(p ui.Element) ui.Element {
-	fill := paperCard.Alpha(0.96)
-	if darkPalette {
-		fill = paperCard.Alpha(0.94)
-	}
-	if windowsChrome || designPreferences.ReduceTransparency {
-		fill = paperCard
-	}
-	p = p.Background(fill).Radius(radiusCard).Clip()
-	if darkPalette {
-		return p.Border(1, hairline).
-			BorderLinearGradient(ui.LinearGradient{
-				From:  ui.Hex("#FFFFFF").Alpha(0.09),
-				To:    hairline.Alpha(0.85),
-				Angle: 180,
-			}).
-			Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, 0.34))
-	}
-	return p.Border(1, ui.RGBA(15, 29, 20, 0.08)).
-		Shadow(0, 1, 2, 0, ui.RGBA(15, 29, 20, 0.05)).
-		Shadow(0, 4, 14, 0, ui.RGBA(15, 29, 20, 0.06))
 }
 
 // Menus use opaque paper so text underneath cannot show through the options.

@@ -244,9 +244,6 @@ type nativeApp struct {
 	railW     float32
 	listW     float32
 	panes     paneWidths
-	// askRailCollapsed records that opening Ask temporarily hid the rail;
-	// closing Ask restores it.
-	askRailCollapsed bool
 
 	// Inline double-click / context-menu rename state for sidebar rows.
 	inlineRenameKind  string
@@ -312,8 +309,9 @@ type nativeApp struct {
 	wordCountReady      bool
 	metrics             *uiMetrics
 
-	// ask is the native Ask panel state. The manager lives on the backend.
-	ask askState
+	// titleFocus is the note title field, so closing the find bar can return
+	// the focus to it in the reading view.
+	titleFocus ui.Handle
 }
 
 // targetLabel names the sync target for the status strip: the backend's own
@@ -347,7 +345,6 @@ func newNativeApp(db *store.DB) *nativeApp {
 		railW:        railWidth,
 		listW:        listWidth,
 		metrics:      newUIMetrics(),
-		ask:          newAskState(),
 	}
 	// Screenshot attachments can decode to hundreds of MB; load one at a time.
 	var imageMu sync.Mutex
@@ -3088,7 +3085,7 @@ func (a *nativeApp) openNoteRow(id, parentID string, isConflict int) bool {
 func (a *nativeApp) modalOpen() bool {
 	return a.confirmDelete || a.confirmBulkDelete || a.confirmDeleteNotebook ||
 		a.confirmDeleteTag || a.notebookBlocked || a.notebookOpen || a.tagOpen ||
-		a.settingsOpen || a.syncDetailsOpen || a.ask.settingsOpen || a.savedOpen || a.savedDelete != "" ||
+		a.settingsOpen || a.syncDetailsOpen || a.savedOpen || a.savedDelete != "" ||
 		a.resolveConflict || a.paletteOpen || a.shortcutsOpen || a.uiReviewOpen || a.confirmImport
 }
 
@@ -3187,7 +3184,6 @@ func (a *nativeApp) appMenu() *mygo.Menu {
 			Label: "View",
 			Submenu: []*mygo.MenuItem{
 				{Label: "Toggle Edit / Preview", Accelerator: "CmdOrCtrl+E", Click: do(a.toggleEdit)},
-				{Label: "Ask Notes…", Accelerator: "CmdOrCtrl+Shift+A", Click: do(a.toggleAsk)},
 				{Label: "Toggle Notebooks Sidebar", Accelerator: "CmdOrCtrl+\\", Click: do(func() {
 					a.railOpen = !a.railOpen
 				})},
@@ -3232,7 +3228,6 @@ func openNativeWindow(be *backend) (*mygo.Window, *nativeApp) {
 	}
 	app.loadSettings = be.Settings
 	app.applySettings = be.ApplySettings
-	be.setAskNotify(app.onAskEvent)
 	app.target, app.targetSet = be.Settings().Target, true
 	mygo.App.SetMenu(app.appMenu())
 	if runtime.GOOS == "darwin" {
@@ -3281,7 +3276,6 @@ func openNativeWindow(be *backend) (*mygo.Window, *nativeApp) {
 	win.OnClosed(func() {
 		if app.be != nil {
 			app.be.setNotify(nil)
-			app.be.setAskNotify(nil)
 		}
 		app.flush()
 		if app.saveTimer != nil {

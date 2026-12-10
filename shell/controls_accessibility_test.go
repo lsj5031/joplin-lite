@@ -1,14 +1,12 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/lsj5031/joplin-lite/internal/assistant"
 	"github.com/lsj5031/joplin-lite/internal/models"
 )
 
@@ -132,37 +130,6 @@ func TestCreationFieldErrorsReadOnceAndClear(t *testing.T) {
 				t.Fatal("editing did not clear the invalid state")
 			}
 		})
-	}
-}
-
-func TestAskConnectionFieldErrors(t *testing.T) {
-	app, db := openNativeTestApp(t)
-	mgr, err := assistant.NewManager(db, t.TempDir(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = mgr.Close(context.Background()) })
-	app.be = &backend{ask: mgr}
-	app.openAskSettings()
-	tt := ui.NewTester(app.view, 1280, 800)
-	tt.UseScreenReader()
-	tt.Advance(220 * time.Millisecond)
-	click(t, tt, "Test connection")
-	assertValidationAlert(t, tt, "Base URL (OpenAI-compatible, usually ends in /v1)", "the model base URL is required")
-	for _, tc := range []struct {
-		name, message string
-		change        func()
-	}{
-		{"Model ID", "the model ID is required", func() { app.ask.settings.BaseURL = "http://localhost:8080/v1" }},
-		{"Context window (tokens)", "context window must be a number", func() { app.ask.settings.ModelID = "fixture"; app.ask.contextText = "x" }},
-		{"Context window (tokens)", "the context window must be between 1,024 and 4,000,000 tokens", func() { app.ask.contextText = "20" }},
-		{"Max output (tokens)", "maximum output must be a number", func() { app.ask.contextText = "8192"; app.ask.maxText = "x" }},
-		{"Max output (tokens)", "the maximum output must be between 1 and 200,000 tokens", func() { app.ask.maxText = "300000" }},
-	} {
-		tc.change()
-		tt.Frame()
-		click(t, tt, "Save connection")
-		assertValidationAlert(t, tt, tc.name, tc.message)
 	}
 }
 

@@ -105,6 +105,6 @@ func (a *nativeApp) endFind() {
 	if a.editing {
 		a.focusBody = true
 	} else {
-		a.ask.titleFocus.Focus()
+		a.titleFocus.Focus()
 	}
 }

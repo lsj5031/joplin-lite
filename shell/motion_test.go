@@ -107,7 +107,7 @@ func TestEditorModeSubstitutesInPlace(t *testing.T) {
 	}
 }
 
-func TestNarrowPaneCrossfadeAndInstantAskReturn(t *testing.T) {
+func TestNarrowPaneCrossfade(t *testing.T) {
 	app, _ := openNativeTestApp(t)
 	note := addTestNote(t, app.svc, "", "Seed", "# Reader heading")
 	app.showNote(note.ID)
@@ -140,14 +140,6 @@ func TestNarrowPaneCrossfadeAndInstantAskReturn(t *testing.T) {
 		}
 	}
 	tt.SetPreferences(ui.Preferences{})
-	tt.Key(ui.Cmd|ui.Shift, ui.KeyA)
-	if !tt.Focused("Question") {
-		t.Fatal("Ask did not take keyboard input immediately")
-	}
-	tt.Key(ui.Cmd|ui.Shift, ui.KeyA)
-	if app.ask.open || !bytes.Equal(steady, motionPixels(tt, r)) {
-		t.Fatal("closing Ask did not immediately restore the reader")
-	}
 }
 
 func TestNoteSelectionFadeOnlyRepaints(t *testing.T) {

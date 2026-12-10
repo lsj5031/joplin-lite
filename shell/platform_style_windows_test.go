@@ -35,7 +35,7 @@ func TestWindowsHeaderBrandAndActions(t *testing.T) {
 			if !ok || toggle.X < brand.X+brand.W {
 				t.Fatalf("notebook action must follow the brand: %+v, found=%v", toggle, ok)
 			}
-			for _, label := range []string{toggleLabel, "Search notes", "New note", "Ask", "Settings"} {
+			for _, label := range []string{toggleLabel, "Search notes", "New note", "Settings"} {
 				r, found := tt.Find(label)
 				if !found || r.W <= 0 || r.X < 12 || r.X+r.W > float32(width-138) || r.Y+r.H > 48 {
 					t.Fatalf("%s must fit before native caption buttons: %+v, found=%v", label, r, found)
@@ -101,10 +101,6 @@ func TestWindowsHeaderBrandAndActions(t *testing.T) {
 			click(t, tt, "New note")
 			if app.note == nil {
 				t.Fatal("New note did not create a note")
-			}
-			click(t, tt, "Ask")
-			if !app.ask.open {
-				t.Fatal("Ask did not open")
 			}
 			click(t, tt, "Settings")
 			if !app.settingsOpen {
