@@ -64,8 +64,9 @@ sets per-monitor-v2 DPI awareness itself, and a manifest declaring a DPI mode
 would override that and blur the window on a scaled display.
 
 The zip is the intended Windows package: the app is portable by decision, with
-no installer, no registry entries and no uninstaller. Nothing is written next
-to the executable — the vault lives in `%USERPROFILE%\.local\share\gojoplin`.
+no installer and no uninstaller. Nothing is written next to the executable —
+the vault lives in `%USERPROFILE%\.local\share\gojoplin`. The only registry
+write is the per-user `joplin://` association above, made on every start.
 Without an explicit config, remembered launch selection, `GOJOPLIN_CONFIG_PATH`,
 or an existing `~/.config/go-joplin/config.yaml`, the app creates its own
 empty `{}` config at `os.UserConfigDir()/joplin-lite/config.json`
@@ -123,10 +124,13 @@ the app works too. A link whose note has not synced to this device shows a
 status message instead of opening.
 
 Only `openNote` is handled: `openFolder`, `openTag`, `createNote` and
-`x-success`/`x-error` callback parameters are ignored. Windows packages are
-deliberately registry-free, so they do not claim `joplin://` — a URL passed on
-the command line still opens its note, but clicking such a link does not start
-the app.
+`x-success`/`x-error` callback parameters are ignored.
+
+Windows is not registry-free: on every start the app writes a per-user `HKCU`
+association for `joplin://`, so clicking such a link starts Joplin Lite too. On
+Linux it writes a hidden desktop entry the same way. Neither needs an installer
+or administrator rights, and both follow the executable when it moves. Remove
+the association in the OS Default Apps page if you delete the app.
 
 ### Remembered native startup
 

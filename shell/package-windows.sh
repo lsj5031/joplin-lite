@@ -2,7 +2,8 @@
 # Builds the portable Windows package: the GUI-subsystem executable (icon and
 # version block embedded from rsrc_windows_amd64.syso) plus the AGPL license
 # and notices. The app is portable by decision: unzip the directory and run the
-# executable. There is no installer, no registry entry and no uninstaller.
+# executable. There is no installer and no uninstaller; the only registry write
+# is the per-user joplin:// association the app makes on every start.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
