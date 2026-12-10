@@ -8,9 +8,11 @@ without a mapping are left out (the reporter marks them blocked/untested).
     python3 qa/collect_go.py
 """
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -180,6 +182,25 @@ MANUAL = {
 }
 
 
+def build_module(module):
+    """Build one module the way CI does, so a shell that does not compile fails here.
+
+    The shell is a module of its own; the root's `go build ./...` and `go test ./...`
+    never look inside it. A build of `./...` compiles every package, test files aside.
+    """
+    cwd = ROOT if module == "root" else ROOT / "shell"
+    # A binary goes to a throwaway folder: this is a compile check, not a release.
+    with tempfile.TemporaryDirectory() as out:
+        proc = subprocess.run(
+            ["go", "build", "-o", out, "./..."],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "CGO_ENABLED": "0"},
+        )
+    return proc.returncode == 0, (proc.stdout + proc.stderr).strip()
+
+
 def run_module(module):
     if module == "root":
         cmd = ["go", "test", "./...", "-count=1", "-v"]
@@ -196,6 +217,19 @@ def run_module(module):
 
 
 def main():
+    for module in ("root", "shell"):
+        ok, output = build_module(module)
+        if not ok:
+            print(f"{module} module does not build:", file=sys.stderr)
+            print(output, file=sys.stderr)
+            if module == "shell":
+                print(
+                    "The desktop shell is a module of its own. Run bash shell/prepare-mygo.sh "
+                    "first: it materializes the pinned, patched MyGO copy that shell/go.mod replaces.",
+                    file=sys.stderr,
+                )
+            return 1
+
     status = run_module("root")
     status.update(run_module("shell"))
 
