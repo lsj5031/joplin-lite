@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 	"errors"
-	"image"
 	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"

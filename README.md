@@ -174,6 +174,7 @@ What to expect:
 
 - **Keep regular backups** as Joplin Lite evolves. Fresh-account onboarding, OAuth token renewal, screen-reader accessibility, and live browser-extension pairing for the built-in Clipper API still need broader testing.
 - **No browser anywhere.** The native window is the only UI. `gojoplin serve` runs the Clipper/Data API alone, and the former browser preview's `--web-dir` and `--web-addr` flags and `GOJOPLIN_WEB_DIR` variable no longer exist, so drop them from any script that passed them.
+- **Updating from a build with the Ask panel:** The Ask panel is gone, and nothing breaks. Your existing `assistant.sqlite` file stays in your data directory, and the Ask key stays in your OS keychain. The app no longer reads them and does not delete them.
 - **First sync on large vaults:** An initial sync or full cursor reset on a large library can take time; see the [Dropbox sync performance notes](docs/dropbox-sync-review.md).
 - **Troubleshooting & logs:** Diagnostic logs are written to `desktop.log` inside your active data directory (automatically rotated at 1 MiB). When [opening an issue](https://github.com/lsj5031/joplin-lite/issues), include the app version and relevant error lines with personal note titles, paths, and tokens removed.
 

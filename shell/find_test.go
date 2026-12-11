@@ -109,7 +109,7 @@ func TestPreviewFindScrollsShortNote(t *testing.T) {
 	tt := ui.NewTester(app.view, 1280, 600)
 	tt.Frame()
 	// The key routing is covered in the editor; this exercises the preview.
-	app.startFind(false)
+	app.startFind()
 	tt.Frame()
 	if !app.findOpen {
 		t.Fatal("find did not open in the preview")

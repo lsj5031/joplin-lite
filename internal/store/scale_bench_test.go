@@ -26,7 +26,7 @@ func benchDB10k(b *testing.B, cjk bool) *DB {
 	for i := 0; i < 10000; i++ {
 		n := &models.Note{
 			ID: fmt.Sprintf("bench-%04d", i), Title: fmt.Sprintf(titleFmt, i),
-			Body: body + fmt.Sprintf("\n%d", i),
+			Body:        body + fmt.Sprintf("\n%d", i),
 			CreatedTime: int64(i), UpdatedTime: int64(1000 + i), MarkupLanguage: 1,
 		}
 		if err := db.UpsertNote(n); err != nil {

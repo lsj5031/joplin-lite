@@ -184,14 +184,14 @@ type CapabilitiesDoc struct {
 		AllowCreate bool        `json:"allow_create"`
 	} `json:"folders"`
 	Notes struct {
-		CreateInWritableFoldersOnly  bool   `json:"create_in_writable_folders_only"`
-		UpdateOnlyInWritableFolders  bool   `json:"update_only_in_writable_folders"`
-		ReadOnlyHint                 string `json:"read_only_hint,omitempty"`
+		CreateInWritableFoldersOnly bool   `json:"create_in_writable_folders_only"`
+		UpdateOnlyInWritableFolders bool   `json:"update_only_in_writable_folders"`
+		ReadOnlyHint                string `json:"read_only_hint,omitempty"`
 	} `json:"notes"`
 	Tags struct {
-		AllowCreate bool        `json:"allow_create"`
-		Writable    []TagRef    `json:"writable"`
-		ReadOnly    string      `json:"read_only,omitempty"`
+		AllowCreate bool     `json:"allow_create"`
+		Writable    []TagRef `json:"writable"`
+		ReadOnly    string   `json:"read_only,omitempty"`
 	} `json:"tags"`
 }
 

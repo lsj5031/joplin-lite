@@ -146,7 +146,7 @@ func (a *nativeApp) view(c *ui.Context) {
 	// search keeps Cmd/Ctrl+K. With no note open there is nothing to find in,
 	// so the key falls back to the search field.
 	if c.Shortcut(ui.Cmd, ui.KeyF) {
-		a.startFind(c.FocusTakesText())
+		a.startFind()
 	}
 	if c.Shortcut(ui.Cmd, ui.KeyP) || c.Shortcut(ui.Cmd|ui.Shift, ui.KeyP) {
 		a.openPalette()
@@ -486,7 +486,7 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 					Border(0, ui.Transparent).
 					Padding(4, 2).
 					Grow(1)
-		
+
 				if a.focusSearch {
 					in.Focus()
 					a.focusSearch = false
@@ -890,7 +890,7 @@ func (a *nativeApp) notebookOutline(c *ui.Context, t *ui.Theme) {
 
 // startFind opens the note's find bar. With no note on screen it focuses the
 // vault search instead.
-func (a *nativeApp) startFind(textFocused bool) {
+func (a *nativeApp) startFind() {
 	if a.note == nil || (a.narrow && !a.narrowEditor) {
 		a.focusSearch = true
 		a.focusBody = false
@@ -2242,7 +2242,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 				FillWidth().
 				MaxWidth(max(120, a.panes.editor-2*pad)).
 				MinWidth(0)
-							title.Bind(&a.titleFocus)
+			title.Bind(&a.titleFocus)
 			if title.Changed() {
 				a.markDirty()
 			}
@@ -2697,7 +2697,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 		cmds := []paletteEntry{
 			{
 				key: "cmd:find", title: findTitle, subtitle: findSubtitle, shortcut: mod + "F", icon: iconSearch,
-				run: func() { a.paletteOpen = false; a.startFind(false) },
+				run: func() { a.paletteOpen = false; a.startFind() },
 			},
 			{
 				key: "cmd:new-note", title: "New Note", subtitle: "Command", shortcut: mod + "N", icon: iconPlus,

@@ -14,10 +14,10 @@ import (
 func (db *DB) ApplyPulledItem(item any, syncTarget int, raw []byte) error {
 	return db.writeTx(func(ex execer) error {
 		var (
-			id         string
-			itemType   int
-			updated    int64
-			upsertErr  error
+			id        string
+			itemType  int
+			updated   int64
+			upsertErr error
 		)
 
 		switch v := item.(type) {
