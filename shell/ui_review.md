@@ -30,8 +30,8 @@ The direction of the critique is mostly right, with three corrections:
    highlights matches in titles and body passages. The remaining search gap
    is discoverability: what the query covers and which syntax it accepts.
 
-The design spec ("No idle animation") and the Ask UI review (no animation on
-frequent actions) favour text and colour over motion for status feedback.
+The design spec ("No idle animation") favours text and colour over motion for
+status feedback.
 
 ## Feedback Points
 
@@ -138,10 +138,7 @@ Each point has a traceable cause:
    to `text-[18px]`, while `app.css` line 144 sets
    `.note-list > header h2` to 14px. Which one applies depends on the CSS
    cascade. One definition should remain.
-4. Native Ask answers are small. The Ask Markdown body uses `sizeUI` (13)
-   with a 1.5 line height (`shell/ask_markdown.go` lines 27 and 28), well
-   below the 17 used in the editor. Long answers are tiring to read.
-5. No way to see a full title. Neither platform offers a hover or expanded
+4. No way to see a full title. Neither platform offers a hover or expanded
    view of a truncated title.
 
 ## Recommended Changes
@@ -166,7 +163,6 @@ Each point has a traceable cause:
 - Reduce font sizes to three levels (see similar issue 2), keep secondary
   text at 12px or larger, and check contrast on the sage background.
 - Remove the duplicate heading size rule (similar issue 3).
-- Set the Ask answer body to the editor size, or at least 14 to 15px.
 
 ### P3: status and feedback
 

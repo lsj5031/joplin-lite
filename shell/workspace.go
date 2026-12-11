@@ -37,35 +37,19 @@ const minEditorWidth = float32(360)
 // paneWidths are the widths available this frame. Divider preferences survive a
 // smaller window, so expanding it restores the user's layout.
 type paneWidths struct {
-	rail, list, editor, ask float32
+	rail, list, editor float32
 }
 
 func (a *nativeApp) fitPanes(width float32) {
-	wasNarrow := a.narrow
 	a.narrow = width < narrowWidth
-	if !a.ask.open && a.askRailCollapsed && !a.narrow {
-		a.railOpen = true
-		a.askRailCollapsed = false
-	}
 	// The cards sit inside the window's own gap, and the gaps between them are
 	// the resize handles. Both are reserved before the widths split, so the
 	// editor's reading measure matches the card it is drawn in.
 	width -= 2 * cardGap
 	room := width
 	p := paneWidths{list: a.listW}
-	if a.ask.open {
-		room -= cardGap // Ask divider
-		if a.railOpen && (!a.narrow || !wasNarrow) && room-p.list-a.railW-cardGap-a.ask.width < minEditorBesideAsk {
-			a.railOpen = false
-			a.askRailCollapsed = true
-		}
-		askLimit := room - p.list - minEditorWidth
-		a.narrow = a.narrow || askLimit < askMinWidth
-		p.ask = min(a.ask.width, askLimit)
-		room -= p.ask
-	}
 	if a.narrow {
-		a.panes = paneWidths{list: width, editor: width, ask: width}
+		a.panes = paneWidths{list: width, editor: width}
 		return
 	}
 	room -= cardGap // list divider
@@ -111,22 +95,6 @@ func (a *nativeApp) announceWorkspaceStatus(c *ui.Context) {
 	}
 	announce("backup", backup, backup, a.backupErr != "")
 	announce("move", a.moveNotice, a.moveNotice, false)
-	ask := a.ask.err
-	if ask == "" {
-		ask = a.ask.notice
-	}
-	if a.ask.busy {
-		ask = "Ask is working"
-	}
-	if a.ask.announcement != "" {
-		c.Announce(a.ask.announcement)
-		a.ask.announcement = ""
-		a.announcedStatus["ask"] = ask
-	} else {
-		announce("ask", ask, ask, a.ask.err != "")
-	}
-	announce("ask-settings", a.ask.settingsErr+"\n"+a.ask.testNotice,
-		strings.TrimSpace(a.ask.settingsErr+" "+a.ask.testNotice), a.ask.settingsErr != "")
 }
 
 // boolF is a bool as the 0/1 an animation moves by.
@@ -189,9 +157,6 @@ func (a *nativeApp) view(c *ui.Context) {
 	if c.Shortcut(ui.Cmd, ui.KeyComma) {
 		a.openSettings()
 	}
-	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyA) {
-		a.toggleAsk()
-	}
 	if c.Shortcut(ui.Cmd, ui.KeyS) {
 		a.flush()
 	}
@@ -247,7 +212,6 @@ func (a *nativeApp) view(c *ui.Context) {
 			a.syncDetailsOpen = false
 		}
 	})
-	a.askSettingsDialog(c, t)
 	a.savedSearchDialog(c, t)
 	a.conflictDialog(c, t)
 	a.backupDialogs(c, t)
@@ -299,24 +263,9 @@ func (a *nativeApp) view(c *ui.Context) {
 			ui.Column(c.Key("editor-column")).Grow(1).MinWidth(0).Children(func() {
 				a.editorPane(c, t)
 			})
-			if a.ask.open {
-				a.paneSplitter(c, "ask", &a.ask.width, p.ask, askPanelWidth, askMinWidth, min(askMaxWidth, p.ask+spare))
-				// Ask is the fourth card of the row, with the same gap around
-				// it as the three panes.
-				ui.Column(c).Width(p.ask).Shrink(0).Children(func() {
-					a.askPanel(c, a.panes.ask)
-				})
-			}
-		case a.ask.open:
-			// Ask fills the narrow window, so the sync state keeps its own line
-			// below it: a sync failure must never be the pane that folds away.
-			ui.Column(c.Key("single-pane-ask")).Fill().Children(func() {
-				a.askPanel(c, a.panes.ask)
-				a.sidebarFooter(c, t)
-			})
 		default:
-			// Returning from Ask remounts this workspace immediately. Only
-			// switching between its list and editor crossfades the panes.
+			// Only switching between the list and the editor crossfades the
+			// panes.
 			ui.Column(c.Key("single-pane-workspace")).Fill().Children(func() {
 				if a.narrowEditor {
 					a.editorPane(c, t)
@@ -345,22 +294,17 @@ func (a *nativeApp) view(c *ui.Context) {
 func (a *nativeApp) paneSplitter(c *ui.Context, key string, w *float32, actual, def, minW, maxW float32) {
 	split := ui.Column(c.Key("splitter:" + key)).Width(cardGap).Shrink(0).
 		Cursor(ui.CursorResizeColumn).Focusable().Role(ui.RoleSplitter).
-		Label(map[string]string{"rail": "Notebook pane width", "list": "Note list width", "ask": "Ask pane width"}[key]).
+		Label(map[string]string{"rail": "Notebook pane width", "list": "Note list width"}[key]).
 		Description("Left and Right resize; Home resets the width")
 	step := float32(10)
-	direction := float32(1)
-	if key == "ask" {
-		// Ask is on the right: moving its left divider right narrows it.
-		direction = -1
-	}
 	if dx, _, ok := split.Dragged(); ok {
-		*w = min(max(actual+direction*dx, minW), maxW)
+		*w = min(max(actual+dx, minW), maxW)
 	}
 	if split.Shortcut(0, ui.KeyLeft) {
-		*w = min(max(actual-direction*step, minW), maxW)
+		*w = min(max(actual-step, minW), maxW)
 	}
 	if split.Shortcut(0, ui.KeyRight) {
-		*w = min(max(actual+direction*step, minW), maxW)
+		*w = min(max(actual+step, minW), maxW)
 	}
 	if split.DoubleClicked() || split.Shortcut(0, ui.KeyHome) {
 		*w = min(max(def, minW), maxW)
@@ -389,7 +333,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 		if bar.Height > headerH {
 			headerH = bar.Height
 		}
-		// Drop the Ask label on narrow lists and at enlarged text sizes.
+		// Use the compact action row on narrow lists and at enlarged text sizes.
 		compact := designPreferences.TextScale > 1.2 || a.panes.list < listWidth
 		ui.Column(c).Padding(0, 0, 4, 0).Gap(4).Children(func() {
 			ui.Row(c).Height(headerH).Padding(0, 12, 0, leftPad).Gap(4).
@@ -451,21 +395,12 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 	})
 }
 
-// noteToolbarActions keeps New note primary and Ask secondary at both widths.
+// noteToolbarActions keeps New note primary at both widths.
 func (a *nativeApp) noteToolbarActions(c *ui.Context, compact bool) {
 	create := primaryAction(c.Key("top-new-note"), "").Size(28, 28).Padding(0)
 	create.Children(func() { ui.Icon(c, iconPlus).Size(15, 15) })
-	var ask ui.Element
-	if compact {
-		ask = iconButton(c, "top-ask", iconAsk, "Ask", "Ask across your notes (Cmd/Ctrl+Shift+A)")
-	} else {
-		ask = toolbarIconButton(c, "top-ask", iconAsk, "Ask", "Ask", "Ask across your notes (Cmd/Ctrl+Shift+A)")
-	}
 	if create.Label("New note").Tooltip("Create a new note (Cmd/Ctrl+N)").KeyShortcuts(ui.Cmd, ui.KeyN).Clicked() {
 		a.newNote()
-	}
-	if ask.KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA).Clicked() {
-		a.toggleAsk()
 	}
 }
 
@@ -551,7 +486,7 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 					Border(0, ui.Transparent).
 					Padding(4, 2).
 					Grow(1)
-				a.askEditorFocus(in, &a.ask.searchFocus)
+		
 				if a.focusSearch {
 					in.Focus()
 					a.focusSearch = false
@@ -954,15 +889,11 @@ func (a *nativeApp) notebookOutline(c *ui.Context, t *ui.Theme) {
 }
 
 // startFind opens the note's find bar. With no note on screen it focuses the
-// vault search instead. A focused text field that is not the note body keeps
-// the key: in the Ask pane, Cmd/Ctrl+F does nothing there on purpose.
+// vault search instead.
 func (a *nativeApp) startFind(textFocused bool) {
 	if a.note == nil || (a.narrow && !a.narrowEditor) {
 		a.focusSearch = true
 		a.focusBody = false
-		return
-	}
-	if a.ask.open && textFocused {
 		return
 	}
 	a.findOpen = true
@@ -2123,7 +2054,6 @@ func (a *nativeApp) writingBody(c *ui.Context) {
 		// A document should read as one unbroken sheet: the scroll thumb that
 		// hovered the writing column drew a hairline seam inside the card.
 		Scrollbars(false)
-	a.askEditorFocus(editor, &a.ask.bodyFocus)
 	editor.OnPaste(func(text string) bool {
 		if text != "" {
 			return false
@@ -2138,8 +2068,8 @@ func (a *nativeApp) writingBody(c *ui.Context) {
 		return false
 	})
 	if a.focusBody {
-		// Focus, not AutoFocus: the editor is not new when the find bar or
-		// Ask gives it back its place.
+		// Focus, not AutoFocus: the editor is not new when the find bar gives
+		// it back its place.
 		editor.SetTextSelection(0, 0).Focus()
 		a.focusBody = false
 	}
@@ -2312,7 +2242,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 				FillWidth().
 				MaxWidth(max(120, a.panes.editor-2*pad)).
 				MinWidth(0)
-			a.askEditorFocus(title, &a.ask.titleFocus)
+							title.Bind(&a.titleFocus)
 			if title.Changed() {
 				a.markDirty()
 			}
@@ -2795,10 +2725,6 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 					a.paletteOpen = false
 					a.toggleDark()
 				},
-			},
-			{
-				key: "cmd:ask", title: "Ask Across Notes…", subtitle: "Ask", shortcut: mod + "⇧A", icon: iconAsk,
-				run: func() { a.paletteOpen = false; a.toggleAsk() },
 			},
 			{
 				key: "cmd:sync-now", title: "Sync Now", subtitle: "Sync", shortcut: mod + "R", icon: iconSync,

@@ -50,7 +50,6 @@
 | N1 | 原生宽表格只能横向滚动，没有提示 | `shell/native.go` | P0 |
 | N2 | 搜索没有命中高亮 | `shell/workspace.go` | P0 |
 | N3 | 列表标题截断后无法看全文 | `shell/workspace.go` | P1 |
-| N4 | Ask 回答字号偏小 | `shell/ask_markdown.go` | P1 |
 | N5 | 中文回退字重不一致 | `shell/design.go` | P1 |
 | D | 删除 `web/` 及其全部引用 | 见 §2 | 独立执行 |
 | W1 | 浏览器表格溢出 | `web/src/components/EditorPane.tsx` | 删除后作废 |
@@ -124,8 +123,6 @@ bash shell/winres.sh && ls -l shell/rsrc_windows_amd64.syso
 
 ### 2.4 已核对：以下东西不受影响，不要误删
 
-- **CI 不构建 web**：`.github/workflows/ask.yml` 里的 `npm ci` 是 `cd agent` 下的
-  助手包，与 `web/` 无关，保持不变。
 - **`THIRD_PARTY_NOTICES.md` 不会变**：`tools/third-party-notices.mjs` 只清点 Go 包，
   从不读 `web/package.json`。附带结论是 web 的 npm 依赖本来就没进这个文件，而是靠
   `web/license-notices.ts` 单独生成——这也是删除它的又一个理由。
@@ -253,26 +250,6 @@ name.Tooltip(title)
 
 浏览器侧同样处理，见 W3。
 
-### N4 Ask 回答字号（P1）
-
-`shell/ask_markdown.go:27` 的 `FontSize: sizeUI`（13）与正文 17 差距过大，长回答吃力。
-改为 15，并保留 1.5 行高：
-
-```go
-func (a *nativeApp) askMarkdownOptions(c *ui.Context) *markdown.Options {
-    ...
-    a.ask.mdTheme = &markdown.Theme{
-        FontSize:   scaledText(c, 15),
-        LineHeight: 1.55,
-        ...
-    }
-}
-```
-
-需要给 `askMarkdownOptions` 加 `c *ui.Context` 参数（唯一调用点
-`shell/ask_markdown.go:20` 的 `askAnswer` 已经有 `c`）。同理 `shell/ask.go:762`
-的消息正文 `sizeUI` 也可一并提到 15。
-
 ### N5 中文回退（P1）
 
 原生内置的 Overpass 只有拉丁字符，中文走系统回退，所以字重和行高会和拉丁文字不一致
@@ -362,15 +339,13 @@ const cjk = /[\u3400-\u9FFF]/.test(note.body)
    `"Q3 report draft"`，断言 `highlightSpans` 返回三段、中间段带背景色；再在测试器里
    断言命中文字仍然存在（`tt.HasText`）。
 3. **标题 tooltip**：确认 `SingleLine` 截断的标题在悬停时显示全文。
-4. **Ask 字号**：截图对比改前改后。
-5. **浏览器**（如保留）：`cd web && npm run dev`，在 1024px 与 1440px 下打开一篇
+4. **浏览器**（如保留）：`cd web && npm run dev`，在 1024px 与 1440px 下打开一篇
    同时含中文、长 URL、宽表格的笔记，检查表格只在自身容器内滚动、中文行宽不再过窄。
 
 ## 6. 明确不做的事
 
-- 不加保存/新建动画。DESIGN.md 规定"No idle animation"，`docs/ask-ui-review.md`
-  也对高频动作明确不加动效。状态用页脚文字表达（`shell/native.go:2099` 已有
-  "Saving…" / "Saved HH:MM:SS"）。
+- 不加保存/新建动画。DESIGN.md 规定"No idle animation"。状态用页脚文字表达
+  （`shell/native.go:2099` 已有 "Saving…" / "Saved HH:MM:SS"）。
 - 不改原生笔记行高。`rowHeight = 36`（`shell/design.go:174`）与 DESIGN.md 的
   "compact and title-only" 一致，外部反馈里"约 40px 偏高"的数字也与代码不符。
 - 不重排浏览器版的列表密度；如果 `web/` 最终保留，可以单独再议。

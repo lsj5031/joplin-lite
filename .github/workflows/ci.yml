@@ -1,4 +1,4 @@
-name: ask
+name: CI
 
 on:
   # Branches only: a v* tag is built by release.yml from the commit the branch
@@ -10,7 +10,7 @@ on:
 
 # A newer push to the same branch makes the older run pointless to finish.
 concurrency:
-  group: ask-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -26,11 +26,6 @@ jobs:
           cache-dependency-path: |
             go.sum
             shell/go.sum
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: agent/package-lock.json
       - name: Materialize MyGO dependency
         run: bash shell/prepare-mygo.sh
       - name: Root tests
@@ -39,9 +34,3 @@ jobs:
         run: cd shell && go test ./... -count=1
       - name: Build native binary
         run: cd shell && CGO_ENABLED=0 go build -trimpath -tags mygo_noinspector -o ../tmp/joplin-lite .
-      - name: Embedded agent tests
-        run: |
-          cd agent
-          npm ci
-          npm test
-          npm run check:bundle

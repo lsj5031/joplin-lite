@@ -90,7 +90,6 @@ func shortcutGroups() []shortcutGroup {
 			{"New tag", shortcutShiftKey("T")},
 			{"Notebooks sidebar", shortcutKey("\\")},
 			{"Rename notebook or tag", shortcutRenameKey()},
-			{"Ask across notes", shortcutShiftKey("A")},
 			{"Sync now", shortcutKey("R")},
 			{"Settings", shortcutKey(",")},
 		}},

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/lsj5031/joplin-lite/internal/assistant"
 	"github.com/lsj5031/joplin-lite/internal/config"
 	"github.com/lsj5031/joplin-lite/internal/models"
 	"github.com/lsj5031/joplin-lite/service"
@@ -63,18 +62,6 @@ func TestWorkspaceKeyboardSplittersAndRail(t *testing.T) {
 			tt.Key(0, ui.KeyLeft)
 			if app.listW != before-10 {
 				t.Fatal("Left did not resize note list")
-			}
-			app.ask.open = true
-			tt.Frame()
-			tabToWorkspaceControl(t, tt, "Ask pane width")
-			before = app.ask.width
-			tt.Key(0, ui.KeyRight)
-			if app.ask.width != before-10 {
-				t.Fatalf("right-side divider moved in the wrong direction: %v -> %v", before, app.ask.width)
-			}
-			tt.Key(0, ui.KeyLeft)
-			if app.ask.width != before {
-				t.Fatal("opposite arrow did not restore Ask width")
 			}
 			if dir := os.Getenv("WORKSPACE_CAPTURE_DIR"); dir != "" {
 				capture(t, dir, fmt.Sprintf("workspace-keyboard-dark-%v", dark), tt)
@@ -189,25 +176,6 @@ func TestWorkspaceAnnouncesStatusWithoutStreamingNoise(t *testing.T) {
 	app.backupErr = "Could not import: invalid archive"
 	tt.Frame()
 	expect("Could not import: invalid archive")
-	app.ask.busy, app.ask.runID = true, "run-1"
-	tt.Frame()
-	expect("Ask is working")
-	app.applyAskEvent(assistant.Event{Type: "answer.delta", RunID: "run-1", Text: "Partial answer"})
-	tt.Frame()
-	if got := tt.Announcements(); len(got) != 0 {
-		t.Fatalf("streaming answer was announced: %q", got)
-	}
-	app.applyAskEvent(assistant.Event{Type: "run.failed", RunID: "run-1", Message: "Connection lost"})
-	tt.Frame()
-	expect("Ask failed: Connection lost")
-	for _, terminal := range []struct{ event, announcement string }{
-		{"run.completed", "Ask response ready"}, {"run.cancelled", "Ask stopped"},
-	} {
-		app.ask.busy, app.ask.runID = true, "next-run"
-		app.applyAskEvent(assistant.Event{Type: terminal.event, RunID: "next-run"})
-		tt.Frame()
-		expect(terminal.announcement)
-	}
 	// A second edit/save still announces even if it occurs in the same minute.
 	click(t, tt, "Note body")
 	tt.Type(" another edit")

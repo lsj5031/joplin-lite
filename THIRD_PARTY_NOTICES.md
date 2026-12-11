@@ -25,8 +25,6 @@ after dependency updates, and review new or changed license terms.
 - github.com/Broderick-Westrope/pele-go@v0.2.0
 - github.com/JohannesKaufmann/dom@v0.2.0
 - github.com/JohannesKaufmann/html-to-markdown/v2@v2.3.0
-- github.com/MoeForge/moego@v0.1.0-alpha.1
-- github.com/MoeForge/moejs@v0.1.1-0.20261109125924-934171643e14
 - github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.6.10
 - github.com/aws/aws-sdk-go-v2/config@v1.28.8
 - github.com/aws/aws-sdk-go-v2/credentials@v1.17.51
@@ -46,7 +44,6 @@ after dependency updates, and review new or changed license terms.
 - github.com/aws/aws-sdk-go-v2@v1.36.3
 - github.com/aws/smithy-go@v1.22.2
 - github.com/cespare/xxhash/v2@v2.3.0
-- github.com/danieljoos/wincred@v1.2.3
 - github.com/dustin/go-humanize@v1.0.1
 - github.com/ebitengine/purego@v0.11.1
 - github.com/egoist/mygo@v0.11.1
@@ -65,7 +62,6 @@ after dependency updates, and review new or changed license terms.
 - github.com/spf13/cobra@v1.8.1
 - github.com/spf13/pflag@v1.0.5
 - github.com/tetratelabs/wazero@v1.12.0
-- github.com/zalando/go-keyring@v0.2.8
 - go.opentelemetry.io/auto/sdk@v1.2.1
 - go.opentelemetry.io/otel/metric@v1.40.0
 - go.opentelemetry.io/otel/trace@v1.40.0
@@ -3558,10 +3554,6 @@ Applies to: github.com/aws/aws-sdk-go-v2/service/s3@v1.80.1
 
 Source: github.com/aws/aws-sdk-go-v2/service/s3@v1.80.1/LICENSE.txt
 
-Applies to: github.com/MoeForge/moejs@v0.1.1-0.20261109125924-934171643e14
-
-Source: github.com/MoeForge/moejs@v0.1.1-0.20261109125924-934171643e14/LICENSE
-
 Applies to: MingCute icon embedded in MyGO ui/combobox.go (Apache-2.0)
 
 Source: https://raw.githubusercontent.com/Richard9394/MingCute/ca98bb55513a22ff0dab713aaf7870b512944653/LICENSE
@@ -4449,36 +4441,6 @@ Source: github.com/spf13/cobra@v1.8.1/LICENSE.txt
 
 ### Notice 36
 
-Applies to: github.com/MoeForge/moego@v0.1.0-alpha.1
-
-Source: github.com/MoeForge/moego@v0.1.0-alpha.1/LICENSE
-
-~~~text
-MIT License
-
-Copyright (c) 2026 Calcium-Ion
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-~~~
-
-### Notice 37
-
 Applies to: github.com/Broderick-Westrope/pele-go@v0.2.0
 
 Source: github.com/Broderick-Westrope/pele-go@v0.2.0/LICENSE
@@ -4508,7 +4470,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~
 
-### Notice 38
+### Notice 37
 
 Applies to: github.com/egoist/mygo@v0.11.1
 
@@ -4538,7 +4500,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~
 
-### Notice 39
+### Notice 38
 
 Applies to: github.com/go-text/typesetting@v0.3.5
 
@@ -4602,7 +4564,7 @@ For more information, please refer to <https://unlicense.org/>
 ---
 ~~~
 
-### Notice 40
+### Notice 39
 
 Applies to: github.com/klippa-app/go-pdfium@v1.21.6
 
@@ -4632,7 +4594,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~
 
-### Notice 41
+### Notice 40
 
 Applies to: github.com/tetratelabs/wazero@v1.12.0
 
@@ -4842,7 +4804,7 @@ Source: github.com/tetratelabs/wazero@v1.12.0/LICENSE
    limitations under the License.
 ~~~
 
-### Notice 42
+### Notice 41
 
 Applies to: github.com/tetratelabs/wazero@v1.12.0
 
@@ -4853,97 +4815,7 @@ wazero
 Copyright 2020-2023 wazero authors
 ~~~
 
-### Notice 43
-
-Applies to: github.com/danieljoos/wincred@v1.2.3
-
-Source: github.com/danieljoos/wincred@v1.2.3/LICENSE
-
-~~~text
-The MIT License (MIT)
-
-Copyright (c) 2014 Daniel Joos
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-~~~
-
-### Notice 44
-
-Applies to: github.com/zalando/go-keyring@v0.2.8
-
-Source: github.com/zalando/go-keyring@v0.2.8/LICENSE
-
-~~~text
-The MIT License (MIT)
-
-Copyright (c) 2016 Zalando SE
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-~~~
-
-### Notice 45
-
-Applies to: github.com/zalando/go-keyring@v0.2.8
-
-Source: github.com/zalando/go-keyring@v0.2.8/internal/shellescape/LICENSE
-
-~~~text
-The MIT License (MIT)
-
-Copyright (c) 2016 Alessio Treglia
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-~~~
-
-### Notice 46
+### Notice 42
 
 Applies to: Overpass and Overpass Mono fonts
 
@@ -5045,7 +4917,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ~~~
 
-### Notice 47
+### Notice 43
 
 Applies to: Historical Impeccable development tooling (Apache-2.0)
 
@@ -5245,7 +5117,7 @@ Source: https://raw.githubusercontent.com/pbakaus/impeccable/main/LICENSE
    limitations under the License.
 ~~~
 
-### Notice 48
+### Notice 44
 
 Applies to: Historical modern-screenshot development tooling (MIT)
 
@@ -5263,7 +5135,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~
 
-### Notice 49
+### Notice 45
 
 Applies to: TanStack starter source and historical starter artwork (MIT)
 
@@ -5293,7 +5165,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~
 
-### Notice 50
+### Notice 46
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -5504,7 +5376,7 @@ Source: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%
    limitations under the License.
 ~~~
 
-### Notice 51
+### Notice 47
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -5527,7 +5399,7 @@ Source: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%
 //----------------------------------------------------------------------------
 ~~~
 
-### Notice 52
+### Notice 48
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -5754,7 +5626,7 @@ the License, but only in their entirety and only with respect to the Combined
 Software.
 ~~~
 
-### Notice 53
+### Notice 49
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -5786,7 +5658,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~
 
-### Notice 54
+### Notice 50
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -5822,7 +5694,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~
 
-### Notice 55
+### Notice 51
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -6000,7 +5872,7 @@ Legal Terms
 --- end of FTL.TXT ---
 ~~~
 
-### Notice 56
+### Notice 52
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -6051,7 +5923,7 @@ ON AN "AS IS" BASIS, AND THE COPYRIGHT HOLDER HAS NO OBLIGATION TO
 PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 ~~~
 
-### Notice 57
+### Notice 53
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -6628,7 +6500,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~
 
-### Notice 58
+### Notice 54
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -6664,7 +6536,7 @@ Source: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%
 //
 ~~~
 
-### Notice 59
+### Notice 55
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -6933,7 +6805,7 @@ TO DO
 Please send bug reports, offers of help, etc. to jpeg-info@jpegclub.org.
 ~~~
 
-### Notice 60
+### Notice 56
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -7077,7 +6949,7 @@ desirable to choose a license that granted us the same protections for new code
 that were granted to the IJG for code derived from their software.
 ~~~
 
-### Notice 61
+### Notice 57
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -7118,7 +6990,7 @@ Source: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%
  */
 ~~~
 
-### Notice 62
+### Notice 58
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -7261,7 +7133,7 @@ this source code in a product, acknowledgment is not required but would
 be appreciated.
 ~~~
 
-### Notice 63
+### Notice 59
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -7500,7 +7372,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
    limitations under the License.
 ~~~
 
-### Notice 64
+### Notice 60
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 
@@ -7527,7 +7399,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~
 
-### Notice 65
+### Notice 61
 
 Applies to: PDFium Chromium 8111 (embedded WebAssembly)
 

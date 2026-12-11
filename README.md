@@ -84,7 +84,6 @@ Keep those same flags whenever you want to reopen your trial notebook collection
 | Mark as to-do | `Cmd+Shift+D` | `Ctrl+Shift+D` |
 | Delete note* | `Cmd+Shift+Backspace` | `Ctrl+Shift+Backspace` |
 | Sync now | `Cmd+R` | `Ctrl+R` |
-| Ask across notes | `Cmd+Shift+A` | `Ctrl+Shift+A` |
 | Back / Forward in history | `Cmd+[` / `Cmd+]` | `Alt+Left` / `Alt+Right` |
 | Inline rename selected item | `Return` or `F2` | `F2` |
 | Settings | `Cmd+,` | `Ctrl+,` |
