@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"sync"
 	"testing"
@@ -200,7 +201,7 @@ func TestCrashResumeAndWholeBackupPreflight(t *testing.T) {
 	}
 	for _, e := range m.Entries {
 		stat, err := os.Stat(filepath.Join(backup, e.Path[1:]))
-		if err != nil || stat.Mode().Perm() != 0600 {
+		if err != nil || (runtime.GOOS != "windows" && stat.Mode().Perm() != 0600) {
 			t.Fatal("unprotected original backup")
 		}
 	}

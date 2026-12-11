@@ -314,12 +314,3 @@ func replace(path string, data []byte) error {
 	}
 	return syncDir(filepath.Dir(path))
 }
-
-func syncDir(path string) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return f.Sync()
-}

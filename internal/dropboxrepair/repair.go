@@ -47,15 +47,6 @@ type Success struct {
 
 func sha(raw []byte) string { return fmt.Sprintf("%x", sha256.Sum256(raw)) }
 
-func syncDir(dir string) error {
-	f, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return f.Sync()
-}
-
 func save(path string, data []byte) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
