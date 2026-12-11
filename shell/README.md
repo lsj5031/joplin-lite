@@ -380,7 +380,7 @@ PNG per frame at 30 fps (about 26 s). Cut the clip from them with:
 ```sh
 ffmpeg -y -framerate 30 -i ../tmp/ui-audit/demo/%04d.png \
   -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart \
-  ../qa/video/native-workspace.mp4
+  ../tmp/ui-audit/native-workspace.mp4
 ```
 
 `CAPTURE_DIR=../tmp/promo go test -run TestCapturePromo ./` renders the

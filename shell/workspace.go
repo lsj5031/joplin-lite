@@ -217,7 +217,6 @@ func (a *nativeApp) view(c *ui.Context) {
 	a.backupDialogs(c, t)
 	a.commandPalette(c, t)
 	a.shortcutsDialog(c, t)
-	a.uiReviewDialog(c, t)
 
 	if a.confirmDialog(c, "delete-note", dangerTheme, &a.confirmDelete, "Delete note?",
 		"The note is removed from this device and the deletion is queued for the next sync.",

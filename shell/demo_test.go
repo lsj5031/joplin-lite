@@ -20,7 +20,7 @@ import (
 //	CAPTURE_DIR=../tmp/ui-audit go test -run TestCaptureDemo ./shell/
 //	ffmpeg -y -framerate 30 -i ../tmp/ui-audit/demo/%04d.png \
 //	  -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart \
-//	  ../qa/video/native-workspace.mp4
+//	  ../tmp/ui-audit/native-workspace.mp4
 const demoFPS = 30
 
 // demo writes one PNG per frame at 30 frames a second, so holds and the few

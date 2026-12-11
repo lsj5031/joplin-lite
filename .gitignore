@@ -14,9 +14,8 @@
 .DS_Store
 Thumbs.db
 
-# QA scratch (generated databases, logs, pids) and generated demo media
+# QA scratch (generated databases, logs, pids)
 /qa/run/
-/qa/video/
 
 # Local agent tooling and upstream research checkout; not application source.
 /.agents/

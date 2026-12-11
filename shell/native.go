@@ -268,10 +268,6 @@ type nativeApp struct {
 
 	// shortcutsOpen is the keyboard reference dialog (F1 or Cmd/Ctrl+/).
 	shortcutsOpen bool
-	// uiReviewOpen is the Help ▸ UI Review modal; uiReviewMD carries its
-	// Markdown options, built once from the preview's theme.
-	uiReviewOpen bool
-	uiReviewMD   *markdown.Options
 
 	// target is the sync target the status strip's line runs to, set from the
 	// settings once they are known.
@@ -3086,7 +3082,7 @@ func (a *nativeApp) modalOpen() bool {
 	return a.confirmDelete || a.confirmBulkDelete || a.confirmDeleteNotebook ||
 		a.confirmDeleteTag || a.notebookBlocked || a.notebookOpen || a.tagOpen ||
 		a.settingsOpen || a.syncDetailsOpen || a.savedOpen || a.savedDelete != "" ||
-		a.resolveConflict || a.paletteOpen || a.shortcutsOpen || a.uiReviewOpen || a.confirmImport
+		a.resolveConflict || a.paletteOpen || a.shortcutsOpen || a.confirmImport
 }
 
 func (a *nativeApp) menuAction(fn func()) func(*mygo.MenuItem, *mygo.Window) {
@@ -3201,8 +3197,6 @@ func (a *nativeApp) appMenu() *mygo.Menu {
 			Label: "Help",
 			Submenu: []*mygo.MenuItem{
 				{Label: "Keyboard Shortcuts", Accelerator: "CmdOrCtrl+/", Click: do(a.openShortcuts)},
-				mygo.Separator(),
-				{Label: "UI Review", Click: do(a.openUIReview)},
 			},
 		},
 	)
