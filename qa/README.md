@@ -17,6 +17,10 @@ bash qa/s3-e2e.sh
 Read the corresponding guides in `docs/` before running a scenario. Scenario
 profiles and targets belong under `qa/run/`; they are not application profiles.
 
+The WebDAV and Nextcloud targets have no script here: the automated tests use a
+fake WebDAV server, and [docs/webdav-test.md](../docs/webdav-test.md) is the
+manual rehearsal for a real server (two vaults, one disposable folder).
+
 `qa/features.csv` is the machine-readable feature specification, and
 `qa/collect_go.py` maps the Go suites onto it. That script builds both Go
 modules before it runs any test, so a desktop shell that does not compile

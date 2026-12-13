@@ -14,14 +14,16 @@
 #   GOJOPLIN_LISTEN_HOST      Clipper bind host (default: localhost).
 #   AWS_ACCESS_KEY_ID        S3 access key (sync target 8).
 #   AWS_SECRET_ACCESS_KEY    S3 secret key (sync target 8).
+#   GOJOPLIN_WEBDAV_USERNAME WebDAV user (sync target 6) or Nextcloud user (target 5).
+#   GOJOPLIN_WEBDAV_PASSWORD WebDAV / Nextcloud password or app password.
 #   OTEL_EXPORTER_OTLP_ENDPOINT  OTLP tracing endpoint.
 #   GOJOPLIN_TRACING_*       Override tracing settings.
 #   GOJOPLIN_METRICS_*       Override metrics settings.
 #   GOJOPLIN_MCP_ALLOW_*     Override MCP allow-list.
 
 sync:
-  # Required. 2 = file system (local folder, for interop tests), 7 = Dropbox,
-  # 8 = S3, 9 = Joplin Server.
+  # Required. 2 = file system (local folder, for interop tests), 5 = Nextcloud,
+  # 6 = WebDAV, 7 = Dropbox, 8 = S3, 9 = Joplin Server.
   # S3 support is compiled in only with `go build -tags s3`; the default build
   # is Dropbox/Server-only so it does not link the aws-sdk-go-v2 tree.
   target: 7
@@ -29,6 +31,14 @@ sync:
   # Required when target is 2. This is the same folder Joplin desktop uses
   # for its File system sync target (settings key sync.2.path).
   local_dir: ""
+
+  # Required when target is 5 (Nextcloud) or 6 (WebDAV). Use the folder that
+  # already exists on the server; the app writes its files inside it. A wrong
+  # or empty folder looks like an empty library.
+  webdav:
+    url: "https://cloud.example.com/remote.php/dav/files/alice/Joplin"
+    username: "${GOJOPLIN_WEBDAV_USERNAME}"
+    password: "${GOJOPLIN_WEBDAV_PASSWORD}"
 
   # Required when target is 8. Credentials from env: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
   s3:
