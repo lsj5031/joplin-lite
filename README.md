@@ -122,8 +122,8 @@ On **macOS**, you can also configure a remembered Finder launch file (`~/Library
 | --- | --- | --- |
 | **Dropbox** | Config file / existing credentials | Used daily on macOS & Windows with encrypted libraries; interoperates with official Joplin mobile & desktop |
 | **Joplin Server** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and end-to-end encrypted (E2EE) integration tests |
-| **WebDAV** (target 6) | Config file (`sync.6.*`) | Tested against a fake WebDAV server; see the [live rehearsal guide](docs/webdav-test.md) |
-| **Nextcloud** (target 5) | Config file (`sync.5.*`) | Same folder backend as WebDAV; one live rehearsal still to be recorded |
+| **WebDAV** (target 6) | Config file (`sync.6.*`) | Fake-server tests plus an end-to-end run against a local WebDAV server (rclone); see the [rehearsal guide](docs/webdav-test.md) |
+| **Nextcloud** (target 5) | Config file (`sync.5.*`) | Same folder backend as WebDAV; exercised through the Nextcloud folder URL, a real Nextcloud server is still untested |
 | **Local folder** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and E2EE round-trip integration tests |
 | **Amazon S3 / S3-compatible** | Config file (build with `-tags s3`) | Integration-tested; omitted from standard prebuilt downloads to keep binaries small |
 
@@ -146,7 +146,7 @@ Joplin Lite can use the same WebDAV or Nextcloud folder that official Joplin alr
    ```
 
    An existing Joplin `settings.json` also works as it is: `sync.6.url` (or the `sync.6.path` key Joplin writes), `sync.6.username` and `sync.6.password` are read, and `sync.5.*` for target 5.
-3. **Type the folder path exactly.** The app only looks inside the folder you name. A path that is empty, misspelled or one level too high looks like a library with no notes: the next sync then treats your local notes as deleted remotely, and an upload could put them above the folder you meant.
+3. **Type the folder path exactly.** The app only looks inside the folder you name. A folder that is not there stops the sync with `does not exist (status 404)` and writes nothing. A folder you name by mistake that does exist gets a copy of your notes, so the library shows up in the wrong place. If a folder you already synced loses its files, the next sync takes the remote as emptied and removes those notes locally (`pruned stale local items` in the log), so keep a backup.
 4. **Connect on a copy first.** Open a backup profile with `-no-sync`, confirm the notes you expect are there, then let one sync run with the WebDAV target and check the folder on the server.
 
 Nextcloud users normally need an **app password** (Settings ▸ Security ▸ App passwords) rather than the account password. Plain `http://` works, but use `https://` for anything that leaves your machine.

@@ -33,7 +33,7 @@ Keep the vault disposable too:
 ```sh
 go build -o gojoplin .
 GOJOPLIN_WEBDAV_USERNAME=alice GOJOPLIN_WEBDAV_PASSWORD=... \
-  ./gojoplin sync --config rehearsal.yaml --data-dir /tmp/webdav-vault
+  GOJOPLIN_DATA_DIR=/tmp/webdav-vault ./gojoplin sync --config rehearsal.yaml
 ```
 
 ## 3. Check the server side
@@ -68,3 +68,30 @@ GOJOPLIN_WEBDAV_USERNAME=alice GOJOPLIN_WEBDAV_PASSWORD=... \
 Delete the rehearsal folder from the server when the run is finished. Nothing
 in `qa/` depends on a live WebDAV server, and the automated suite never
 contacts one.
+
+## 5. Results of a local rehearsal (rclone serve webdav)
+
+One full rehearsal ran against `rclone serve webdav` (v1.76.1, Windows) on a
+folder on the same machine: two vaults, one notebook, two notes, a 25 MB
+attachment, a delete, a conflicting edit, a repeated sync, a missing folder, an
+empty folder, and the lock path. What that server did, which matters when you
+pick another one:
+
+* `MKCOL` on a folder that already exists answers `201`, not `405`. The backend
+  accepts both.
+* Files carry an `ETag`; collections do not.
+* `If-Match` and `If-None-Match` are **ignored**: a `PUT` with a stale
+  `If-Match` answers `201` and rewrites the file. The app still sends
+  `If-None-Match: *` for a new lock and `If-Match` for a refresh or a delete,
+  but this server cannot refuse a stale write. On such a server a lock only
+  helps the clients that respect it. The app warns only when a server sends no
+  `ETag` at all, so a server like this one cannot be detected from the client.
+* `Last-Modified` has one-second resolution. The two-second overlap makes the
+  newest items read again on each pass; the apply step drops them.
+* A foreign EXCLUSIVE lock refuses the pass (`sync target has an active
+  exclusive lock`). A stale SYNC lock file left behind does not block the next
+  sync.
+* rclone caches directory listings for five minutes by default, which hides
+  files written outside rclone. Start it with `--dir-cache-time 100ms` when you
+  also check the folder from a shell.
+
