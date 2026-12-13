@@ -84,17 +84,17 @@ func TestNativeDraftSurvivesWriteFailure(t *testing.T) {
 }
 
 func TestNativeSettingsReselectOpeningTarget(t *testing.T) {
-	for _, target := range []int{5, 6, 7, 8} {
+	for _, target := range []int{targetNextcloud, targetWebDAV, targetDropbox, targetS3} {
 		t.Run(targetLabel(target), func(t *testing.T) {
 			a, _ := openNativeTestApp(t)
 			a.loadSettings = func() desktopSettings { return desktopSettings{Target: target} }
 			a.openSettings()
 			tt := ui.NewTester(a.view, 1200, 800)
-			click(t, tt, "Off")
+			chooseTarget(t, tt, "Off")
 			if a.settings.Target != targetOff {
 				t.Fatal("Off not selected")
 			}
-			click(t, tt, targetLabel(target))
+			chooseTarget(t, tt, targetLabel(target))
 			if a.settings.Target != target {
 				t.Fatal("could not restore opening target")
 			}

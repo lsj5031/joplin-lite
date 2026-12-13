@@ -387,10 +387,11 @@ func TestNativeSettingsProtectPasswordsAndKeepActionsVisible(t *testing.T) {
 	}
 }
 
-// TestNativeSettingsWebDAVFitsTheWindow draws the Nextcloud form, the widest
-// of the new targets, at the review size and at a narrow width. Every target
-// segment and action stays inside the window, and the password stays hidden.
-func TestNativeSettingsWebDAVFitsTheWindow(t *testing.T) {
+// TestNativeSettingsTargetPickerFitsTheWindow draws the Nextcloud form and its
+// open Sync target list at the review size and at a narrow width: the closed
+// picker, all seven options, the folder fields and the actions stay inside the
+// window, and the password stays hidden.
+func TestNativeSettingsTargetPickerFitsTheWindow(t *testing.T) {
 	registerFonts()
 	app, _ := openNativeTestApp(t)
 	app.loadSettings = func() desktopSettings {
@@ -410,15 +411,22 @@ func TestNativeSettingsWebDAVFitsTheWindow(t *testing.T) {
 	}{
 		{"1280x800-settings-nextcloud", 1280, 800},
 		{"960x640-settings-nextcloud", 960, 640},
+		// 900x600 is the smallest window the app opens (main.go's MinWidth and
+		// MinHeight), so the list has to fit there too.
+		{"900x600-settings-nextcloud", 900, 600},
 	} {
 		tt := ui.NewTester(app.view, size.w, size.h)
 		tt.Advance(300 * time.Millisecond)
-		for _, label := range []string{"Off", "File system", "Joplin Server", "WebDAV", "Nextcloud", "Save settings", "Cancel settings"} {
+		// Closed: the control reads the target in effect.
+		if _, ok := tt.AccessByRole(ui.RolePopUpButton, "Sync target"); !ok {
+			t.Fatalf("no Sync target picker at %s: %v", size.name, tt.Texts())
+		}
+		if !tt.HasText("Nextcloud") {
+			t.Fatalf("the closed picker does not read Nextcloud at %s: %v", size.name, tt.Texts())
+		}
+		for _, label := range []string{"Save settings", "Cancel settings"} {
 			r, ok := tt.Find(label)
-			if !ok {
-				t.Fatalf("%s is missing at %s: %v", label, size.name, tt.Texts())
-			}
-			if r.X < 0 || r.X+r.W > float32(size.w) || r.Y < 0 || r.Y+r.H > float32(size.h) {
+			if !ok || r.X < 0 || r.X+r.W > float32(size.w) || r.Y < 0 || r.Y+r.H > float32(size.h) {
 				t.Fatalf("%s is outside the window at %s: %#v", label, size.name, r)
 			}
 		}
@@ -428,6 +436,29 @@ func TestNativeSettingsWebDAVFitsTheWindow(t *testing.T) {
 		if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
 			capture(t, dir, size.name, tt)
 		}
+
+		// Open: all seven options read, each whole, none of them off the window.
+		openTargetPicker(t, tt)
+		if options := targetOptions(tt); len(options) != len(allSyncTargets) {
+			t.Fatalf("the list at %s shows %v, want %d targets", size.name, options, len(allSyncTargets))
+		}
+		for _, info := range tt.AccessAll() {
+			if info.Role != ui.RoleOption || info.Bounds.W == 0 {
+				continue
+			}
+			b := info.Bounds
+			if b.X < 0 || b.X+b.W > float32(size.w) || b.Y < 0 || b.Y+b.H > float32(size.h) {
+				t.Fatalf("option %s runs outside %s: %#v", info.Name, size.name, b)
+			}
+			if b.H < 24 {
+				t.Fatalf("option %s is clipped at %s: %#v", info.Name, size.name, b)
+			}
+		}
+		if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
+			capture(t, dir, size.name+"-targets", tt)
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
 
 		// The folder fields may start below the fold; they must scroll in.
 		for i := 0; i < 4; i++ {
@@ -442,8 +473,10 @@ func TestNativeSettingsWebDAVFitsTheWindow(t *testing.T) {
 				t.Fatalf("%s does not scroll into view at %s: %#v", label, size.name, r)
 			}
 		}
+		// A fresh dialog for the next size, with its scroll back at the top.
+		app.settingsOpen = false
+		app.openSettings()
 	}
-	click(t, ui.NewTester(app.view, 1280, 800), "Cancel")
 }
 
 func TestNativeHistoryClearsUnrelatedTag(t *testing.T) {

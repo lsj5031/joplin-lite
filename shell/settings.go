@@ -33,17 +33,26 @@ const (
 )
 
 // Sync targets the native dialog can configure. Dropbox (7) and S3 (8) need an
-// OAuth app or bucket credentials, so they stay config-file work: a vault
-// already configured for them keeps that target and the dialog says so.
-// WebDAV (6) and Nextcloud (5) share one folder, so they share one stored set
-// of URL and credentials under the desktop.sync.webdav.* keys.
+// OAuth app or bucket credentials, so they stay config-file work: the dialog
+// names them and keeps whatever the file holds. WebDAV (6) and Nextcloud (5)
+// share one folder, so they share one stored set of URL and credentials under
+// the desktop.sync.webdav.* keys.
 const (
 	targetOff       = 0
 	targetFolder    = 2
 	targetNextcloud = 5
 	targetWebDAV    = 6
+	targetDropbox   = 7
+	targetS3        = 8
 	targetServer    = 9
 )
+
+// allSyncTargets is every target the dialog offers, in the order it shows them.
+// It never changes: an option that came and went with the current value left
+// Dropbox and S3 impossible to choose.
+var allSyncTargets = []int{
+	targetOff, targetFolder, targetServer, targetWebDAV, targetNextcloud, targetDropbox, targetS3,
+}
 
 // desktopSettings is the settings the native workspace can change without
 // editing a config file.
@@ -223,7 +232,7 @@ func (s desktopSettings) validate() error {
 		if strings.TrimSpace(s.WebDAVURL) == "" {
 			return fmt.Errorf("enter the %s folder URL", targetLabel(s.Target))
 		}
-	case 7, 8:
+	case targetDropbox, targetS3:
 		// Configured in the file (OAuth app / bucket); the dialog keeps it.
 	default:
 		return fmt.Errorf("sync target %d cannot be configured here", s.Target)
@@ -232,6 +241,15 @@ func (s desktopSettings) validate() error {
 		return fmt.Errorf("the clipper token cannot be empty")
 	}
 	return nil
+}
+
+// targetChoiceLabel names a target in the Sync target list. The footer says
+// "Local only" for target 0; the list says Off, the word the dialog uses.
+func targetChoiceLabel(target int) string {
+	if target == targetOff {
+		return "Off"
+	}
+	return targetLabel(target)
 }
 
 // targetLabel names a target for the dialog and the footer.

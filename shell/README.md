@@ -315,12 +315,16 @@ when ("retrying at 15:05"); failures that need the user wait for the ten-minute
 pass or **Sync now**.
 
 **Settings** groups **Appearance** (`Light` or `Dark`, and the Oklab gradient
-backdrop `Sage`, `Linen`, `Mist`, or `Kero`) above **Synchronization** (off,
-file system folder, WebDAV folder URL/username/password, Nextcloud folder
-URL/username/password, or Joplin Server URL/email/password), then the clipper
-API token (**Regenerate** mints a new one). WebDAV and Nextcloud share one
-folder and one set of credentials; a Nextcloud profile also shows the URL shape
-and points at an app password. The E2EE master-password card appears
+backdrop `Sage`, `Linen`, `Mist`, or `Kero`) above **Synchronization**. Its
+**Sync target** is a list of all seven targets, in a fixed order — Off, File
+system, Joplin Server, WebDAV, Nextcloud, Dropbox and S3 — so a target is never
+hidden; the closed control always reads the one in effect. Below it sit that
+target's fields: a folder for File system, URL/email/password for Joplin Server,
+folder URL/username/password for WebDAV and Nextcloud, and one muted line for
+Dropbox and S3, which the config file sets and the dialog leaves alone. WebDAV
+and Nextcloud share one folder and one set of credentials; a Nextcloud profile
+also shows the URL shape and points at an app password. Then comes the clipper
+API token (**Regenerate** mints a new one). The E2EE master-password card appears
 once a sync target is set, since a local-only vault has nothing to encrypt. Values are stored in the vault's local
 `key_values` table — never in the config file, which may be Joplin desktop's
 `settings.json` — and are applied on save: the clipper accepts only the new

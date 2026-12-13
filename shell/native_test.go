@@ -943,7 +943,7 @@ func TestNativeAppNewNote(t *testing.T) {
 }
 
 // TestNativeSettingsDAV opens Settings on a vault already on target 5 or 6: the
-// segment names it, and its folder fields hold the loaded values.
+// closed picker names it, and its folder fields hold the loaded values.
 func TestNativeSettingsDAV(t *testing.T) {
 	for target, name := range map[int]string{5: "Nextcloud", 6: "WebDAV"} {
 		t.Run(name, func(t *testing.T) {
@@ -955,9 +955,8 @@ func TestNativeSettingsDAV(t *testing.T) {
 			if err := tt.Click("Settings"); err != nil {
 				t.Fatal(err)
 			}
-			labels, targets := app.settingsTargets()
-			if targets[app.settingsPick] != target || labels[app.settingsPick] != name {
-				t.Fatalf("selected %q, want %q", labels[app.settingsPick], name)
+			if !tt.HasText(name) {
+				t.Fatalf("the picker does not show %q: %v", name, tt.Texts())
 			}
 			if r, ok := tt.Find(name + " folder URL"); !ok || r.H < 20 {
 				t.Fatalf("missing folder field: %#v %v", r, tt.Texts())
@@ -966,6 +965,162 @@ func TestNativeSettingsDAV(t *testing.T) {
 				t.Fatalf("draft URL = %q, want the loaded one", app.settings.WebDAVURL)
 			}
 		})
+	}
+}
+
+// openTargetPicker presses the Sync target control, which opens its list.
+func openTargetPicker(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	trigger, ok := tt.AccessByRole(ui.RolePopUpButton, "Sync target")
+	if !ok || trigger.Bounds.W == 0 {
+		t.Fatalf("no Sync target picker: %#v %v", trigger.Bounds, tt.Texts())
+	}
+	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+	tt.Frame()
+}
+
+// chooseTarget opens the picker and presses one target by name.
+func chooseTarget(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	openTargetPicker(t, tt)
+	option, ok := tt.AccessByRole(ui.RoleOption, name)
+	if !ok || option.Bounds.H < 20 {
+		t.Fatalf("no %q option in the Sync target list: %#v", name, option.Bounds)
+	}
+	tt.ClickAt(option.Bounds.X+option.Bounds.W/2, option.Bounds.Y+option.Bounds.H/2)
+	tt.Frame()
+}
+
+// targetOptions returns the names of the Sync target list's options, as drawn.
+func targetOptions(tt *ui.Tester) []string {
+	var names []string
+	for _, info := range tt.AccessAll() {
+		if info.Role == ui.RoleOption && info.Bounds.W > 0 {
+			names = append(names, info.Name)
+		}
+	}
+	return names
+}
+
+// TestNativeTargetPickerListsEveryTarget opens the list on a vault on Off and
+// on one on S3: all seven targets are there, each once, whatever is in effect.
+func TestNativeTargetPickerListsEveryTarget(t *testing.T) {
+	for _, current := range []int{targetOff, targetS3} {
+		t.Run(targetLabel(current), func(t *testing.T) {
+			app, _ := openNativeTestApp(t)
+			app.loadSettings = func() desktopSettings {
+				return desktopSettings{Target: current, APIToken: "token-1"}
+			}
+			tt := ui.NewTester(app.view, 1280, 800)
+			click(t, tt, "Settings")
+			openTargetPicker(t, tt)
+
+			got := targetOptions(tt)
+			if len(got) != len(allSyncTargets) {
+				t.Fatalf("options = %v, want %d", got, len(allSyncTargets))
+			}
+			for _, target := range allSyncTargets {
+				count := 0
+				for _, name := range got {
+					if name == targetChoiceLabel(target) {
+						count++
+					}
+				}
+				if count != 1 {
+					t.Fatalf("%s appears %d times in %v", targetChoiceLabel(target), count, got)
+				}
+			}
+		})
+	}
+}
+
+// TestNativeTargetPickerKeyboard chooses with the keys alone: Escape closes the
+// list, the arrows open it and move, and Enter chooses.
+func TestNativeTargetPickerKeyboard(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.loadSettings = func() desktopSettings { return desktopSettings{Target: targetOff, APIToken: "token-1"} }
+	tt := ui.NewTester(app.view, 1280, 800)
+	click(t, tt, "Settings")
+
+	openTargetPicker(t, tt)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleOption, "WebDAV"); ok {
+		t.Fatal("Escape left the Sync target list open")
+	}
+
+	tt.Key(0, ui.KeyDown) // opens the list on the choice
+	tt.Frame()
+	tt.Key(0, ui.KeyDown) // File system
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if app.settings.Target != targetFolder {
+		t.Fatalf("target after the keys = %d, want File system", app.settings.Target)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleOption, "File system"); ok {
+		t.Fatal("Enter left the Sync target list open")
+	}
+}
+
+// TestNativeTargetPickerOffHidesFields picks Off after WebDAV: its folder
+// fields go away and no other target's fields show.
+func TestNativeTargetPickerOffHidesFields(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{Target: targetWebDAV, APIToken: "token-1", WebDAVURL: "https://dav.example.invalid/Joplin"}
+	}
+	app.openSettings()
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	if _, ok := tt.Find("WebDAV folder URL"); !ok {
+		t.Fatal("the WebDAV fields did not show")
+	}
+
+	chooseTarget(t, tt, "Off")
+	if app.settings.Target != targetOff {
+		t.Fatalf("target after Off = %d", app.settings.Target)
+	}
+	for _, label := range []string{"WebDAV folder URL", "Sync folder path", "Joplin Server URL"} {
+		if _, ok := tt.Find(label); ok {
+			t.Fatalf("%s still shows with Off", label)
+		}
+	}
+	if !tt.HasText("Notes stay on this device; nothing is sent anywhere.") {
+		t.Fatal("Off does not say the notes stay on this device")
+	}
+}
+
+// TestNativeTargetPickerKeepsConfiguredS3 opens a vault already on S3: the
+// picker names it, the dialog says the config file holds it, and saving keeps
+// it rather than wiping it.
+func TestNativeTargetPickerKeepsConfiguredS3(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.loadSettings = func() desktopSettings { return desktopSettings{Target: targetS3, APIToken: "token-1"} }
+	var applied []desktopSettings
+	app.applySettings = func(s desktopSettings) error {
+		if err := s.validate(); err != nil {
+			return err
+		}
+		applied = append(applied, s)
+		return nil
+	}
+	app.openSettings()
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	if !tt.HasText("S3") {
+		t.Fatalf("the picker does not show S3: %v", tt.Texts())
+	}
+	if !tt.HasText("S3 is set in the config file; this dialog keeps it.") {
+		t.Fatalf("the dialog does not say where S3 lives: %v", tt.Texts())
+	}
+
+	click(t, tt, "Save")
+	if len(applied) != 1 {
+		t.Fatalf("applied %d times, want 1 (error %q)", len(applied), app.settingsErr)
+	}
+	if got := applied[0]; got.Target != targetS3 {
+		t.Fatalf("save changed the S3 target: %+v", got)
 	}
 }
 
@@ -1001,9 +1156,7 @@ func TestNativeSettingsDialog(t *testing.T) {
 		t.Fatalf("draft token = %q, want the loaded one", app.settings.APIToken)
 	}
 
-	if err := tt.Click("File system"); err != nil {
-		t.Fatalf("choose File system: %v", err)
-	}
+	chooseTarget(t, tt, "File system")
 	if app.settings.Target != targetFolder {
 		t.Fatalf("target after choosing File system = %d", app.settings.Target)
 	}
@@ -1028,9 +1181,7 @@ func TestNativeSettingsDialog(t *testing.T) {
 	if err := tt.Click("Settings"); err != nil {
 		t.Fatalf("reopen Settings: %v", err)
 	}
-	if err := tt.Click("Joplin Server"); err != nil {
-		t.Fatalf("choose Joplin Server: %v", err)
-	}
+	chooseTarget(t, tt, "Joplin Server")
 	if app.settings.Target != targetServer {
 		t.Fatalf("target after choosing Joplin Server = %d", app.settings.Target)
 	}
@@ -1094,7 +1245,7 @@ func TestNativeSettingsWebDAV(t *testing.T) {
 
 	tt := ui.NewTester(app.view, 1280, 800)
 	click(t, tt, "Settings")
-	click(t, tt, "WebDAV")
+	chooseTarget(t, tt, "WebDAV")
 	if app.settings.Target != targetWebDAV {
 		t.Fatalf("target after choosing WebDAV = %d", app.settings.Target)
 	}
@@ -1146,7 +1297,7 @@ func TestNativeSettingsWebDAV(t *testing.T) {
 	}
 
 	// Nextcloud is the same folder protocol with its own URL shape and hint.
-	click(t, tt, "Nextcloud")
+	chooseTarget(t, tt, "Nextcloud")
 	if app.settings.Target != targetNextcloud {
 		t.Fatalf("target after choosing Nextcloud = %d", app.settings.Target)
 	}
@@ -1181,11 +1332,11 @@ func TestNativeSettingsOpensConfiguredWebDAVProfile(t *testing.T) {
 			}
 
 			app.openSettings()
-			_, targets := app.settingsTargets()
-			if app.settingsPick < 0 || app.settingsPick >= len(targets) || targets[app.settingsPick] != target {
-				t.Fatalf("dialog opened on segment %d (%v), want %s", app.settingsPick, targets, targetLabel(target))
-			}
 			tt := ui.NewTester(app.view, 1280, 800)
+			tt.Frame()
+			if !tt.HasText(targetLabel(target)) {
+				t.Fatalf("the picker does not open on %s: %v", targetLabel(target), tt.Texts())
+			}
 			if _, ok := tt.Find(targetLabel(target) + " folder URL"); !ok {
 				t.Fatalf("the dialog did not show the folder fields: %v", tt.Texts())
 			}

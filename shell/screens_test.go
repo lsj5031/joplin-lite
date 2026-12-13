@@ -669,6 +669,13 @@ func TestCaptureScreens(t *testing.T) {
 	app.openSettings()
 	tt.Advance(220 * time.Millisecond)
 	capture(t, dir, "14-settings-webdav", tt)
+
+	// The Sync target list open, where every target is one line away.
+	openTargetPicker(t, tt)
+	tt.Advance(220 * time.Millisecond)
+	capture(t, dir, "14-settings-targets", tt)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
 	app.settingsOpen = false
 	app.loadSettings = nil
 

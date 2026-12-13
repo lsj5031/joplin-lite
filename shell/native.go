@@ -181,12 +181,10 @@ type nativeApp struct {
 	moveFilter    string
 	conflictCount int
 
-	// settings is the dialog's draft; settingsPick indexes the target segment
-	// (the labels and targets come from settingsTargets).
+	// settings is the dialog's draft; the Sync target picker writes its field.
 	settingsOpen    bool
 	syncDetailsOpen bool
 	settings        desktopSettings
-	settingsPick    int
 	settingsErr     string
 	settingsReveal  bool
 	settingsCopied  bool
@@ -2128,31 +2126,48 @@ func (a *nativeApp) openSettings() {
 	a.settingsErr = ""
 	a.settingsReveal = false
 	a.settingsCopied = false
-	a.settingsPick = 0
 	a.target, a.targetSet = a.settings.Target, true
-	_, targets := a.settingsTargets()
-	for i, target := range targets {
-		if target == a.settings.Target {
-			a.settingsPick = i
-			break
-		}
-	}
 	a.settingsOpen = true
 }
 
-// settingsTargets is the segments the dialog offers. WebDAV and Nextcloud are
-// configurable here; Dropbox and S3 stay config-file work, but the target the
-// dialog opened on keeps its segment, so it stays selectable while the user
-// tries another one.
-func (a *nativeApp) settingsTargets() ([]string, []int) {
-	labels := []string{"Off", "File system", "Joplin Server", "WebDAV", "Nextcloud"}
-	targets := []int{targetOff, targetFolder, targetServer, targetWebDAV, targetNextcloud}
-	for _, target := range targets {
-		if target == a.target {
-			return labels, targets
-		}
+// syncTargetPicker is the Sync target control: a field-like button showing the
+// target in effect, which opens a list of all seven. A segmented row holds two
+// or three choices, not seven, and the old one showed Dropbox and S3 only when
+// they were already set, so nobody could choose them. MyGO's select gives the
+// keys: the arrows open it and move, Enter or Space chooses, Escape closes, and
+// the closed control always reads the choice.
+func (a *nativeApp) syncTargetPicker(c *ui.Context) {
+	sel := ui.SelectBase(c.Key("settings-target"), &a.settings.Target)
+	trigger := sel.Trigger.Height(32).Padding(4, 10).Gap(8).Width(454).
+		AlignItems(ui.Center).Label("Sync target").Background(paperRaised).Radius(radiusControl)
+	if sel.Open() || sel.Trigger.Focused() {
+		trigger.Border(1, hairlineStrong)
+	} else {
+		trigger.Border(1, hairline)
 	}
-	return append(labels, targetLabel(a.target)), append(targets, a.target)
+	trigger.Children(func() {
+		ui.Text(c, targetChoiceLabel(a.settings.Target)).FontSize(scaledText(c, 13)).TextColor(inkNavy).
+			Grow(1).MinWidth(0).SingleLine()
+		ui.Icon(c, iconChevronDown).Size(12, 12).TextColor(inkSoft).Shrink(0)
+	})
+	sel.Popup(func(panel ui.Element) {
+		panel.Padding(4).Gap(2).Width(454).Background(paperRaised).
+			Border(1, hairlineStrong).Radius(radiusControl).Shadow(0, 10, 30, 0, shadowPopover)
+		for _, target := range allSyncTargets {
+			item := sel.Item(target).Height(30).Padding(4, 10).Radius(radiusControl).
+				Gap(8).AlignItems(ui.Center).Label(targetChoiceLabel(target))
+			if item.Highlighted() {
+				item.Background(violet.Alpha(0.16))
+			}
+			item.Children(func() {
+				ui.Text(c, targetChoiceLabel(target)).FontSize(scaledText(c, 13)).TextColor(inkNavy).
+					Grow(1).MinWidth(0).SingleLine()
+				if target == a.settings.Target {
+					ui.Icon(c, iconCheck).Size(13, 13).TextColor(routeBlue).Shrink(0)
+				}
+			})
+		}
+	})
 }
 
 // submitSettings validates and applies the draft. The backend persists it and
@@ -2235,13 +2250,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 					ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold()
 					label(c, "Sync target")
 
-					labels, targets := a.settingsTargets()
-					// Natural segment widths, not equal ones: five targets share
-					// this row, and an equal share would break "Joplin Server"
-					// across two lines.
-					if segmentedChoice(c, "settings-target", "Sync target", false, &a.settingsPick, labels...) {
-						a.settings.Target = targets[a.settingsPick]
-					}
+					a.syncTargetPicker(c)
 
 					switch a.settings.Target {
 					case targetFolder:
@@ -2286,8 +2295,8 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 							ui.Text(c, "An app password from Nextcloud ▸ Settings ▸ Security is the one to use here.").
 								FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 						}
-					case 7, 8:
-						ui.Text(c, targetLabel(a.settings.Target)+" is configured in the config file; this dialog keeps it.").
+					case targetDropbox, targetS3:
+						ui.Text(c, targetLabel(a.settings.Target)+" is set in the config file; this dialog keeps it.").
 							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 					case targetOff:
 						ui.Text(c, "Notes stay on this device; nothing is sent anywhere.").
