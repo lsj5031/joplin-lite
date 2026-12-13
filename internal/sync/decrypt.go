@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 
 	"github.com/lsj5031/joplin-lite/internal/e2ee"
 	"github.com/lsj5031/joplin-lite/internal/models"
@@ -190,21 +191,29 @@ func decryptResourceBlob(db *store.DB, svc *e2ee.Service, resourceID string) err
 		return err
 	}
 
-	// Write decrypted blob back
-	if err := os.WriteFile(blobPath, decrypted, 0o644); err != nil {
+	// Keep the ciphertext available for retry until all plaintext is on disk.
+	if err := replaceDecryptedBlob(blobPath, decrypted); err != nil {
 		return fmt.Errorf("cannot write decrypted resource blob: %w", err)
 	}
 
-	// Update the resource record
-	resource, err := db.GetResource(resourceID)
+	_, err = db.Exec("UPDATE resources SET encryption_blob_encrypted = 0, size = ? WHERE id = ?", len(decrypted), resourceID)
+	return err
+}
+
+func replaceDecryptedBlob(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".decrypt-*")
 	if err != nil {
 		return err
 	}
-	if resource != nil {
-		resource.EncryptionBlobEncrypted = 0
-		resource.Size = int64(len(decrypted))
-		return db.UpsertResource(resource)
+	defer os.Remove(f.Name())
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
 	}
-
-	return nil
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }

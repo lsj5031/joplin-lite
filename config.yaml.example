@@ -24,8 +24,7 @@
 sync:
   # Required. 2 = file system (local folder, for interop tests), 5 = Nextcloud,
   # 6 = WebDAV, 7 = Dropbox, 8 = S3, 9 = Joplin Server.
-  # S3 support is compiled in only with `go build -tags s3`; the default build
-  # is Dropbox/Server-only so it does not link the aws-sdk-go-v2 tree.
+  # S3 support is compiled in only with `go build -tags s3`.
   target: 7
 
   # Required when target is 2. This is the same folder Joplin desktop uses
@@ -33,8 +32,8 @@ sync:
   local_dir: ""
 
   # Required when target is 5 (Nextcloud) or 6 (WebDAV). Use the folder that
-  # already exists on the server; the app writes its files inside it. A wrong
-  # or empty folder looks like an empty library.
+  # already exists on the server. Check the URL carefully. An existing folder
+  # at the wrong address can receive a copy of your notes.
   webdav:
     url: "https://cloud.example.com/remote.php/dav/files/alice/Joplin"
     username: "${GOJOPLIN_WEBDAV_USERNAME}"

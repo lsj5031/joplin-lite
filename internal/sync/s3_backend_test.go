@@ -71,6 +71,12 @@ func (f *fakeS3) ListObjects(_ context.Context, prefix, continuationToken string
 	return page, times, next, nil
 }
 
+func TestS3EmptyChildrenInventory(t *testing.T) {
+	if err := PullMissingItems(newS3Backend(newFakeS3()), testDB(t)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestS3Backend_Locks(t *testing.T) {
 	b := newS3Backend(newFakeS3())
 	f := b.client.(*fakeS3)

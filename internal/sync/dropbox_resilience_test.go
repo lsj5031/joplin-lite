@@ -371,6 +371,36 @@ func TestDropboxEngineLockLease(t *testing.T) {
 	}
 }
 
+func TestDropboxProtectsEditsAfterListing(t *testing.T) {
+	for _, op := range []string{"create", "update", "delete"} {
+		t.Run(op, func(t *testing.T) {
+			b, f, done := newTestDropbox(t)
+			defer done()
+			defer b.BeginSync(t.Context(), testDB(t))()
+			const path = "/item.md"
+			const apiPath = "/api/items/root:/item.md:/content"
+			if op != "create" {
+				f.put(path, []byte("original"))
+			}
+			if _, err := b.Get("/api/items/root:/:/delta"); err != nil {
+				t.Fatal(err)
+			}
+			f.put(path, []byte("peer edit"))
+			var err error
+			if op == "delete" {
+				err = b.Delete(apiPath)
+			} else {
+				err = b.Put(apiPath, []byte("local edit"))
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if err == nil || string(f.files[path]) != "peer edit" {
+				t.Fatalf("peer edit lost or conflict unreported, data=%q err=%v", f.files[path], err)
+			}
+		})
+	}
+}
+
 func TestDropboxAmbiguousMutationKeepsPeerRevision(t *testing.T) {
 	for _, verb := range []string{"add", "update", "delete"} {
 		for _, peer := range []bool{false, true} {

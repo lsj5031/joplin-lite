@@ -37,11 +37,11 @@ func (s *Service) ExportJEX(path string, progress func(done, total int, name str
 		return nil, fmt.Errorf("read tag links: %w", err)
 	}
 
-	tmp := path + ".part"
-	f, err := os.Create(tmp)
+	f, err := os.CreateTemp(filepath.Dir(path), ".jex-*.part")
 	if err != nil {
 		return nil, fmt.Errorf("create archive: %w", err)
 	}
+	tmp := f.Name()
 	bw := bufio.NewWriterSize(f, 1<<20)
 	stats, err := jex.Export(bw, data)
 	if err == nil {

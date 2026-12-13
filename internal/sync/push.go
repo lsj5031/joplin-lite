@@ -1,6 +1,8 @@
 package sync
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -31,6 +33,8 @@ func requireEncryptionKey(db *store.DB, svc *e2ee.Service) error {
 }
 
 // PushChanges uploads local changes, encrypting them when E2EE is configured.
+// Metadata-only items checkpoint the uploaded revision. A save that happens
+// during the PUT must still qualify for the next pass.
 func PushChanges(backend SyncBackend, db *store.DB, e2eeSvc *e2ee.Service) error {
 	if err := requireEncryptionKey(db, e2eeSvc); err != nil {
 		return err
@@ -214,7 +218,7 @@ func pushNotes(backend SyncBackend, db *store.DB, syncTarget int, encryptBeforeP
 			return fmt.Errorf("note %s: %w", id, err)
 		}
 
-		if err := db.UpsertSyncItem(id, models.TypeNote, syncTarget); err != nil {
+		if err := db.UpsertSyncItemAt(id, models.TypeNote, syncTarget, note.UpdatedTime); err != nil {
 			return err
 		}
 		slog.Debug("pushed note", "id", id, "title", note.Title)
@@ -279,7 +283,7 @@ func pushFolders(backend SyncBackend, db *store.DB, syncTarget int, encryptBefor
 			return fmt.Errorf("folder %s: %w", id, err)
 		}
 
-		if err := db.UpsertSyncItem(id, models.TypeFolder, syncTarget); err != nil {
+		if err := db.UpsertSyncItemAt(id, models.TypeFolder, syncTarget, folder.UpdatedTime); err != nil {
 			return err
 		}
 		slog.Debug("pushed folder", "id", id, "title", folder.Title)
@@ -344,7 +348,7 @@ func pushTags(backend SyncBackend, db *store.DB, syncTarget int, encryptBeforePu
 			return fmt.Errorf("tag %s: %w", id, err)
 		}
 
-		if err := db.UpsertSyncItem(id, models.TypeTag, syncTarget); err != nil {
+		if err := db.UpsertSyncItemAt(id, models.TypeTag, syncTarget, tag.UpdatedTime); err != nil {
 			return err
 		}
 		slog.Debug("pushed tag", "id", id, "title", tag.Title)
@@ -406,7 +410,7 @@ func pushNoteTags(backend SyncBackend, db *store.DB, syncTarget int, encryptBefo
 			return fmt.Errorf("note_tag %s: %w", nt.ID, err)
 		}
 
-		if err := db.UpsertSyncItem(nt.ID, models.TypeNoteTag, syncTarget); err != nil {
+		if err := db.UpsertSyncItemAt(nt.ID, models.TypeNoteTag, syncTarget, nt.UpdatedTime); err != nil {
 			return err
 		}
 		slog.Debug("pushed note_tag", "id", nt.ID)
@@ -442,6 +446,38 @@ func serializeNoteTagForSync(nt *models.NoteTag, plain []byte, changed bool, db 
 	return plain
 }
 
+func resourceUploadKey(target int, scope, id string) string {
+	return fmt.Sprintf("sync.resourceUpload.%d.%s.%s", target, scope, id)
+}
+
+// A resource has two independent PUTs. Remember the exact wire data, since
+// encrypted files use fresh randomness and a lost response can hide a commit.
+type resourceUpload struct {
+	Blob, Metadata string
+	PendingBlob    string `json:",omitempty"`
+}
+
+func readResourceUpload(db *store.DB, key string) (resourceUpload, error) {
+	var upload resourceUpload
+	raw, err := db.GetSetting(key)
+	if err == nil && raw != "" {
+		err = json.Unmarshal([]byte(raw), &upload)
+	}
+	return upload, err
+}
+
+func (u resourceUpload) save(db *store.DB, key string) error {
+	data, err := json.Marshal(u)
+	if err != nil {
+		return err
+	}
+	return db.SetSetting(key, string(data))
+}
+
+func resourceWireHash(data []byte) string {
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
 func pushResources(backend SyncBackend, db *store.DB, syncTarget int, encryptBeforePush bool, e2eeSvc *e2ee.Service, activeMasterKeyID string) error {
 	rows, err := db.Query(`SELECT r.id FROM resources r
 		LEFT JOIN sync_items si ON si.item_id = r.id AND si.sync_target = ?
@@ -473,13 +509,31 @@ func pushResources(backend SyncBackend, db *store.DB, syncTarget int, encryptBef
 			return nil
 		}
 
+		blobData, readErr := os.ReadFile(db.GetResourceFile(id))
+		metadataOnly := false
+		if errors.Is(readErr, os.ErrNotExist) {
+			// The clipper accepts JSON-only resources with no declared blob.
+			// An existing target can also retain its unchanged, uncached blob.
+			metadataOnly = resource.Size == 0 && resource.BlobUpdatedTime == 0 && resource.EncryptionBlobEncrypted == 0 && resource.EncryptionApplied == 0
+			if !metadataOnly {
+				si, err := db.GetSyncItem(id, syncTarget)
+				if err != nil {
+					return err
+				}
+				metadataOnly = si != nil && resource.BlobUpdatedTime <= si.SyncTime
+			}
+		}
+		if readErr != nil && !metadataOnly {
+			return fmt.Errorf("cannot read resource %s blob: %w", id, readErr)
+		}
+
 		// With E2EE the blob pushed below is FileV1-encrypted, and the item
 		// plaintext must say so (encryption_blob_encrypted = 1) — that flag is
 		// how the pulling client knows the blob needs decrypting. The local
 		// record keeps 0: the on-disk blob stays plaintext (plaintext at rest).
 		encrypt := encryptBeforePush && resource.EncryptionApplied == 0 && e2eeSvc != nil && activeMasterKeyID != ""
 		pushRes := resource
-		if encrypt {
+		if encrypt && (!metadataOnly || resource.Size != 0 || resource.BlobUpdatedTime != 0) {
 			r := *resource
 			r.EncryptionBlobEncrypted = 1
 			pushRes = &r
@@ -494,13 +548,13 @@ func pushResources(backend SyncBackend, db *store.DB, syncTarget int, encryptBef
 		itemName := id + ".md"
 		path := fmt.Sprintf("/api/items/root:/%s:/content", url.PathEscape(itemName))
 
-		if err := backend.Put(path, content); err != nil {
-			return fmt.Errorf("resource %s metadata: %w", id, err)
+		// Publish metadata only once its referenced blob is available.
+		key := resourceUploadKey(syncTarget, deleteScope(backend), id)
+		upload, err := readResourceUpload(db, key)
+		if err != nil {
+			return err
 		}
-
-		// Push blob if exists
-		blobPath := db.GetResourceFile(id)
-		if blobData, err := os.ReadFile(blobPath); err == nil {
+		if !metadataOnly {
 			if encrypt {
 				cipherText, err := e2eeSvc.EncryptFile(activeMasterKeyID, blobData)
 				if err != nil {
@@ -510,14 +564,28 @@ func pushResources(backend SyncBackend, db *store.DB, syncTarget int, encryptBef
 			}
 			blobItemName := ".resource/" + id
 			blobAPIPath := fmt.Sprintf("/api/items/root:/%s:/content", url.PathEscape(blobItemName))
+			// Until the PUT is confirmed, either the previous blob or this
+			// one can be returned on the next pull.
+			upload.PendingBlob = resourceWireHash(blobData)
+			if err := upload.save(db, key); err != nil {
+				return fmt.Errorf("record pending resource %s blob: %w", id, err)
+			}
 			if err := backend.Put(blobAPIPath, blobData); err != nil {
 				return fmt.Errorf("resource %s blob: %w", id, err)
 			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("cannot read resource %s blob: %w", id, err)
+			upload.Blob, upload.PendingBlob = upload.PendingBlob, ""
+		}
+		upload.Metadata = resourceWireHash(content)
+		if err := upload.save(db, key); err != nil {
+			return fmt.Errorf("record pending resource %s metadata: %w", id, err)
 		}
 
-		if err := db.UpsertSyncItem(id, models.TypeResource, syncTarget); err != nil {
+		if err := backend.Put(path, content); err != nil {
+			return fmt.Errorf("resource %s metadata: %w", id, err)
+		}
+
+		// A save during either PUT must remain pending.
+		if err := db.UpsertSyncItemAt(id, models.TypeResource, syncTarget, resource.UpdatedTime); err != nil {
 			return err
 		}
 		slog.Debug("pushed resource", "id", id)

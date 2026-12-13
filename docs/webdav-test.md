@@ -1,10 +1,9 @@
 # Live WebDAV / Nextcloud rehearsal (sync targets 6 and 5)
 
-The Go suite drives the WebDAV backend against a fake server
-(`internal/sync/webdav_backend_test.go`), so it covers our side of the
-protocol. A real server is still the only proof that a specific vendor's
-answers match: some send HTTP/1.1 200 instead of 207, some omit ETags, some
-answer MKCOL with 301 after a redirect.
+The Go suite simulates server failures and runs an encrypted two-vault sync
+against a local `golang.org/x/net/webdav` server. Run both sets of tests with
+`go test ./internal/sync -run 'WebDAV|TestE2EE_ResourcePushPullRoundTrip'`.
+Check your provider separately for redirects, ETags and conditional writes.
 
 Run this rehearsal against a **disposable** folder before pointing the app at a
 library you care about.
@@ -47,8 +46,8 @@ GOJOPLIN_WEBDAV_USERNAME=alice GOJOPLIN_WEBDAV_PASSWORD=... \
    `encryption_applied: 1` and `info.json` must record the `e2ee` section.
    Neither the note nor the blob may contain plaintext.
 4. **Locks.** During a long sync the folder holds `locks/1_3_joplin-lite-*.json`
-   and it is gone when the pass ends. Run two vaults at once: the passes must
-   not overlap silently.
+   and it is gone when the pass ends. Two clients can hold SYNC locks at the
+   same time. An active EXCLUSIVE lock must block both clients.
 5. **ETags.** If the log says `WebDAV server returns no ETag`, the server does
    not support conditional lock writes; the app still locks, but with the same
    last-writer-wins rules as a local folder. Note it, do not call the run a
@@ -66,8 +65,7 @@ GOJOPLIN_WEBDAV_USERNAME=alice GOJOPLIN_WEBDAV_PASSWORD=... \
 * Nextcloud's own redirects, app passwords and Basic-auth policy.
 
 Delete the rehearsal folder from the server when the run is finished. Nothing
-in `qa/` depends on a live WebDAV server, and the automated suite never
-contacts one.
+in `qa/` depends on a live WebDAV server. Automated tests use only localhost.
 
 ## 5. Results of a local rehearsal (rclone serve webdav)
 
@@ -94,4 +92,3 @@ pick another one:
 * rclone caches directory listings for five minutes by default, which hides
   files written outside rclone. Start it with `--dir-cache-time 100ms` when you
   also check the folder from a shell.
-

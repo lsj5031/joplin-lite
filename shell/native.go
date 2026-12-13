@@ -916,7 +916,9 @@ func (a *nativeApp) loadMore(now time.Time) {
 // reset the editor.
 func (a *nativeApp) loadNote() {
 	if a.selectedNote < 0 || a.selectedNote >= len(a.notes) {
-		a.flush()
+		if !a.flushBeforeTransition() {
+			return
+		}
 		a.note = nil
 		a.selectedID = ""
 		a.noteMenuOpen = false
@@ -927,7 +929,7 @@ func (a *nativeApp) loadNote() {
 		return
 	}
 	a.showNote(a.notes[a.selectedNote].ID)
-	if !a.restoring {
+	if !a.restoring && !a.dirty {
 		a.remember(a.selectedID)
 	}
 }
@@ -949,7 +951,9 @@ func (a *nativeApp) showNote(id string) {
 		}
 		return
 	}
-	a.flush()
+	if !a.flushBeforeTransition() {
+		return
+	}
 	start := time.Now()
 	note, err := a.svc.GetNote(id)
 	if err != nil || note == nil {
@@ -1074,7 +1078,9 @@ func (a *nativeApp) goHistory(delta int) {
 	if pos < 0 || pos >= len(a.history) {
 		return
 	}
-	a.flush()
+	if !a.flushBeforeTransition() {
+		return
+	}
 	id := a.history[pos]
 	if !a.noteInRows(id) {
 		note, err := a.svc.GetNote(id)
@@ -1131,6 +1137,25 @@ func (a *nativeApp) tick() {
 	}
 }
 
+// A row or filter may have changed selection before the editor gets to save.
+func (a *nativeApp) flushBeforeTransition() bool {
+	a.flush()
+	if a.dirty && a.note != nil {
+		a.selectedID = a.note.ID
+		a.selectedNote = a.rowOf(a.note.ID)
+	}
+	return !a.dirty
+}
+
+func (a *nativeApp) onClose(e *mygo.CloseEvent) {
+	if !a.flushBeforeTransition() {
+		e.PreventDefault()
+		if a.invalidate != nil {
+			a.invalidate()
+		}
+	}
+}
+
 // flush writes the editor's title and body if they changed. It is safe to
 // call when there is nothing to save.
 func (a *nativeApp) flush() {
@@ -1166,7 +1191,9 @@ func (a *nativeApp) flush() {
 // newNote creates a note in the selected notebook (or the first one) and
 // opens it for editing.
 func (a *nativeApp) newNote() {
-	a.flush()
+	if !a.flushBeforeTransition() {
+		return
+	}
 	if a.selectedNotebook == conflictsRail {
 		a.selectedNotebook = ""
 	}
@@ -1316,7 +1343,9 @@ func (a *nativeApp) deleteNotebook() {
 		a.notebookBlocked = true
 		return
 	}
-	a.dirty = false
+	if a.note != nil && a.note.ParentID != id && !a.flushBeforeTransition() {
+		return
+	}
 	filter := service.NoteFilter{FolderID: id, Page: service.Page{Limit: 100}}
 	for {
 		page, err := a.svc.ListNoteSummaries(filter)
@@ -1325,7 +1354,7 @@ func (a *nativeApp) deleteNotebook() {
 			return
 		}
 		for _, note := range page.Notes {
-			if err := a.svc.DeleteNote(note.ID); err != nil {
+			if err := a.deleteNoteByID(note.ID); err != nil {
 				a.saveErr = err.Error()
 				return
 			}
@@ -1861,29 +1890,39 @@ func (a *nativeApp) deleteNote() {
 	if a.note == nil {
 		return
 	}
-	id := a.note.ID
-	a.dirty = false
-	if err := a.svc.DeleteNote(id); err != nil {
+	if err := a.deleteNoteByID(a.note.ID); err != nil {
 		a.saveErr = err.Error()
 		return
 	}
-	a.note = nil
-	a.selectedID = ""
-	a.noteMenuOpen = false
-	a.title, a.body = "", ""
-	a.todo = false
-	a.noteTags = nil
 	a.history = nil
 	a.histPos = 0
 	a.reloadNotebooks()
 	a.reloadNotes()
 }
 
+// Discard the draft only once its own deletion succeeds, even in a partial batch.
+func (a *nativeApp) deleteNoteByID(id string) error {
+	if err := a.svc.DeleteNote(id); err != nil {
+		return err
+	}
+	if a.note == nil || a.note.ID != id {
+		return nil
+	}
+	a.dirty = false
+	a.note = nil
+	a.selectedID = ""
+	a.noteMenuOpen = false
+	a.title, a.body = "", ""
+	a.todo = false
+	a.noteTags = nil
+	return nil
+}
+
 // toggleEdit switches between editing and preview, saving first when leaving
 // the editor.
 func (a *nativeApp) toggleEdit() {
-	if a.editing {
-		a.flush()
+	if a.editing && !a.flushBeforeTransition() {
+		return
 	}
 	a.editing = !a.editing
 	if a.editing {
@@ -2100,15 +2139,15 @@ func (a *nativeApp) openSettings() {
 	a.settingsOpen = true
 }
 
-// settingsTargets are the segments the dialog offers. Dropbox and S3 stay
-// config-file work, but a vault already using one keeps it as an extra
-// segment instead of being silently switched off.
+// settingsTargets includes a config-file target only when already in use.
 func (a *nativeApp) settingsTargets() ([]string, []int) {
 	labels := []string{"Off", "File system", "Joplin Server"}
 	targets := []int{targetOff, targetFolder, targetServer}
-	if a.settings.Target == 7 || a.settings.Target == 8 {
-		labels = append(labels, targetLabel(a.settings.Target))
-		targets = append(targets, a.settings.Target)
+	// Keep the opening target selectable while the user tries another segment.
+	switch a.target {
+	case 5, 6, 7, 8:
+		labels = append(labels, targetLabel(a.target))
+		targets = append(targets, a.target)
 	}
 	return labels, targets
 }
@@ -2215,7 +2254,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 						if !a.settingsReveal {
 							password.Password()
 						}
-					case 7, 8:
+					case 5, 6, 7, 8:
 						ui.Text(c, targetLabel(a.settings.Target)+" is configured in the config file; this dialog keeps it.").
 							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 					case targetOff:
@@ -2490,17 +2529,11 @@ func (a *nativeApp) deleteSelected() {
 		return
 	}
 	for _, id := range ids {
-		if a.note != nil && a.note.ID == id {
-			a.dirty = false
-			a.note = nil
-			a.selectedID = ""
-			a.title, a.body = "", ""
-			a.todo = false
-			a.noteTags = nil
-		}
-		if err := a.svc.DeleteNote(id); err != nil {
+		if err := a.deleteNoteByID(id); err != nil {
+			a.reloadNotebooks()
+			a.reloadNotes()
 			a.saveErr = err.Error()
-			break
+			return
 		}
 	}
 	a.selection.Clear()
@@ -3273,6 +3306,7 @@ func openNativeWindow(be *backend) (*mygo.Window, *nativeApp) {
 		configureWindowsChrome(&opts)
 	}
 	win := mygo.NewWindow(opts)
+	win.OnClose(app.onClose)
 	win.OnClosed(func() {
 		if app.be != nil {
 			app.be.setNotify(nil)

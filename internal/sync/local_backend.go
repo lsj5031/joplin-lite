@@ -250,7 +250,7 @@ func (b *LocalFolderBackend) children() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp := ChildrenResponse{}
+	resp := ChildrenResponse{Items: make([]ChildItem, 0, len(all))}
 	for _, it := range all {
 		resp.Items = append(resp.Items, ChildItem{ID: it.ID, Name: it.ItemName})
 	}

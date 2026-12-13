@@ -92,7 +92,7 @@ func Export(w io.Writer, d ExportData) (ExportStats, error) {
 		}
 		src, ext, err := resourceSource(d.ResourceDir, r)
 		if err != nil {
-			return stats, err
+			return stats, fmt.Errorf("locate attachment %s: %w", r.ID, err)
 		}
 		if src == "" {
 			stats.Warnings = append(stats.Warnings,
@@ -100,13 +100,11 @@ func Export(w io.Writer, d ExportData) (ExportStats, error) {
 			step(r.ID + ".md")
 			continue
 		}
-		if err := appendFile(tw, "resources/"+r.ID+"."+ext, src, modTime(r.UpdatedTime)); err != nil {
+		n, err := appendFile(tw, "resources/"+r.ID+"."+ext, src, modTime(r.UpdatedTime))
+		if err != nil {
 			return stats, fmt.Errorf("write attachment %s: %w", r.ID, err)
 		}
-		info, err := os.Stat(src)
-		if err == nil {
-			stats.Bytes += info.Size()
-		}
+		stats.Bytes += n
 		step(r.ID + "." + ext)
 	}
 	stats.Resources = len(d.Resources)
@@ -142,28 +140,37 @@ func resourceSource(dir string, r *models.Resource) (path, ext string, err error
 	if r.EncryptionBlobEncrypted != 0 {
 		return "", "", nil
 	}
-	if ext := r.FileExtension; ext != "" && !strings.ContainsAny(ext, `/\`) {
-		p := filepath.Join(dir, r.ID+"."+ext)
-		if _, err := os.Stat(p); err == nil {
-			return p, ext, nil
-		}
-	}
+	// Match store.GetResourceFile when both the current bare file and an
+	// older extension-bearing copy exist in the same vault.
 	p := filepath.Join(dir, r.ID)
 	if _, err := os.Stat(p); err == nil {
 		return p, strings.TrimPrefix(r.FileExtension, "."), nil
+	} else if !os.IsNotExist(err) {
+		return "", "", err
+	}
+	if ext := r.FileExtension; ext != "" && !strings.ContainsAny(ext, `/\:`) {
+		p := filepath.Join(dir, r.ID+"."+ext)
+		if _, err := os.Stat(p); err == nil {
+			return p, ext, nil
+		} else if !os.IsNotExist(err) {
+			return "", "", err
+		}
 	}
 	return "", "", nil
 }
 
-func appendFile(tw *tar.Writer, name, src string, modTime time.Time) error {
+func appendFile(tw *tar.Writer, name, src string, modTime time.Time) (int64, error) {
 	f, err := os.Open(src)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return err
+		return 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return 0, fmt.Errorf("%s is not a regular file", src)
 	}
 	if err := tw.WriteHeader(&tar.Header{
 		Name:     name,
@@ -172,10 +179,13 @@ func appendFile(tw *tar.Writer, name, src string, modTime time.Time) error {
 		ModTime:  modTime,
 		Typeflag: tar.TypeReg,
 	}); err != nil {
-		return err
+		return 0, err
 	}
-	_, err = io.Copy(tw, f)
-	return err
+	n, err := io.Copy(tw, f)
+	if err == nil && n != info.Size() {
+		err = io.ErrUnexpectedEOF
+	}
+	return n, err
 }
 
 func modTime(ms int64) time.Time {

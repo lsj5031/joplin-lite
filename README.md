@@ -123,7 +123,7 @@ On **macOS**, you can also configure a remembered Finder launch file (`~/Library
 | **Dropbox** | Config file / existing credentials | Used daily on macOS & Windows with encrypted libraries; interoperates with official Joplin mobile & desktop |
 | **Joplin Server** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and end-to-end encrypted (E2EE) integration tests |
 | **WebDAV** (target 6) | Config file (`sync.6.*`) | Fake-server tests plus an end-to-end run against a local WebDAV server (rclone); see the [rehearsal guide](docs/webdav-test.md) |
-| **Nextcloud** (target 5) | Config file (`sync.5.*`) | Same folder backend as WebDAV; exercised through the Nextcloud folder URL, a real Nextcloud server is still untested |
+| **Nextcloud** (target 5) | Config file (`sync.5.*`) | Encrypted note and attachment round trip on a local Go WebDAV server. A real Nextcloud server is still untested. |
 | **Local folder** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and E2EE round-trip integration tests |
 | **Amazon S3 / S3-compatible** | Config file (build with `-tags s3`) | Integration-tested; omitted from standard prebuilt downloads to keep binaries small |
 
@@ -149,7 +149,7 @@ Joplin Lite can use the same WebDAV or Nextcloud folder that official Joplin alr
 3. **Type the folder path exactly.** The app only looks inside the folder you name. A folder that is not there stops the sync with `does not exist (status 404)` and writes nothing. A folder you name by mistake that does exist gets a copy of your notes, so the library shows up in the wrong place. If a folder you already synced loses its files, the next sync takes the remote as emptied and removes those notes locally (`pruned stale local items` in the log), so keep a backup.
 4. **Connect on a copy first.** Open a backup profile with `-no-sync`, confirm the notes you expect are there, then let one sync run with the WebDAV target and check the folder on the server.
 
-Nextcloud users normally need an **app password** (Settings ▸ Security ▸ App passwords) rather than the account password. Plain `http://` works, but use `https://` for anything that leaves your machine.
+Use the direct WebDAV folder URL. If the server redirects to a login page, check the URL and credentials. Nextcloud users normally need an **app password** (Settings ▸ Security ▸ App passwords). Use `https://` for anything that leaves your machine.
 
 ### Smart, safe Dropbox sync
 

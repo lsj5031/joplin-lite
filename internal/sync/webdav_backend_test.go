@@ -297,8 +297,13 @@ func (s *davFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write(f.data)
 
 	case "DELETE":
-		if _, ok := s.files[rel]; !ok {
+		file := s.files[rel]
+		if file == nil {
 			http.NotFound(w, r)
+			return
+		}
+		if match := r.Header.Get("If-Match"); (match != "" && match != file.etag) || r.Header.Get("If-None-Match") == "*" {
+			w.WriteHeader(http.StatusPreconditionFailed)
 			return
 		}
 		delete(s.files, rel)

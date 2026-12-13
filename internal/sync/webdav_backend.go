@@ -2,6 +2,7 @@ package sync
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/lsj5031/joplin-lite/internal/config"
+	"github.com/lsj5031/joplin-lite/internal/store"
 )
 
 // WebDAVBackend implements SyncBackend over a WebDAV collection: Joplin's
@@ -32,13 +34,16 @@ import (
 // target), written with If-None-Match / If-Match against the server's ETag.
 type WebDAVBackend struct {
 	root        *url.URL // configured folder, always with a trailing slash
-	rootEscaped string   // escaped path of root without the trailing slash
 	username    string
 	password    string
 	target      int
 	client      *http.Client
 	locks       *fileLockManager
 	deleteScope string
+	// The engine serializes passes. Only item transfers run concurrently,
+	// after the inventory for that pass has been built.
+	inSync    bool
+	inventory []webDAVItem
 
 	mu            sync.Mutex
 	collections   map[string]bool // folders this process created or confirmed
@@ -73,29 +78,47 @@ func NewWebDAVBackend(cfg *config.Config) (*WebDAVBackend, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return nil, fmt.Errorf("cannot parse WebDAV URL %q: %w", raw, err)
+		return nil, fmt.Errorf("cannot parse WebDAV URL")
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return nil, fmt.Errorf("WebDAV URL must start with http:// or https://, got %q", raw)
+		return nil, fmt.Errorf("WebDAV URL must start with http:// or https://")
 	}
-	if u.Host == "" {
-		return nil, fmt.Errorf("WebDAV URL %q has no host", raw)
+	if u.Hostname() == "" {
+		return nil, fmt.Errorf("WebDAV URL has no host")
 	}
 	if !strings.HasSuffix(u.Path, "/") {
 		u.Path += "/"
 	}
 	b := &WebDAVBackend{
-		root:        u,
-		rootEscaped: strings.TrimSuffix(u.EscapedPath(), "/"),
-		username:    cfg.WebDAVUsername,
-		password:    cfg.WebDAVPassword,
-		target:      target,
-		client:      &http.Client{Timeout: webDAVTimeout},
+		root:     u,
+		username: cfg.WebDAVUsername,
+		password: cfg.WebDAVPassword,
+		target:   target,
+		client: &http.Client{
+			Timeout: webDAVTimeout,
+			// Automatic redirects can turn a PUT into a successful GET of a login page.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		collections: map[string]bool{},
 	}
 	b.locks = newFileLockManager(b, LockClientTypeCLI, "joplin-lite")
-	b.deleteScope = targetScope("webdav", b.displayRoot(), cfg.WebDAVUsername)
+	// A query may select a different tenant. Hash it as part of the remote
+	// identity, while keeping query strings and userinfo out of diagnostics.
+	identity := *u
+	identity.User, identity.Fragment, identity.RawFragment = nil, "", ""
+	user := cfg.WebDAVUsername
+	if user == "" && cfg.WebDAVPassword == "" && u.User != nil {
+		user = u.User.Username()
+	}
+	b.deleteScope = targetScope("webdav", identity.String(), user)
 	return b, nil
+}
+
+// BeginSync shares one validated snapshot between delta and reconciliation.
+// A listing is never reused across passes, even after a failed sync.
+func (b *WebDAVBackend) BeginSync(context.Context, *store.DB) func() {
+	b.inSync, b.inventory = true, nil
+	return func() { b.inSync, b.inventory = false, nil }
 }
 
 // remoteDeleteScope identifies the folder this backend writes to, so a target
@@ -116,26 +139,18 @@ func (b *WebDAVBackend) IsAuthenticated() bool {
 // Authenticate checks the folder with a Depth: 0 PROPFIND: bad credentials and
 // a wrong folder fail here instead of looking like an empty remote.
 func (b *WebDAVBackend) Authenticate() error {
-	entries, status, err := b.propfind(b.urlFor(""), "0")
+	_, status, err := b.propfind(b.urlFor(""), "0")
 	if err != nil {
 		return err
 	}
 	switch status {
 	case http.StatusMultiStatus, http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return fmt.Errorf("WebDAV rejected the credentials for %s (status %d)", b.displayRoot(), status)
+		return fmt.Errorf("WebDAV rejected the credentials (status %d)", status)
 	case http.StatusNotFound:
-		return fmt.Errorf("WebDAV folder %s does not exist (status 404); check the folder path", b.displayRoot())
+		return fmt.Errorf("WebDAV folder does not exist (status 404); check the folder path")
 	default:
-		return fmt.Errorf("cannot read WebDAV folder %s: status %d", b.displayRoot(), status)
-	}
-	for _, e := range entries {
-		if e.Name == "" {
-			if !e.Collection {
-				return fmt.Errorf("%s is a file, not a folder", b.displayRoot())
-			}
-			break
-		}
+		return fmt.Errorf("cannot read WebDAV folder: status %d", status)
 	}
 	b.mu.Lock()
 	b.authenticated = true
@@ -225,9 +240,26 @@ func (b *WebDAVBackend) Put(path string, content []byte) error {
 }
 
 func (b *WebDAVBackend) write(name string, content []byte) (int, error) {
-	status, _, err := b.do("PUT", b.urlFor(name), content,
-		map[string]string{"Content-Type": "application/octet-stream"})
+	headers := b.itemConditions(name)
+	headers["Content-Type"] = "application/octet-stream"
+	status, _, err := b.do("PUT", b.urlFor(name), content, headers)
 	return status, err
+}
+
+// Where supported, refuse to overwrite a peer's edit made after our pull.
+// info.json and locks have separate protocols and are absent from inventory.
+func (b *WebDAVBackend) itemConditions(name string) map[string]string {
+	headers := make(map[string]string)
+	if b.inventory == nil || !isWebDAVItem(name) {
+		return headers
+	}
+	i := sort.Search(len(b.inventory), func(i int) bool { return b.inventory[i].Name >= name })
+	if i == len(b.inventory) || b.inventory[i].Name != name {
+		headers["If-None-Match"] = "*"
+	} else if etag := b.inventory[i].ETag; etag != "" && !strings.HasPrefix(etag, "W/") {
+		headers["If-Match"] = etag
+	}
+	return headers
 }
 
 // Delete removes one item. A missing item is not an error.
@@ -236,14 +268,14 @@ func (b *WebDAVBackend) Delete(path string) error {
 	if err != nil {
 		return err
 	}
-	status, _, err := b.do("DELETE", b.urlFor(name), nil, nil)
+	status, _, err := b.do("DELETE", b.urlFor(name), nil, b.itemConditions(name))
 	if err != nil {
 		return err
 	}
 	switch {
 	case status == http.StatusNotFound:
 		return nil
-	case status >= 200 && status < 300:
+	case status == http.StatusOK || status == http.StatusNoContent:
 		return nil
 	}
 	return fmt.Errorf("DELETE %s: status %d", name, status)
@@ -281,7 +313,7 @@ func (b *WebDAVBackend) putLock(name string, data []byte) error {
 		return err
 	}
 	switch {
-	case status >= 200 && status < 300:
+	case status == http.StatusOK || status == http.StatusCreated || status == http.StatusNoContent:
 		return nil
 	case status == http.StatusPreconditionFailed:
 		return fmt.Errorf("cannot write lock %s: another client changed it (status 412)", name)
@@ -302,13 +334,10 @@ func (b *WebDAVBackend) lockPrecondition(name string) (map[string]string, error)
 	}
 	switch {
 	case status == http.StatusMultiStatus || status == http.StatusOK:
-		etag := ""
-		for _, e := range entries {
-			if e.ETag != "" {
-				etag = e.ETag
-				break
-			}
+		if len(entries) != 1 || entries[0].Name != "" || entries[0].Collection || entries[0].Modified.IsZero() {
+			return nil, fmt.Errorf("cannot verify lock %s: expected a dated lock file", name)
 		}
+		etag := entries[0].ETag
 		if etag == "" {
 			b.warnNoETag()
 			return nil, nil
@@ -323,15 +352,12 @@ func (b *WebDAVBackend) lockPrecondition(name string) (map[string]string, error)
 // deleteLock deletes our lock file, matching the ETag we read so a lock another
 // client refreshed in the meantime is left in place.
 func (b *WebDAVBackend) deleteLock(name string) error {
-	headers := map[string]string{}
-	if entries, status, err := b.propfind(b.urlFor("locks/"+name), "0"); err == nil &&
-		(status == http.StatusMultiStatus || status == http.StatusOK) {
-		for _, e := range entries {
-			if e.ETag != "" {
-				headers["If-Match"] = e.ETag
-				break
-			}
-		}
+	headers, err := b.lockPrecondition(name)
+	if err != nil {
+		return err
+	}
+	if headers["If-None-Match"] == "*" {
+		return nil // Already absent. A subsequent DELETE could remove a new lock.
 	}
 	status, _, err := b.do("DELETE", b.urlFor("locks/"+name), nil, headers)
 	if err != nil {
@@ -340,7 +366,7 @@ func (b *WebDAVBackend) deleteLock(name string) error {
 	switch {
 	case status == http.StatusNotFound:
 		return nil
-	case status >= 200 && status < 300:
+	case status == http.StatusOK || status == http.StatusNoContent:
 		return nil
 	case status == http.StatusPreconditionFailed:
 		return fmt.Errorf("lock %s changed while it was held; leaving it in place", name)
@@ -367,6 +393,12 @@ func (b *WebDAVBackend) listLocks() ([]LockFile, error) {
 		name := strings.TrimPrefix(e.Name, "locks/")
 		if strings.Contains(name, "/") {
 			continue // not a lock file directly inside locks/
+		}
+		if _, recognized := parseLockFileName(name); !recognized {
+			continue
+		}
+		if e.Modified.IsZero() {
+			return nil, fmt.Errorf("lock %s has missing or invalid getlastmodified", name)
 		}
 		out = append(out, LockFile{Name: name, UpdatedTime: e.Modified.UnixMilli()})
 	}
@@ -396,6 +428,9 @@ type webDAVItem struct {
 // listItems reads the folder inventory: Depth: 1 on the root, then Depth: 1
 // inside .resource/ for attachment blobs (Joplin keeps them there).
 func (b *WebDAVBackend) listItems() ([]webDAVItem, error) {
+	if b.inventory != nil {
+		return b.inventory, nil
+	}
 	entries, status, err := b.propfind(b.urlFor(""), "1")
 	if err != nil {
 		return nil, err
@@ -403,12 +438,12 @@ func (b *WebDAVBackend) listItems() ([]webDAVItem, error) {
 	switch status {
 	case http.StatusMultiStatus, http.StatusOK:
 	case http.StatusNotFound:
-		return nil, fmt.Errorf("WebDAV folder %s does not exist (status 404); an empty or wrong folder path would empty the library", b.displayRoot())
+		return nil, fmt.Errorf("WebDAV folder %s does not exist (status 404)", b.displayRoot())
 	default:
 		return nil, fmt.Errorf("cannot list WebDAV folder %s: status %d", b.displayRoot(), status)
 	}
 
-	var items []webDAVItem
+	items := make([]webDAVItem, 0, len(entries))
 	resourceFolder := false
 	for _, e := range entries {
 		if e.Name == "" {
@@ -421,7 +456,13 @@ func (b *WebDAVBackend) listItems() ([]webDAVItem, error) {
 			continue // locks/, temp/ and other folders hold no items
 		}
 		if isWebDAVItem(e.Name) {
-			items = append(items, webDAVItem{Name: e.Name, UpdatedTime: e.Modified.UnixMilli(), ETag: e.ETag})
+			// Metadata has its own revision inside the file. Fetch it on every
+			// pass if the server cannot tell us when the file changed.
+			var modified int64
+			if !e.Modified.IsZero() {
+				modified = e.Modified.UnixMilli()
+			}
+			items = append(items, webDAVItem{Name: e.Name, UpdatedTime: modified, ETag: e.ETag})
 		}
 	}
 
@@ -431,11 +472,15 @@ func (b *WebDAVBackend) listItems() ([]webDAVItem, error) {
 			return nil, err
 		}
 		if status != http.StatusMultiStatus && status != http.StatusOK {
-			return nil, fmt.Errorf("cannot list %s: status %d", b.urlFor(".resource"), status)
+			return nil, fmt.Errorf("cannot list .resource: status %d", status)
 		}
 		for _, e := range blobs {
 			if e.Name == "" || e.Collection {
 				continue
+			}
+			// Blob conflict resolution relies on the server's mtime.
+			if e.Modified.IsZero() {
+				return nil, fmt.Errorf("WebDAV item .resource/%s has missing or invalid getlastmodified", e.Name)
 			}
 			items = append(items, webDAVItem{
 				Name:        ".resource/" + e.Name,
@@ -446,6 +491,9 @@ func (b *WebDAVBackend) listItems() ([]webDAVItem, error) {
 	}
 
 	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
+	if b.inSync {
+		b.inventory = items
+	}
 	return items, nil
 }
 
@@ -479,7 +527,7 @@ func (b *WebDAVBackend) delta(rawQuery string) ([]byte, error) {
 		if it.UpdatedTime > maxTs {
 			maxTs = it.UpdatedTime
 		}
-		if since > 0 && it.UpdatedTime < since-webDAVTimeSlackMs {
+		if since > 0 && it.UpdatedTime != 0 && it.UpdatedTime < since-webDAVTimeSlackMs {
 			continue // applied by an earlier pass
 		}
 		resp.Items = append(resp.Items, DeltaItem{
@@ -499,7 +547,7 @@ func (b *WebDAVBackend) children() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp := ChildrenResponse{}
+	resp := ChildrenResponse{Items: make([]ChildItem, 0, len(all))}
 	for _, it := range all {
 		resp.Items = append(resp.Items, ChildItem{
 			ID:   strings.TrimSuffix(it.Name, ".md"),
@@ -560,7 +608,7 @@ func (b *WebDAVBackend) ensureCollections(name string) error {
 		}
 		switch status {
 		case http.StatusCreated, http.StatusOK, http.StatusNoContent:
-		case http.StatusMethodNotAllowed, http.StatusMovedPermanently, http.StatusFound:
+		case http.StatusMethodNotAllowed:
 			// Already a collection (RFC 4918 allows 405 here).
 		default:
 			return fmt.Errorf("cannot create WebDAV folder %s: status %d", built, status)
@@ -586,9 +634,8 @@ func (b *WebDAVBackend) urlFor(name string) string {
 func (b *WebDAVBackend) displayRoot() string {
 	u := *b.root
 	u.User = nil
-	if u.RawQuery != "" {
-		u.RawQuery = ""
-	}
+	u.RawQuery, u.Fragment, u.RawFragment = "", "", ""
+	u.ForceQuery = false
 	return u.String()
 }
 
@@ -599,7 +646,7 @@ func (b *WebDAVBackend) do(method, target string, body []byte, headers map[strin
 	}
 	req, err := http.NewRequest(method, target, reader)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, fmt.Errorf("WebDAV %s: invalid request", method)
 	}
 	if b.username != "" || b.password != "" {
 		req.SetBasicAuth(b.username, b.password)
@@ -609,12 +656,34 @@ func (b *WebDAVBackend) do(method, target string, body []byte, headers map[strin
 	}
 	resp, err := b.client.Do(req)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%s %s: %w", method, target, err)
+		// url.Error and nested Location parsing errors can include credentials.
+		if e, ok := err.(*url.Error); ok && e.Timeout() {
+			return 0, nil, fmt.Errorf("WebDAV %s %s: request timed out", method, b.displayRoot())
+		}
+		return 0, nil, fmt.Errorf("WebDAV %s %s: request failed", method, b.displayRoot())
 	}
 	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case 301, 302, 303, 307, 308:
+		// Some DAV servers canonicalize collection paths. Retry only the
+		// original URL with a slash appended, retaining method and credentials.
+		if (method == "MKCOL" || method == "PROPFIND") && !strings.HasSuffix(req.URL.Path, "/") && resp.StatusCode != 303 {
+			next, err := resp.Location()
+			if err == nil && next.Scheme == req.URL.Scheme && next.Host == req.URL.Host && next.EscapedPath() == req.URL.EscapedPath()+"/" && next.RawQuery == req.URL.RawQuery {
+				resp.Body.Close()
+				u := *req.URL
+				u.Path += "/"
+				if u.RawPath != "" {
+					u.RawPath += "/"
+				}
+				return b.do(method, u.String(), body, headers)
+			}
+		}
+		return resp.StatusCode, nil, fmt.Errorf("WebDAV %s: unexpected redirect (status %d)", method, resp.StatusCode)
+	}
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return resp.StatusCode, nil, fmt.Errorf("%s %s: cannot read response: %w", method, target, err)
+		return resp.StatusCode, nil, fmt.Errorf("WebDAV %s %s: cannot read response", method, b.displayRoot())
 	}
 	return resp.StatusCode, data, nil
 }
@@ -645,129 +714,139 @@ func (b *WebDAVBackend) propfind(target, depth string) ([]davEntry, int, error) 
 	}
 	entries, err := parseMultistatus(body)
 	if err != nil {
-		return nil, status, fmt.Errorf("cannot read the WebDAV listing of %s: %w", target, err)
+		return nil, status, err
 	}
+	// Missing children authorize deletions. Never return a partial inventory.
 	base := b.baseDirFor(target)
-	out := entries[:0]
-	for _, e := range entries {
-		name, collection, ok := b.relName(base, e.href)
-		if !ok {
-			continue
+	seen := make(map[string]bool, len(entries))
+	for i := range entries {
+		e := &entries[i]
+		name, slash, ok := b.relName(base, e.href)
+		if !ok || seen[name] || (depth == "0" && name != "") {
+			return nil, status, fmt.Errorf("unexpected or duplicate WebDAV listing entry")
 		}
-		e.Name, e.Collection = name, collection
-		out = append(out, e)
+		if name == ".resource" && !e.Collection {
+			return nil, status, fmt.Errorf("incomplete WebDAV .resource collection metadata")
+		}
+		if slash && !e.Collection {
+			return nil, status, fmt.Errorf("inconsistent WebDAV collection metadata")
+		}
+		if name == "" && (depth == "1" || base == "") && !e.Collection {
+			return nil, status, fmt.Errorf("WebDAV target is not a folder")
+		}
+		seen[name] = true
+		e.Name = name
 	}
-	return out, status, nil
+	if !seen[""] {
+		return nil, status, fmt.Errorf("WebDAV listing omitted the requested target")
+	}
+	return entries, status, nil
 }
 
-// baseDirFor returns the folder the PROPFIND target sits in, relative to the
-// configured root, so each href can be reduced to a name.
+// baseDirFor returns the decoded target relative to the configured root.
 func (b *WebDAVBackend) baseDirFor(target string) string {
-	root := strings.TrimSuffix(b.root.String(), "/")
-	t := strings.TrimSuffix(target, "/")
-	if t == root || !strings.HasPrefix(t, root+"/") {
+	u, err := url.Parse(target)
+	if err != nil {
 		return ""
 	}
-	return strings.TrimPrefix(t, root+"/")
+	return strings.TrimSuffix(strings.TrimPrefix(u.Path, b.root.Path), "/")
 }
 
-// relName turns an href into the path relative to baseDir. Servers are free to
-// answer with an absolute URL, a path, an encoded path or a trailing slash on
-// folders, so all four are handled here.
+// relName accepts only the requested target and its immediate children.
 func (b *WebDAVBackend) relName(baseDir, href string) (name string, collection bool, ok bool) {
-	href = strings.TrimSpace(href)
-	if href == "" {
+	u, err := url.Parse(strings.TrimSpace(href))
+	if err != nil || u.Path == "" || u.Fragment != "" || u.User != nil ||
+		strings.Contains(strings.ToLower(u.EscapedPath()), "%2f") || strings.ContainsAny(u.Path, "\\\x00") {
 		return "", false, false
 	}
-	u, err := url.Parse(href)
-	if err != nil {
+	if (u.IsAbs() || u.Host != "") && (!strings.EqualFold(u.Host, b.root.Host) || u.Scheme != b.root.Scheme) {
 		return "", false, false
 	}
-	p := u.EscapedPath()
-	if p == "" {
-		return "", false, false
-	}
+	p := u.Path
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
-	trimmed := strings.TrimSuffix(p, "/")
-	collection = trimmed != p
-
-	base := b.rootEscaped
+	base := strings.TrimSuffix(b.root.Path, "/")
 	if baseDir != "" {
-		base += "/" + escapeSegments(baseDir)
+		base += "/" + baseDir
 	}
-	if trimmed == base {
-		return "", collection, true // the listing's own folder
+	collection = strings.HasSuffix(p, "/")
+	p = strings.TrimSuffix(p, "/")
+	if p == base || (baseDir == "" && p == base+"/") {
+		return "", collection, true
 	}
-	prefix := base + "/"
-	if !strings.HasPrefix(trimmed, prefix) {
-		return "", false, false
-	}
-	rest := trimmed[len(prefix):]
-	if unescaped, err := url.PathUnescape(rest); err == nil {
-		rest = unescaped
-	}
-	return rest, collection, true
+	name, ok = strings.CutPrefix(p, base+"/")
+	return name, collection, ok && name != "" && name != "." && name != ".." && !strings.Contains(name, "/")
 }
 
-func escapeSegments(p string) string {
-	parts := strings.Split(p, "/")
-	for i, s := range parts {
-		parts[i] = url.PathEscape(s)
-	}
-	return strings.Join(parts, "/")
-}
-
-// XML shapes. Element names are matched by local name, so a 207 body is read
-// whatever namespace prefix the server chose (D:, d:, lp1:, ...).
-// The root element is not named here: servers spell it with any prefix, and
-// the DAV: namespace only has to match once per child element.
+// Match the DAV namespace independently of the server's chosen prefix.
 type davMultistatus struct {
-	Responses []davResponse `xml:"response"`
+	XMLName   xml.Name      `xml:"DAV: multistatus"`
+	Responses []davResponse `xml:"DAV: response"`
+	Other     []xml.Name    `xml:",any"`
 }
 
 type davResponse struct {
-	Href     string        `xml:"href"`
-	Propstat []davPropstat `xml:"propstat"`
+	Href     []string      `xml:"DAV: href"`
+	Status   *string       `xml:"DAV: status"`
+	Propstat []davPropstat `xml:"DAV: propstat"`
 }
 
 type davPropstat struct {
-	Status string  `xml:"status"`
-	Prop   davProp `xml:"prop"`
+	Status string   `xml:"DAV: status"`
+	Prop   *davProp `xml:"DAV: prop"`
 }
 
 type davProp struct {
-	ResourceType davResourceType `xml:"resourcetype"`
-	LastModified string          `xml:"getlastmodified"`
-	ETag         string          `xml:"getetag"`
+	ResourceType *davResourceType `xml:"DAV: resourcetype"`
+	LastModified string           `xml:"DAV: getlastmodified"`
+	ETag         string           `xml:"DAV: getetag"`
 }
 
 type davResourceType struct {
-	Names []xml.Name `xml:",any"`
+	Collection *struct{} `xml:"DAV: collection"`
 }
 
 func parseMultistatus(body []byte) ([]davEntry, error) {
 	var ms davMultistatus
-	if err := xml.Unmarshal(body, &ms); err != nil {
-		return nil, err
+	invalid := fmt.Errorf("invalid or incomplete WebDAV listing")
+	decoder := xml.NewDecoder(bytes.NewReader(body))
+	if err := decoder.Decode(&ms); err != nil || len(ms.Responses) == 0 {
+		return nil, invalid
+	}
+	for {
+		token, err := decoder.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, invalid
+		}
+		switch v := token.(type) {
+		case xml.Comment, xml.ProcInst:
+		case xml.CharData:
+			if len(bytes.TrimSpace(v)) != 0 {
+				return nil, invalid
+			}
+		default:
+			return nil, invalid
+		}
+	}
+	for _, n := range ms.Other {
+		if n.Local == "response" || n.Local == "error" {
+			return nil, invalid
+		}
 	}
 	out := make([]davEntry, 0, len(ms.Responses))
 	for _, r := range ms.Responses {
-		if r.Href == "" {
-			continue
+		prop, ok := successfulProp(r.Propstat)
+		if !ok || r.Status != nil || len(r.Href) != 1 || strings.TrimSpace(r.Href[0]) == "" {
+			return nil, invalid
 		}
-		entry := davEntry{href: r.Href}
-		if prop, ok := successfulProp(r.Propstat); ok {
-			for _, n := range prop.ResourceType.Names {
-				if n.Local == "collection" {
-					entry.Collection = true
-				}
-			}
-			if t, err := http.ParseTime(strings.TrimSpace(prop.LastModified)); err == nil {
-				entry.Modified = t.UTC()
-			}
-			entry.ETag = strings.TrimSpace(prop.ETag)
+		entry := davEntry{href: r.Href[0], ETag: strings.TrimSpace(prop.ETag)}
+		entry.Collection = prop.ResourceType != nil && prop.ResourceType.Collection != nil
+		if t, err := http.ParseTime(strings.TrimSpace(prop.LastModified)); err == nil {
+			entry.Modified = t.UTC()
 		}
 		out = append(out, entry)
 	}
@@ -775,17 +854,34 @@ func parseMultistatus(body []byte) ([]davEntry, error) {
 }
 
 func successfulProp(stats []davPropstat) (davProp, bool) {
+	var result davProp
+	var success bool
 	for _, s := range stats {
-		if s.Status == "" || strings.Contains(s.Status, " 200 ") {
-			return s.Prop, true
+		fields := strings.Fields(s.Status)
+		if len(fields) < 2 || s.Prop == nil {
+			return davProp{}, false
+		}
+		if _, _, ok := http.ParseHTTPVersion(fields[0]); !ok {
+			return davProp{}, false
+		}
+		if fields[1] == "404" && s.Prop.ResourceType == nil {
+			continue
+		}
+		if fields[1] != "200" {
+			return davProp{}, false
+		}
+		success = true
+		if s.Prop.ResourceType != nil {
+			result.ResourceType = s.Prop.ResourceType
+		}
+		if s.Prop.LastModified != "" {
+			result.LastModified = s.Prop.LastModified
+		}
+		if s.Prop.ETag != "" {
+			result.ETag = s.Prop.ETag
 		}
 	}
-	if len(stats) != 0 {
-		// Servers that report a per-property 404 keep, for example, the
-		// resourcetype but not the ETag. Use what is there.
-		return stats[0].Prop, true
-	}
-	return davProp{}, false
+	return result, success
 }
 
 func rawQueryOf(path string) string {

@@ -188,6 +188,9 @@ func (f *fakeDropbox) handler() http.Handler {
 		}
 		end := min(page.offset+limit, len(page.entries))
 		resp := listFolderResponse{Entries: page.entries[page.offset:end], HasMore: end < len(page.entries)}
+		if resp.Entries == nil {
+			resp.Entries = []dropboxEntry{}
+		}
 		page.offset, page.complete = end, !resp.HasMore
 		f.listingID++
 		resp.Cursor = "cursor:" + strconv.Itoa(f.listingID)

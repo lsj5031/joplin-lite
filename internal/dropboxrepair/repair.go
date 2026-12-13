@@ -100,6 +100,17 @@ func record(path string, data Success) error {
 	return syncDir(filepath.Dir(path))
 }
 
+// A writable directory may still lack hard links (for example, exFAT).
+// Exercise journal publication on the backup volume before changing Dropbox.
+func checkJournal(dir string) error {
+	probe, err := os.MkdirTemp(dir, ".journal-check-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(probe)
+	return record(filepath.Join(probe, "probe.json"), Success{})
+}
+
 func normalize(in []Metadata) ([]Metadata, error) {
 	out := slices.Clone(in)
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
@@ -329,6 +340,9 @@ func Apply(ctx context.Context, c *Client, backup string, rollback bool) (int, e
 	}
 	if err := syncDir(backup); err != nil {
 		return 0, err
+	}
+	if err := checkJournal(journalDir); err != nil {
+		return 0, fmt.Errorf("cannot publish recovery journal in %s: %w", journalDir, err)
 	}
 	count := 0
 	for _, e := range m.Entries {

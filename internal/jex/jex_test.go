@@ -16,6 +16,27 @@ import (
 // lines, lines that look like properties, and a literal backslash-n.
 const trickyBody = "line one\n\n- [ ] task\nnot_a_prop: value\nliteral \\n here\n\n"
 
+func TestExportAttachmentLookup(t *testing.T) {
+	dir := t.TempDir()
+	r := &models.Resource{ID: models.NewID(), FileExtension: "png"}
+	d := ExportData{ResourceDir: dir, Resources: []*models.Resource{r}}
+	if stats, err := Export(io.Discard, d); err != nil || len(stats.Warnings) != 1 || stats.Resources != 1 {
+		t.Fatalf("missing attachment: %+v, %v", stats, err)
+	}
+	// Invalid paths force a stat failure even when tests run as administrator.
+	d.ResourceDir = dir + "\x00"
+	for _, ext := range []string{"png", ""} {
+		r.FileExtension = ext
+		if _, err := Export(io.Discard, d); err == nil || !strings.Contains(err.Error(), r.ID) {
+			t.Fatalf("extension %q: expected lookup failure, got %v", ext, err)
+		}
+	}
+	r.EncryptionBlobEncrypted = 1
+	if stats, err := Export(io.Discard, d); err != nil || len(stats.Warnings) != 1 {
+		t.Fatalf("encrypted attachment: %+v, %v", stats, err)
+	}
+}
+
 func TestNoteRoundTrip(t *testing.T) {
 	note := &models.Note{
 		ID:             strings.Repeat("a", 32),
@@ -218,7 +239,10 @@ func TestParseJoplinSample(t *testing.T) {
 func TestExtractResources(t *testing.T) {
 	dir := t.TempDir()
 	id := strings.Repeat("9", 32)
-	if err := os.WriteFile(filepath.Join(dir, id+".txt"), []byte("hello"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, id+".txt"), []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, id), []byte("hello"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer

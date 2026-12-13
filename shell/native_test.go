@@ -942,6 +942,28 @@ func TestNativeAppNewNote(t *testing.T) {
 	}
 }
 
+func TestNativeSettingsDAV(t *testing.T) {
+	for target, name := range map[int]string{5: "Nextcloud", 6: "WebDAV"} {
+		t.Run(name, func(t *testing.T) {
+			app, _ := openNativeTestApp(t)
+			app.loadSettings = func() desktopSettings {
+				return desktopSettings{Target: target, APIToken: "token"}
+			}
+			tt := ui.NewTester(app.view, 1200, 800)
+			if err := tt.Click("Settings"); err != nil {
+				t.Fatal(err)
+			}
+			labels, targets := app.settingsTargets()
+			if targets[app.settingsPick] != target || labels[app.settingsPick] != name {
+				t.Fatalf("selected %q, want %q", labels[app.settingsPick], name)
+			}
+			if !tt.HasText(name + " is configured in the config file; this dialog keeps it.") {
+				t.Fatalf("missing config note: %v", tt.Texts())
+			}
+		})
+	}
+}
+
 // TestNativeSettingsDialog drives the real settings form: load the current
 // values, switch the target, type the target's fields, save, and check that a
 // rejected save stays open with the reason instead of closing.
