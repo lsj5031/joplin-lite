@@ -120,12 +120,12 @@ On **macOS**, you can also configure a remembered Finder launch file (`~/Library
 
 | Sync target | Where to configure | Status & test coverage |
 | --- | --- | --- |
-| **Dropbox** | Config file / existing credentials | Used daily on macOS & Windows with encrypted libraries; interoperates with official Joplin mobile & desktop |
+| **Dropbox** (target 7) | In-app Settings (`Cmd/Ctrl+,`) with **Connect**, or config file (`sync.7.*`) | Used daily on macOS & Windows with encrypted libraries; interoperates with official Joplin mobile & desktop. The in-app sign-in needs your own Dropbox OAuth app key. |
 | **Joplin Server** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and end-to-end encrypted (E2EE) integration tests |
 | **WebDAV** (target 6) | In-app Settings (`Cmd/Ctrl+,`) or config file (`sync.6.*`) | Fake-server tests plus an end-to-end run against a local WebDAV server (rclone); see the [rehearsal guide](docs/webdav-test.md) |
 | **Nextcloud** (target 5) | In-app Settings (`Cmd/Ctrl+,`) or config file (`sync.5.*`) | Encrypted note and attachment round trip on a local Go WebDAV server. A real Nextcloud server is still untested. |
 | **Local folder** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and E2EE round-trip integration tests |
-| **Amazon S3 / S3-compatible** | Config file (build with `-tags s3`) | Integration-tested; omitted from standard prebuilt downloads to keep binaries small |
+| **Amazon S3 / S3-compatible** (target 8) | In-app Settings (`Cmd/Ctrl+,`) in a `-tags s3` build, or config file (`sync.8.*`) | Integration-tested; omitted from standard prebuilt downloads to keep binaries small, and left out of their Sync target list |
 
 *OneDrive and Joplin Cloud are not currently supported. Authorizing a brand-new Dropbox connection uses your own Dropbox OAuth app key—see [`config.yaml.example`](config.yaml.example) and the [desktop guide](shell/README.md).*
 

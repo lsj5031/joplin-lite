@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/lsj5031/joplin-lite/internal/models"
+	jsync "github.com/lsj5031/joplin-lite/internal/sync"
 )
 
 func TestNativeOrphanConflictPreservesVersion(t *testing.T) {
@@ -439,8 +440,8 @@ func TestNativeSettingsTargetPickerFitsTheWindow(t *testing.T) {
 
 		// Open: all seven options read, each whole, none of them off the window.
 		openTargetPicker(t, tt)
-		if options := targetOptions(tt); len(options) != len(allSyncTargets) {
-			t.Fatalf("the list at %s shows %v, want %d targets", size.name, options, len(allSyncTargets))
+		if options := targetOptions(tt); len(options) != len(syncTargetList(app.settings.Target)) {
+			t.Fatalf("the list at %s shows %v, want %d targets", size.name, options, len(syncTargetList(app.settings.Target)))
 		}
 		for _, info := range tt.AccessAll() {
 			if info.Role != ui.RoleOption || info.Bounds.W == 0 {
@@ -478,17 +479,115 @@ func TestNativeSettingsTargetPickerFitsTheWindow(t *testing.T) {
 		app.openSettings()
 	}
 
-	// Dropbox and S3 show no fields of their own.
+	// Dropbox adds its own app fields and the sign-in button. S3 keeps its
+	// fields out of this build, which has no S3 driver.
 	app.settings.Target = targetDropbox
 	dav := ui.NewTester(app.view, 1280, 800)
 	dav.Frame()
-	for _, label := range []string{"Sync folder path", "Joplin Server URL", "WebDAV folder URL", "Nextcloud folder URL"} {
+	for _, label := range []string{"Sync folder path", "Joplin Server URL", "WebDAV folder URL", "Nextcloud folder URL", "S3 endpoint"} {
 		if _, ok := dav.Find(label); ok {
 			t.Fatalf("Dropbox shows %s", label)
 		}
 	}
+	for _, label := range []string{"Dropbox app key", "Dropbox app secret", "Connect Dropbox"} {
+		if _, ok := dav.Find(label); !ok {
+			t.Fatalf("Dropbox does not show %q", label)
+		}
+	}
 	if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
 		capture(t, dir, "1280x800-settings-dropbox", dav)
+	}
+}
+
+// TestNativeSettingsSyncCardsFitTheWindow draws the Dropbox card with its
+// sign-in and the S3 card with its connection fields at the review sizes: every
+// field and action comes into view, and the secrets stay hidden.
+func TestNativeSettingsSyncCardsFitTheWindow(t *testing.T) {
+	registerFonts()
+	defer func(old bool) { s3Available = old }(s3Available)
+	s3Available = true
+
+	for _, size := range []struct {
+		name string
+		w, h int
+	}{{"1280x800", 1280, 800}, {"960x640", 960, 640}, {"900x600", 900, 600}} {
+		t.Run(size.name, func(t *testing.T) {
+			app, _ := openNativeTestApp(t)
+			app.dropbox = &fakeDropbox{
+				token:   &jsync.DropboxToken{AccessToken: "synthetic-access"},
+				account: "Ada Lovelace",
+			}
+			app.loadSettings = func() desktopSettings {
+				return desktopSettings{
+					Target: targetDropbox, APIToken: "synthetic-clipper-token",
+					DropboxAppKey: "synthetic-app-key", DropboxAppSecret: "synthetic-app-secret",
+				}
+			}
+			app.applySettings = func(s desktopSettings) error { return s.validate() }
+			app.openSettings()
+			tt := ui.NewTester(app.view, size.w, size.h)
+			tt.Advance(200 * time.Millisecond)
+
+			// Scrolls the settings card until label is drawn inside the window.
+			// A checkbox's own text is shorter than a field's label.
+			reveal := func(label string) {
+				t.Helper()
+				for i := 0; i < 8; i++ {
+					if r, ok := tt.Find(label); ok && r.H >= 12 && r.Y >= 0 && r.Y+r.H <= float32(size.h) {
+						return
+					}
+					tt.Scroll(float32(size.w)/2, float32(size.h)/2, 0, 200)
+					tt.Frame()
+				}
+				r, _ := tt.Find(label)
+				t.Fatalf("%s never comes into view at %s: %#v", label, size.name, r)
+			}
+
+			for _, label := range []string{"Dropbox app key", "Dropbox app secret"} {
+				if r, ok := tt.Find(label); !ok || r.H < 20 {
+					t.Fatalf("%s is missing at %s: %#v", label, size.name, r)
+				}
+			}
+			if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
+				capture(t, dir, size.name+"-settings-dropbox", tt)
+			}
+			for _, label := range []string{"Disconnect Dropbox", "Save settings", "Cancel settings"} {
+				if label != "Disconnect Dropbox" {
+					if r, ok := tt.Find(label); !ok || r.H < 20 || r.Y+r.H > float32(size.h) {
+						t.Fatalf("%s is clipped at %s: %#v", label, size.name, r)
+					}
+					continue
+				}
+				reveal(label)
+			}
+			if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
+				capture(t, dir, size.name+"-settings-dropbox-signin", tt)
+			}
+
+			app.settingsOpen = false
+			app.dropbox = nil
+			app.loadSettings = func() desktopSettings {
+				return desktopSettings{
+					Target: targetS3, APIToken: "synthetic-clipper-token",
+					S3URL: "https://s3.example.invalid", S3Region: "eu-central-1",
+					S3Bucket: "joplin-notes", S3AccessKey: "synthetic-access-key",
+					S3SecretKey: "synthetic-s3-secret", S3ForcePathStyle: true,
+				}
+			}
+			app.openSettings()
+			tt.Frame()
+			if _, ok := tt.Find("S3 endpoint"); !ok {
+				t.Fatalf("the S3 card has no endpoint field at %s: %v", size.name, tt.Texts())
+			}
+			if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
+				capture(t, dir, size.name+"-settings-s3", tt)
+			}
+			reveal("S3 secret key")
+			reveal("Path-style addressing")
+			if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
+				capture(t, dir, size.name+"-settings-s3-bottom", tt)
+			}
+		})
 	}
 }
 

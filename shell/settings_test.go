@@ -73,8 +73,9 @@ func TestDesktopSettingsValidate(t *testing.T) {
 		{"server without credentials", desktopSettings{Target: targetServer, ServerURL: "https://x", APIToken: "token"}, false},
 		{"server", desktopSettings{Target: targetServer, ServerURL: "https://x", Username: "u", Password: "p", APIToken: "token"}, true},
 		{"empty clipper token", desktopSettings{Target: targetOff, APIToken: "  "}, false},
-		// Dropbox/S3 stay config-file work but must round-trip through a save.
-		{"dropbox from config", desktopSettings{Target: 7, APIToken: "token"}, true},
+		// Dropbox needs the app key its sign-in runs with.
+		{"dropbox without app key", desktopSettings{Target: 7, APIToken: "token"}, false},
+		{"dropbox", desktopSettings{Target: 7, DropboxAppKey: "key", APIToken: "token"}, true},
 		{"unknown target", desktopSettings{Target: 4, APIToken: "token"}, false},
 	}
 	for _, tc := range cases {
@@ -85,6 +86,26 @@ func TestDesktopSettingsValidate(t *testing.T) {
 			}
 			if !tc.ok && err == nil {
 				t.Fatal("validate accepted invalid settings")
+			}
+		})
+	}
+
+	// S3 has fields and rules only where its driver is compiled in.
+	defer func(old bool) { s3Available = old }(s3Available)
+	s3Available = true
+	for _, tc := range []struct {
+		name string
+		s    desktopSettings
+		ok   bool
+	}{
+		{"s3 without endpoint", desktopSettings{Target: 8, APIToken: "token", S3Bucket: "b", S3AccessKey: "a", S3SecretKey: "s"}, false},
+		{"s3 without bucket", desktopSettings{Target: 8, APIToken: "token", S3URL: "https://x", S3AccessKey: "a", S3SecretKey: "s"}, false},
+		{"s3 without keys", desktopSettings{Target: 8, APIToken: "token", S3URL: "https://x", S3Bucket: "b"}, false},
+		{"s3", desktopSettings{Target: 8, APIToken: "token", S3URL: "https://x", S3Bucket: "b", S3AccessKey: "a", S3SecretKey: "s"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.s.validate(); (err == nil) != tc.ok {
+				t.Fatalf("validate = %v, want ok=%v", err, tc.ok)
 			}
 		})
 	}

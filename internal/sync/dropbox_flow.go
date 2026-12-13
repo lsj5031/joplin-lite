@@ -16,6 +16,13 @@ import (
 // URI on 127.0.0.1, prints the authorization URL and waits for the browser
 // callback before trading the code for tokens.
 func RunDropboxOAuthFlow(ctx context.Context, oauth *DropboxOAuth, out io.Writer) (*DropboxToken, error) {
+	return RunDropboxOAuthFlowOn(ctx, oauth, out, nil)
+}
+
+// RunDropboxOAuthFlowOn is RunDropboxOAuthFlow, and onURL, when it is not nil,
+// gets the authorization URL as the flow prints it, so a window can open the
+// browser itself. Cancelling ctx closes the loopback listener.
+func RunDropboxOAuthFlowOn(ctx context.Context, oauth *DropboxOAuth, out io.Writer, onURL func(string)) (*DropboxToken, error) {
 	verifier, challenge, err := newPKCE()
 	if err != nil {
 		return nil, err
@@ -54,8 +61,14 @@ func RunDropboxOAuthFlow(ctx context.Context, oauth *DropboxOAuth, out io.Writer
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Close()
 
-	fmt.Fprintf(out, "Open this URL in your browser and approve access:\n\n  %s\n\nWaiting for the redirect on %s ...\n",
-		oauth.AuthCodeURL(state, challenge), redirect.Host)
+	authURL := oauth.AuthCodeURL(state, challenge)
+	if onURL != nil {
+		onURL(authURL)
+	}
+	if out != nil {
+		fmt.Fprintf(out, "Open this URL in your browser and approve access:\n\n  %s\n\nWaiting for the redirect on %s ...\n",
+			authURL, redirect.Host)
+	}
 
 	select {
 	case <-ctx.Done():

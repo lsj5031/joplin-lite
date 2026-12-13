@@ -320,8 +320,10 @@ backdrop `Sage`, `Linen`, `Mist`, or `Kero`) above **Synchronization**. Its
 system, Joplin Server, WebDAV, Nextcloud, Dropbox and S3 — so a target is never
 hidden; the closed control always reads the one in effect. Below it sit that
 target's fields: a folder for File system, URL/email/password for Joplin Server,
-folder URL/username/password for WebDAV and Nextcloud. Dropbox and S3 show no
-fields and keep whatever the config file has. WebDAV and Nextcloud share one
+folder URL/username/password for WebDAV and Nextcloud, app key/app secret plus
+the browser sign-in for Dropbox, and endpoint/region/bucket/keys/path-style for
+an S3 build. A build without the S3 driver leaves S3 out of the list, and a
+profile already on S3 keeps its entry and its stored values. WebDAV and Nextcloud share one
 folder and one set of credentials; a Nextcloud profile also shows the URL shape
 and points at an app password. Then comes the clipper
 API token (**Regenerate** mints a new one). The E2EE master-password card appears
@@ -334,9 +336,12 @@ unencrypted; use the explicit Keychain reuse launch mode above to keep recovered
 passwords out of storage. Server and master passwords are masked
 when Settings opens; **Show passwords** reveals them for the current dialog
 when the encryption card is shown.
-Dropbox and S3 targets still come from
-the config file: the dialog shows no fields for them, and saving keeps the
-target and whatever the file holds.
+**Connect** on a Dropbox profile opens the Dropbox sign-in page in the default
+browser and waits for its answer on `127.0.0.1:41723`; the card then reads
+**Connected as** with the account name, and **Disconnect** forgets the token.
+The token is written to `<data dir>/dropbox_token.json`, the file the backend
+already reads, so it never reaches the config file. Closing the dialog or
+pressing Cancel stops a sign-in that is still waiting.
 
 Shortcuts: Cmd/Ctrl+N new note, Cmd/Ctrl+Shift+N new notebook, Cmd/Ctrl+Shift+T
 new tag, Cmd/Ctrl+K search, Cmd/Ctrl+F find in the open note, Cmd/Ctrl+P command and

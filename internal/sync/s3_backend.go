@@ -40,6 +40,9 @@ func newS3Backend(client s3Objects) *S3Backend {
 	return b
 }
 
+// S3Available reports whether this build includes the S3 driver.
+const S3Available = true
+
 // NewS3Backend creates an S3 sync backend. Credentials come from env vars (if set) or
 // sync.8.username and sync.8.password in the Joplin config, matching Joplin Server config.
 func NewS3Backend(cfg *config.Config) (*S3Backend, error) {

@@ -9,6 +9,11 @@ import (
 	"github.com/lsj5031/joplin-lite/internal/config"
 )
 
+// S3Available reports whether this build includes the S3 driver. A window uses
+// it to leave S3 out of its target list rather than offer a target that cannot
+// start.
+const S3Available = false
+
 // ErrS3Disabled means this binary was built without the S3 driver.
 var ErrS3Disabled = errors.New("S3 sync target is not compiled into this build")
 

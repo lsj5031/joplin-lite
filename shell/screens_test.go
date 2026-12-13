@@ -670,7 +670,57 @@ func TestCaptureScreens(t *testing.T) {
 	tt.Advance(220 * time.Millisecond)
 	capture(t, dir, "14-settings-webdav", tt)
 
+	// Dropbox: its app fields and the sign-in button, then the same card once
+	// an account answered. Neither capture talks to Dropbox.
+	app.settingsOpen = false
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{
+			Target: targetDropbox, APIToken: "synthetic-clipper-token",
+			DropboxAppKey: "synthetic-app-key",
+		}
+	}
+	app.openSettings()
+	tt.Advance(220 * time.Millisecond)
+	capture(t, dir, "14-settings-dropbox", tt)
+	app.settingsOpen = false
+	app.dropbox = &fakeDropbox{
+		token:   &jsync.DropboxToken{AccessToken: "synthetic-access"},
+		account: "Ada Lovelace",
+	}
+	app.openSettings()
+	tt.Advance(220 * time.Millisecond)
+	capture(t, dir, "14-settings-dropbox-connected", tt)
+	app.settingsOpen = false
+	app.dropbox = nil
+
+	// S3: its connection fields, drawn even where this build has no driver.
+	s3Available = true
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{
+			Target: targetS3, APIToken: "synthetic-clipper-token",
+			S3URL: "https://s3.example.invalid", S3Region: "eu-central-1",
+			S3Bucket: "joplin-notes", S3AccessKey: "synthetic-access-key",
+			S3SecretKey: "synthetic-s3-secret", S3ForcePathStyle: true,
+		}
+	}
+	app.openSettings()
+	tt.Advance(220 * time.Millisecond)
+	capture(t, dir, "14-settings-s3", tt)
+	app.settingsOpen = false
+	app.loadSettings = nil
+	s3Available = jsync.S3Available
+
 	// The Sync target list open, where every target is one line away.
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{
+			Target: targetWebDAV, APIToken: "synthetic-clipper-token",
+			WebDAVURL:      "https://dav.example.com/Joplin",
+			WebDAVUsername: "alice@example.invalid",
+			WebDAVPassword: "synthetic-webdav-secret",
+		}
+	}
+	app.openSettings()
+	tt.Advance(220 * time.Millisecond)
 	openTargetPicker(t, tt)
 	tt.Advance(220 * time.Millisecond)
 	capture(t, dir, "14-settings-targets", tt)
@@ -678,6 +728,7 @@ func TestCaptureScreens(t *testing.T) {
 	tt.Frame()
 	app.settingsOpen = false
 	app.loadSettings = nil
+	app.dropbox = nil
 
 	app.openNewTag()
 	tt.Advance(220 * time.Millisecond)

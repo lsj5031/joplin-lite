@@ -94,6 +94,14 @@ func TestNativeSettingsReselectOpeningTarget(t *testing.T) {
 			if a.settings.Target != targetOff {
 				t.Fatal("Off not selected")
 			}
+			if target == targetS3 && !s3Available {
+				// A build without the S3 driver never offers it again.
+				openTargetPicker(t, tt)
+				if _, ok := tt.AccessByRole(ui.RoleOption, targetChoiceLabel(targetS3)); ok {
+					t.Fatal("S3 is offered in a build without its driver")
+				}
+				return
+			}
 			chooseTarget(t, tt, targetLabel(target))
 			if a.settings.Target != target {
 				t.Fatal("could not restore opening target")
