@@ -387,6 +387,65 @@ func TestNativeSettingsProtectPasswordsAndKeepActionsVisible(t *testing.T) {
 	}
 }
 
+// TestNativeSettingsWebDAVFitsTheWindow draws the Nextcloud form, the widest
+// of the new targets, at the review size and at a narrow width. Every target
+// segment and action stays inside the window, and the password stays hidden.
+func TestNativeSettingsWebDAVFitsTheWindow(t *testing.T) {
+	registerFonts()
+	app, _ := openNativeTestApp(t)
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{
+			Target: targetNextcloud, APIToken: "synthetic-clipper-token",
+			WebDAVURL:      "https://cloud.example.com/remote.php/dav/files/you/Joplin",
+			WebDAVUsername: "fixture@example.invalid",
+			WebDAVPassword: "synthetic-webdav-secret",
+		}
+	}
+	app.applySettings = func(s desktopSettings) error { return s.validate() }
+	app.openSettings()
+
+	for _, size := range []struct {
+		name string
+		w, h int
+	}{
+		{"1280x800-settings-nextcloud", 1280, 800},
+		{"960x640-settings-nextcloud", 960, 640},
+	} {
+		tt := ui.NewTester(app.view, size.w, size.h)
+		tt.Advance(300 * time.Millisecond)
+		for _, label := range []string{"Off", "File system", "Joplin Server", "WebDAV", "Nextcloud", "Save settings", "Cancel settings"} {
+			r, ok := tt.Find(label)
+			if !ok {
+				t.Fatalf("%s is missing at %s: %v", label, size.name, tt.Texts())
+			}
+			if r.X < 0 || r.X+r.W > float32(size.w) || r.Y < 0 || r.Y+r.H > float32(size.h) {
+				t.Fatalf("%s is outside the window at %s: %#v", label, size.name, r)
+			}
+		}
+		if tt.HasText("synthetic-webdav-secret") {
+			t.Fatalf("the WebDAV password is readable at %s", size.name)
+		}
+		if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
+			capture(t, dir, size.name, tt)
+		}
+
+		// The folder fields may start below the fold; they must scroll in.
+		for i := 0; i < 4; i++ {
+			if r, ok := tt.Find("Nextcloud password"); ok && r.H >= 20 {
+				break
+			}
+			tt.Scroll(float32(size.w)/2, float32(size.h)/2, 0, 300)
+			tt.Frame()
+		}
+		for _, label := range []string{"Nextcloud folder URL", "Nextcloud username", "Nextcloud password"} {
+			if r, ok := tt.Find(label); !ok || r.H < 20 {
+				t.Fatalf("%s does not scroll into view at %s: %#v", label, size.name, r)
+			}
+		}
+	}
+	click(t, ui.NewTester(app.view, 1280, 800), "Cancel")
+}
+
 func TestNativeHistoryClearsUnrelatedTag(t *testing.T) {
 	app, _ := openNativeTestApp(t)
 	alpha := addTestNote(t, app.svc, "", "Alpha", "untagged")

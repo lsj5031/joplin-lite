@@ -122,8 +122,8 @@ On **macOS**, you can also configure a remembered Finder launch file (`~/Library
 | --- | --- | --- |
 | **Dropbox** | Config file / existing credentials | Used daily on macOS & Windows with encrypted libraries; interoperates with official Joplin mobile & desktop |
 | **Joplin Server** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and end-to-end encrypted (E2EE) integration tests |
-| **WebDAV** (target 6) | Config file (`sync.6.*`) | Fake-server tests plus an end-to-end run against a local WebDAV server (rclone); see the [rehearsal guide](docs/webdav-test.md) |
-| **Nextcloud** (target 5) | Config file (`sync.5.*`) | Encrypted note and attachment round trip on a local Go WebDAV server. A real Nextcloud server is still untested. |
+| **WebDAV** (target 6) | In-app Settings (`Cmd/Ctrl+,`) or config file (`sync.6.*`) | Fake-server tests plus an end-to-end run against a local WebDAV server (rclone); see the [rehearsal guide](docs/webdav-test.md) |
+| **Nextcloud** (target 5) | In-app Settings (`Cmd/Ctrl+,`) or config file (`sync.5.*`) | Encrypted note and attachment round trip on a local Go WebDAV server. A real Nextcloud server is still untested. |
 | **Local folder** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and E2EE round-trip integration tests |
 | **Amazon S3 / S3-compatible** | Config file (build with `-tags s3`) | Integration-tested; omitted from standard prebuilt downloads to keep binaries small |
 
@@ -133,23 +133,26 @@ On **macOS**, you can also configure a remembered Finder launch file (`~/Library
 
 Joplin Lite can use the same WebDAV or Nextcloud folder that official Joplin already syncs with. Point it at the folder and it reads and writes the same files, so both apps can share one library (keep a backup first, and do not sync both at the same instant).
 
-1. **Use a folder that exists.** In Nextcloud, create a folder such as `Joplin`. Its address is the folder URL, for example `https://cloud.example.com/remote.php/dav/files/alice/Joplin`. For a plain WebDAV server, use the address your server gives for that folder.
-2. **Set the target and the folder** in your config file, with the number the profile already uses (`6` for WebDAV, `5` for Nextcloud):
+1. **Open Settings** with `Cmd/Ctrl+,` or the gear at the top right of the note list, then choose **WebDAV** or **Nextcloud** under **Synchronization ▸ Sync target**. No config file is needed.
+2. **Paste the folder URL.** In Nextcloud, create a folder such as `Joplin`. Its address is the folder URL, for example `https://cloud.example.com/remote.php/dav/files/alice/Joplin`. For a plain WebDAV server, use the address your server gives for that folder.
+3. **Enter the username and password**, then **Save**. Nextcloud needs an **app password** (Nextcloud ▸ Settings ▸ Security ▸ App passwords), not the account password. Plain `http://` works, but use `https://` for anything that leaves your machine.
+4. **Type the folder path exactly.** The app only looks inside the folder you name. A folder that is not there stops the sync with `does not exist (status 404)` and writes nothing. A folder you name by mistake that does exist gets a copy of your notes, so the library shows up in the wrong place. If a folder you already synced loses its files, the next sync takes the remote as emptied and removes those notes locally (`pruned stale local items` in the log), so keep a backup.
+5. **Connect on a copy first.** Open a backup profile with `-no-sync`, confirm the notes you expect are there, then let one sync run with the WebDAV target and check the folder on the server.
 
-   ```yaml
-   sync:
-     target: 6
-     webdav:
-       url: "https://cloud.example.com/remote.php/dav/files/alice/Joplin"
-       username: "${GOJOPLIN_WEBDAV_USERNAME}"
-       password: "${GOJOPLIN_WEBDAV_PASSWORD}"
-   ```
+**Advanced: the config file.** A config file still works, and is the way to set this up without the app or to hand it to someone else. Use the number the profile already has (`6` for WebDAV, `5` for Nextcloud):
 
-   An existing Joplin `settings.json` also works as it is: `sync.6.url` (or the `sync.6.path` key Joplin writes), `sync.6.username` and `sync.6.password` are read, and `sync.5.*` for target 5.
-3. **Type the folder path exactly.** The app only looks inside the folder you name. A folder that is not there stops the sync with `does not exist (status 404)` and writes nothing. A folder you name by mistake that does exist gets a copy of your notes, so the library shows up in the wrong place. If a folder you already synced loses its files, the next sync takes the remote as emptied and removes those notes locally (`pruned stale local items` in the log), so keep a backup.
-4. **Connect on a copy first.** Open a backup profile with `-no-sync`, confirm the notes you expect are there, then let one sync run with the WebDAV target and check the folder on the server.
+```yaml
+sync:
+  target: 6
+  webdav:
+    url: "https://cloud.example.com/remote.php/dav/files/alice/Joplin"
+    username: "${GOJOPLIN_WEBDAV_USERNAME}"
+    password: "${GOJOPLIN_WEBDAV_PASSWORD}"
+```
 
-Use the direct WebDAV folder URL. If the server redirects to a login page, check the URL and credentials. Nextcloud users normally need an **app password** (Settings ▸ Security ▸ App passwords). Use `https://` for anything that leaves your machine.
+An existing Joplin `settings.json` also works as it is: `sync.6.url` (or the `sync.6.path` key Joplin writes), `sync.6.username` and `sync.6.password` are read, and `sync.5.*` for target 5. A target chosen in Settings is stored in the vault and wins over the file after the first save.
+
+Use the direct WebDAV folder URL. If the server redirects to a login page, check the URL and credentials.
 
 ### Smart, safe Dropbox sync
 

@@ -739,7 +739,15 @@ func chosenPill(row ui.Element, chosen, strong, hovered bool) ui.Element {
 // high-contrast accent fill and bold text so the active option stands out
 // clearly. Hover, selection and ink crossfade over the shared 110ms response.
 func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ...string) bool {
-	parts := ui.SegmentedBase(c.Key("seg-track:"+groupLabel), selected, len(labels))
+	return segmentedChoice(c, groupLabel, groupLabel, true, selected, labels...)
+}
+
+// segmentedChoice draws a segmented control under its own key. equal shares
+// one width among the segments, as Appearance does; without it each segment is
+// as wide as its label, so a longer list fits a narrow dialog without breaking
+// a word across two lines.
+func segmentedChoice(c *ui.Context, key, groupLabel string, equal bool, selected *int, labels ...string) bool {
+	parts := ui.SegmentedBase(c.Key("seg-track:"+key), selected, len(labels))
 	track := parts.Track.FillWidth().Wrap().AlignItems(ui.Stretch).
 		Padding(3).Gap(4).Radius(radiusControl+2).
 		Background(paperSunken).Border(1, hairline).Label(groupLabel)
@@ -749,11 +757,15 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 			active := selected != nil && i == *selected
 			seg := parts.Segment(i).
 				Label(text).
-				Grow(1).
 				Justify(ui.Center).
 				AlignItems(ui.Center).
 				Padding(5, 10).
 				Radius(radiusControl)
+			if equal {
+				seg.Grow(1)
+			} else {
+				seg.Shrink(0)
+			}
 			target := ui.Color{}
 			ink := inkSoft
 			switch {

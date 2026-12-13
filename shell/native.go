@@ -2134,22 +2134,25 @@ func (a *nativeApp) openSettings() {
 	for i, target := range targets {
 		if target == a.settings.Target {
 			a.settingsPick = i
+			break
 		}
 	}
 	a.settingsOpen = true
 }
 
-// settingsTargets includes a config-file target only when already in use.
+// settingsTargets is the segments the dialog offers. WebDAV and Nextcloud are
+// configurable here; Dropbox and S3 stay config-file work, but the target the
+// dialog opened on keeps its segment, so it stays selectable while the user
+// tries another one.
 func (a *nativeApp) settingsTargets() ([]string, []int) {
-	labels := []string{"Off", "File system", "Joplin Server"}
-	targets := []int{targetOff, targetFolder, targetServer}
-	// Keep the opening target selectable while the user tries another segment.
-	switch a.target {
-	case 5, 6, 7, 8:
-		labels = append(labels, targetLabel(a.target))
-		targets = append(targets, a.target)
+	labels := []string{"Off", "File system", "Joplin Server", "WebDAV", "Nextcloud"}
+	targets := []int{targetOff, targetFolder, targetServer, targetWebDAV, targetNextcloud}
+	for _, target := range targets {
+		if target == a.target {
+			return labels, targets
+		}
 	}
-	return labels, targets
+	return append(labels, targetLabel(a.target)), append(targets, a.target)
 }
 
 // submitSettings validates and applies the draft. The backend persists it and
@@ -2191,10 +2194,13 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "Settings").FontSize(scaledText(c, 17)).Bold()
 		})
 		_, height := c.Size()
-		ui.Scroll(c.Key("settings-fields")).Width(420).MaxHeight(max(120, height-210)).Children(func() {
+		// The title, the error line and the actions take about 170 DIP; the
+		// fields get the rest and scroll past that, so a short window still
+		// ends on a whole field instead of slicing one at the fold.
+		ui.Scroll(c.Key("settings-fields")).Width(480).MaxHeight(max(120, height-170)).Children(func() {
 			ui.Column(c).Gap(8).Children(func() {
 				// Group 1: Appearance, with each track named above it.
-				ui.Column(c).Width(416).Padding(8, 10).Gap(6).
+				ui.Column(c).Width(476).Padding(8, 10).Gap(6).
 					Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
 					ui.Text(c, "Appearance").FontSize(scaledText(c, 12)).Bold()
 					label(c, "Theme")
@@ -2224,13 +2230,16 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 
 				// Group 2: Synchronization on its own, so its target is not read
 				// as a third appearance choice.
-				ui.Column(c).Width(416).Padding(8, 10).Gap(6).
+				ui.Column(c).Width(476).Padding(8, 10).Gap(6).
 					Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
 					ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold()
 					label(c, "Sync target")
 
 					labels, targets := a.settingsTargets()
-					if segmentedControl(c, "Sync target", &a.settingsPick, labels...) {
+					// Natural segment widths, not equal ones: five targets share
+					// this row, and an equal share would break "Joplin Server"
+					// across two lines.
+					if segmentedChoice(c, "settings-target", "Sync target", false, &a.settingsPick, labels...) {
 						a.settings.Target = targets[a.settingsPick]
 					}
 
@@ -2239,22 +2248,45 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 						ui.Text(c, "Sync folder").FontSize(scaledText(c, 12)).Bold()
 						ui.TextInput(c.Key("settings-folder"), &a.settings.LocalDir).
 							Placeholder("Folder Joplin's File system target uses").
-							Label("Sync folder path").Width(394)
+							Label("Sync folder path").Width(454)
 					case targetServer:
 						ui.Text(c, "Server URL").FontSize(scaledText(c, 12)).Bold()
 						ui.TextInput(c.Key("settings-url"), &a.settings.ServerURL).
 							Placeholder("https://sync.example.com").
-							Label("Joplin Server URL").Width(394)
+							Label("Joplin Server URL").Width(454)
 						ui.Text(c, "Email").FontSize(scaledText(c, 12)).Bold()
 						ui.TextInput(c.Key("settings-user"), &a.settings.Username).
-							Label("Server account email").Width(394)
+							Label("Server account email").Width(454)
 						ui.Text(c, "Password").FontSize(scaledText(c, 12)).Bold()
 						password := ui.TextInput(c.Key("settings-pass"), &a.settings.Password).
-							Label("Server account password").Width(394)
+							Label("Server account password").Width(454)
 						if !a.settingsReveal {
 							password.Password()
 						}
-					case 5, 6, 7, 8:
+					case targetWebDAV, targetNextcloud:
+						name := targetLabel(a.settings.Target)
+						ui.Text(c, "Folder URL").FontSize(scaledText(c, 12)).Bold()
+						davURL := ui.TextInput(c.Key("settings-webdav-url"), &a.settings.WebDAVURL).
+							Label(name + " folder URL").Width(454)
+						if a.settings.Target == targetNextcloud {
+							davURL.Placeholder("https://cloud.example.com/remote.php/dav/files/you/Joplin")
+						} else {
+							davURL.Placeholder("https://dav.example.com/Joplin")
+						}
+						ui.Text(c, "Username").FontSize(scaledText(c, 12)).Bold()
+						ui.TextInput(c.Key("settings-webdav-user"), &a.settings.WebDAVUsername).
+							Label(name + " username").Width(454)
+						ui.Text(c, "Password").FontSize(scaledText(c, 12)).Bold()
+						password := ui.TextInput(c.Key("settings-webdav-pass"), &a.settings.WebDAVPassword).
+							Label(name + " password").Width(454)
+						if !a.settingsReveal {
+							password.Password()
+						}
+						if a.settings.Target == targetNextcloud {
+							ui.Text(c, "An app password from Nextcloud ▸ Settings ▸ Security is the one to use here.").
+								FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+						}
+					case 7, 8:
 						ui.Text(c, targetLabel(a.settings.Target)+" is configured in the config file; this dialog keeps it.").
 							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 					case targetOff:
@@ -2266,12 +2298,12 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				// Encryption only matters once items leave this device; a local-only
 				// vault should not be asked for a master password.
 				if a.settings.Target != targetOff {
-					ui.Column(c).Width(416).Padding(8, 10).Gap(5).
+					ui.Column(c).Width(476).Padding(8, 10).Gap(5).
 						Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
 						ui.Text(c, "Master password (E2EE)").FontSize(scaledText(c, 12)).Bold()
 						master := ui.TextInput(c.Key("settings-e2ee"), &a.settings.MasterPassword).
 							Placeholder("Leave empty when E2EE is off").
-							Label("E2EE master password").Width(394)
+							Label("E2EE master password").Width(454)
 						if !a.settingsReveal {
 							master.Password()
 						}
@@ -2282,10 +2314,10 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				}
 
 				// Group 3: Web Clipper Token
-				ui.Column(c).Width(416).Padding(8, 10).Gap(5).
+				ui.Column(c).Width(476).Padding(8, 10).Gap(5).
 					Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
 					ui.Text(c, "Clipper token").FontSize(scaledText(c, 12)).Bold()
-					ui.Row(c).Width(394).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Width(454).Gap(6).AlignItems(ui.Center).Children(func() {
 						if ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
 							Label("Clipper API token").Grow(1).MinWidth(0).Changed() {
 							a.settingsCopied = false

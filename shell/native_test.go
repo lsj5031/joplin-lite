@@ -942,12 +942,14 @@ func TestNativeAppNewNote(t *testing.T) {
 	}
 }
 
+// TestNativeSettingsDAV opens Settings on a vault already on target 5 or 6: the
+// segment names it, and its folder fields hold the loaded values.
 func TestNativeSettingsDAV(t *testing.T) {
 	for target, name := range map[int]string{5: "Nextcloud", 6: "WebDAV"} {
 		t.Run(name, func(t *testing.T) {
 			app, _ := openNativeTestApp(t)
 			app.loadSettings = func() desktopSettings {
-				return desktopSettings{Target: target, APIToken: "token"}
+				return desktopSettings{Target: target, APIToken: "token", WebDAVURL: "https://dav.example.invalid/Joplin"}
 			}
 			tt := ui.NewTester(app.view, 1200, 800)
 			if err := tt.Click("Settings"); err != nil {
@@ -957,8 +959,11 @@ func TestNativeSettingsDAV(t *testing.T) {
 			if targets[app.settingsPick] != target || labels[app.settingsPick] != name {
 				t.Fatalf("selected %q, want %q", labels[app.settingsPick], name)
 			}
-			if !tt.HasText(name + " is configured in the config file; this dialog keeps it.") {
-				t.Fatalf("missing config note: %v", tt.Texts())
+			if r, ok := tt.Find(name + " folder URL"); !ok || r.H < 20 {
+				t.Fatalf("missing folder field: %#v %v", r, tt.Texts())
+			}
+			if app.settings.WebDAVURL != "https://dav.example.invalid/Joplin" {
+				t.Fatalf("draft URL = %q, want the loaded one", app.settings.WebDAVURL)
 			}
 		})
 	}
@@ -1067,6 +1072,134 @@ func TestNativeSettingsDialog(t *testing.T) {
 	if got.Target != targetServer || got.ServerURL != "https://sync.example.com" ||
 		got.Username != "me@example.com" || got.Password != "hunter2" || got.MasterPassword != "master pass" {
 		t.Fatalf("applied server settings = %+v", got)
+	}
+}
+
+// TestNativeSettingsWebDAV drives the WebDAV target the way a user meets it:
+// choose the target, type the folder and its credentials, save, then reopen
+// the dialog and find the same values with the password still hidden.
+func TestNativeSettingsWebDAV(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	draft := desktopSettings{Target: targetOff, APIToken: "token-1"}
+	app.loadSettings = func() desktopSettings { return draft }
+	var applied []desktopSettings
+	app.applySettings = func(s desktopSettings) error {
+		if err := s.validate(); err != nil {
+			return err
+		}
+		draft = s
+		applied = append(applied, s)
+		return nil
+	}
+
+	tt := ui.NewTester(app.view, 1280, 800)
+	click(t, tt, "Settings")
+	click(t, tt, "WebDAV")
+	if app.settings.Target != targetWebDAV {
+		t.Fatalf("target after choosing WebDAV = %d", app.settings.Target)
+	}
+	if _, ok := tt.Find("WebDAV folder URL"); !ok {
+		t.Fatalf("the WebDAV fields are missing: %v", tt.Texts())
+	}
+
+	// The folder is required; an empty one is refused in place.
+	click(t, tt, "Save")
+	if !app.settingsOpen || !tt.HasText("enter the WebDAV folder URL") {
+		t.Fatalf("an empty WebDAV URL was not refused: %q", app.settingsErr)
+	}
+	if len(applied) != 0 {
+		t.Fatalf("an invalid save reached the backend: %d", len(applied))
+	}
+
+	for label, value := range map[string]string{
+		"WebDAV folder URL": "https://dav.example.com/Joplin",
+		"WebDAV username":   "alice",
+		"WebDAV password":   "fixture-webdav-secret",
+	} {
+		click(t, tt, label)
+		tt.Type(value)
+	}
+	click(t, tt, "Save")
+	if app.settingsOpen {
+		t.Fatalf("valid WebDAV settings did not save: %q", app.settingsErr)
+	}
+	if len(applied) != 1 {
+		t.Fatalf("applied %d times, want 1", len(applied))
+	}
+	got := applied[0]
+	if got.Target != targetWebDAV || got.WebDAVURL != "https://dav.example.com/Joplin" ||
+		got.WebDAVUsername != "alice" || got.WebDAVPassword != "fixture-webdav-secret" {
+		t.Fatalf("applied WebDAV settings = %+v", got)
+	}
+
+	// Reopening shows what was saved, with the password masked again.
+	click(t, tt, "Settings")
+	if app.settingsReveal {
+		t.Fatal("reopening Settings left the passwords revealed")
+	}
+	if app.settings.Target != targetWebDAV || app.settings.WebDAVURL != got.WebDAVURL ||
+		app.settings.WebDAVUsername != "alice" || app.settings.WebDAVPassword != "fixture-webdav-secret" {
+		t.Fatalf("reopened settings = %+v", app.settings)
+	}
+	if tt.HasText("fixture-webdav-secret") {
+		t.Fatal("the WebDAV password is readable while masked")
+	}
+
+	// Nextcloud is the same folder protocol with its own URL shape and hint.
+	click(t, tt, "Nextcloud")
+	if app.settings.Target != targetNextcloud {
+		t.Fatalf("target after choosing Nextcloud = %d", app.settings.Target)
+	}
+	if _, ok := tt.Find("Nextcloud folder URL"); !ok {
+		t.Fatalf("the Nextcloud fields are missing: %v", tt.Texts())
+	}
+	if !tt.HasText("app password") {
+		t.Fatalf("the Nextcloud app-password hint is missing: %v", tt.Texts())
+	}
+}
+
+// TestNativeSettingsOpensConfiguredWebDAVProfile proves a vault already on
+// target 6 or 5 opens on its own segment, shows its fields, and keeps the
+// target when saved. It used to open on Off, with no way back.
+func TestNativeSettingsOpensConfiguredWebDAVProfile(t *testing.T) {
+	for _, target := range []int{targetWebDAV, targetNextcloud} {
+		t.Run(targetLabel(target), func(t *testing.T) {
+			app, _ := openNativeTestApp(t)
+			stored := desktopSettings{
+				Target: target, APIToken: "token-1",
+				WebDAVURL: "https://dav.example.invalid/Joplin",
+				WebDAVUsername: "alice", WebDAVPassword: "fixture-webdav-secret",
+			}
+			app.loadSettings = func() desktopSettings { return stored }
+			var applied []desktopSettings
+			app.applySettings = func(s desktopSettings) error {
+				if err := s.validate(); err != nil {
+					return err
+				}
+				applied = append(applied, s)
+				return nil
+			}
+
+			app.openSettings()
+			_, targets := app.settingsTargets()
+			if app.settingsPick < 0 || app.settingsPick >= len(targets) || targets[app.settingsPick] != target {
+				t.Fatalf("dialog opened on segment %d (%v), want %s", app.settingsPick, targets, targetLabel(target))
+			}
+			tt := ui.NewTester(app.view, 1280, 800)
+			if _, ok := tt.Find(targetLabel(target) + " folder URL"); !ok {
+				t.Fatalf("the dialog did not show the folder fields: %v", tt.Texts())
+			}
+
+			click(t, tt, "Save")
+			if len(applied) != 1 {
+				t.Fatalf("applied %d times, want 1 (error %q)", len(applied), app.settingsErr)
+			}
+			got := applied[0]
+			if got.Target != target || got.WebDAVURL != stored.WebDAVURL ||
+				got.WebDAVUsername != stored.WebDAVUsername || got.WebDAVPassword != stored.WebDAVPassword {
+				t.Fatalf("save reset the configured WebDAV target: %+v", got)
+			}
+		})
 	}
 }
 

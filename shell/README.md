@@ -316,8 +316,11 @@ pass or **Sync now**.
 
 **Settings** groups **Appearance** (`Light` or `Dark`, and the Oklab gradient
 backdrop `Sage`, `Linen`, `Mist`, or `Kero`) above **Synchronization** (off,
-file system folder, or Joplin Server URL/email/password), then the clipper API
-token (**Regenerate** mints a new one). The E2EE master-password card appears
+file system folder, WebDAV folder URL/username/password, Nextcloud folder
+URL/username/password, or Joplin Server URL/email/password), then the clipper
+API token (**Regenerate** mints a new one). WebDAV and Nextcloud share one
+folder and one set of credentials; a Nextcloud profile also shows the URL shape
+and points at an app password. The E2EE master-password card appears
 once a sync target is set, since a local-only vault has nothing to encrypt. Values are stored in the vault's local
 `key_values` table — never in the config file, which may be Joplin desktop's
 `settings.json` — and are applied on save: the clipper accepts only the new

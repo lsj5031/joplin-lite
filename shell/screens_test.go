@@ -618,10 +618,10 @@ func TestCaptureScreens(t *testing.T) {
 	app.selection.Clear()
 
 	// 9-13. The transient surfaces.
-	click(t, tt, "Sort")
+	click(t, tt, "List options")
 	tt.Advance(220 * time.Millisecond)
 	capture(t, dir, "09-sort-menu", tt)
-	click(t, tt, "Sort")
+	click(t, tt, "List options")
 
 	// The bookmark appears once there is a query to save, so give it one.
 	app.query = "reading"
@@ -656,6 +656,21 @@ func TestCaptureScreens(t *testing.T) {
 	tt.Advance(220 * time.Millisecond)
 	capture(t, dir, "14-settings", tt)
 	app.settingsOpen = false
+
+	// The same dialog on the WebDAV target, with its own folder fields.
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{
+			Target: targetWebDAV, APIToken: "synthetic-clipper-token",
+			WebDAVURL:      "https://dav.example.com/Joplin",
+			WebDAVUsername: "alice@example.invalid",
+			WebDAVPassword: "synthetic-webdav-secret",
+		}
+	}
+	app.openSettings()
+	tt.Advance(220 * time.Millisecond)
+	capture(t, dir, "14-settings-webdav", tt)
+	app.settingsOpen = false
+	app.loadSettings = nil
 
 	app.openNewTag()
 	tt.Advance(220 * time.Millisecond)

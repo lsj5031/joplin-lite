@@ -23,6 +23,9 @@ const (
 	settingServerURL      = "desktop.sync.9.path"
 	settingUsername       = "desktop.sync.9.username"
 	settingPassword       = "desktop.sync.9.password"
+	settingWebDAVURL      = "desktop.sync.webdav.url"
+	settingWebDAVUsername = "desktop.sync.webdav.username"
+	settingWebDAVPassword = "desktop.sync.webdav.password"
 	settingMasterPassword = "desktop.e2ee.master_password"
 	settingAPIToken       = "desktop.api.token"
 	settingDark           = "desktop.dark"
@@ -32,10 +35,14 @@ const (
 // Sync targets the native dialog can configure. Dropbox (7) and S3 (8) need an
 // OAuth app or bucket credentials, so they stay config-file work: a vault
 // already configured for them keeps that target and the dialog says so.
+// WebDAV (6) and Nextcloud (5) share one folder, so they share one stored set
+// of URL and credentials under the desktop.sync.webdav.* keys.
 const (
-	targetOff    = 0
-	targetFolder = 2
-	targetServer = 9
+	targetOff       = 0
+	targetFolder    = 2
+	targetNextcloud = 5
+	targetWebDAV    = 6
+	targetServer    = 9
 )
 
 // desktopSettings is the settings the native workspace can change without
@@ -46,6 +53,9 @@ type desktopSettings struct {
 	ServerURL      string
 	Username       string
 	Password       string
+	WebDAVURL      string
+	WebDAVUsername string
+	WebDAVPassword string
 	MasterPassword string
 	APIToken       string
 	Dark           bool
@@ -61,6 +71,9 @@ func settingsFromConfig(cfg *config.Config) desktopSettings {
 		ServerURL:      cfg.ServerURL,
 		Username:       cfg.Username,
 		Password:       cfg.Password,
+		WebDAVURL:      cfg.WebDAVURL,
+		WebDAVUsername: cfg.WebDAVUsername,
+		WebDAVPassword: cfg.WebDAVPassword,
 		MasterPassword: cfg.MasterPassword,
 		APIToken:       cfg.APIToken,
 	}
@@ -93,6 +106,9 @@ func loadStoredSettings(db *store.DB) (desktopSettings, bool, error) {
 		settingServerURL:      &s.ServerURL,
 		settingUsername:       &s.Username,
 		settingPassword:       &s.Password,
+		settingWebDAVURL:      &s.WebDAVURL,
+		settingWebDAVUsername: &s.WebDAVUsername,
+		settingWebDAVPassword: &s.WebDAVPassword,
 		settingMasterPassword: &s.MasterPassword,
 		settingAPIToken:       &s.APIToken,
 	} {
@@ -153,6 +169,9 @@ func (s desktopSettings) save(db *store.DB) error {
 		settingServerURL:      strings.TrimSpace(s.ServerURL),
 		settingUsername:       strings.TrimSpace(s.Username),
 		settingPassword:       s.Password,
+		settingWebDAVURL:      strings.TrimSpace(s.WebDAVURL),
+		settingWebDAVUsername: strings.TrimSpace(s.WebDAVUsername),
+		settingWebDAVPassword: s.WebDAVPassword,
 		settingMasterPassword: s.MasterPassword,
 		settingAPIToken:       strings.TrimSpace(s.APIToken),
 		settingDark:           darkVal,
@@ -174,6 +193,9 @@ func (s desktopSettings) applyTo(cfg *config.Config) {
 	cfg.ServerURL = strings.TrimSpace(s.ServerURL)
 	cfg.Username = strings.TrimSpace(s.Username)
 	cfg.Password = s.Password
+	cfg.WebDAVURL = strings.TrimSpace(s.WebDAVURL)
+	cfg.WebDAVUsername = strings.TrimSpace(s.WebDAVUsername)
+	cfg.WebDAVPassword = s.WebDAVPassword
 	cfg.MasterPassword = s.MasterPassword
 	cfg.APIToken = strings.TrimSpace(s.APIToken)
 	cfg.NoSync = s.Target == targetOff
@@ -195,9 +217,14 @@ func (s desktopSettings) validate() error {
 		if strings.TrimSpace(s.Username) == "" || s.Password == "" {
 			return fmt.Errorf("enter the Joplin Server email and password")
 		}
-	case 5, 6, 7, 8:
-		// Configured in the file (WebDAV folder / OAuth app / bucket); the
-		// dialog keeps it.
+	case targetWebDAV, targetNextcloud:
+		// Credentials are optional, as in the config file: a server may allow
+		// anonymous access. The folder is not.
+		if strings.TrimSpace(s.WebDAVURL) == "" {
+			return fmt.Errorf("enter the %s folder URL", targetLabel(s.Target))
+		}
+	case 7, 8:
+		// Configured in the file (OAuth app / bucket); the dialog keeps it.
 	default:
 		return fmt.Errorf("sync target %d cannot be configured here", s.Target)
 	}
