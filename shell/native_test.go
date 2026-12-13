@@ -1092,8 +1092,7 @@ func TestNativeTargetPickerOffHidesFields(t *testing.T) {
 }
 
 // TestNativeTargetPickerKeepsConfiguredS3 opens a vault already on S3: the
-// picker names it, the dialog says the config file holds it, and saving keeps
-// it rather than wiping it.
+// picker names it, no fields show, and saving keeps it rather than wiping it.
 func TestNativeTargetPickerKeepsConfiguredS3(t *testing.T) {
 	app, _ := openNativeTestApp(t)
 	app.loadSettings = func() desktopSettings { return desktopSettings{Target: targetS3, APIToken: "token-1"} }
@@ -1111,8 +1110,10 @@ func TestNativeTargetPickerKeepsConfiguredS3(t *testing.T) {
 	if !tt.HasText("S3") {
 		t.Fatalf("the picker does not show S3: %v", tt.Texts())
 	}
-	if !tt.HasText("S3 is set in the config file; this dialog keeps it.") {
-		t.Fatalf("the dialog does not say where S3 lives: %v", tt.Texts())
+	for _, label := range []string{"Sync folder path", "Joplin Server URL", "WebDAV folder URL", "Nextcloud folder URL"} {
+		if _, ok := tt.Find(label); ok {
+			t.Fatalf("%s shows for S3", label)
+		}
 	}
 
 	click(t, tt, "Save")

@@ -2295,9 +2295,6 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 							ui.Text(c, "An app password from Nextcloud ▸ Settings ▸ Security is the one to use here.").
 								FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 						}
-					case targetDropbox, targetS3:
-						ui.Text(c, targetLabel(a.settings.Target)+" is set in the config file; this dialog keeps it.").
-							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 					case targetOff:
 						ui.Text(c, "Notes stay on this device; nothing is sent anywhere.").
 							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)

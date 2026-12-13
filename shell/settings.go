@@ -233,7 +233,8 @@ func (s desktopSettings) validate() error {
 			return fmt.Errorf("enter the %s folder URL", targetLabel(s.Target))
 		}
 	case targetDropbox, targetS3:
-		// Configured in the file (OAuth app / bucket); the dialog keeps it.
+		// No fields of their own (OAuth app / bucket). Saving keeps the
+		// target and leaves the file's values alone.
 	default:
 		return fmt.Errorf("sync target %d cannot be configured here", s.Target)
 	}

@@ -477,6 +477,19 @@ func TestNativeSettingsTargetPickerFitsTheWindow(t *testing.T) {
 		app.settingsOpen = false
 		app.openSettings()
 	}
+
+	// Dropbox and S3 show no fields of their own.
+	app.settings.Target = targetDropbox
+	dav := ui.NewTester(app.view, 1280, 800)
+	dav.Frame()
+	for _, label := range []string{"Sync folder path", "Joplin Server URL", "WebDAV folder URL", "Nextcloud folder URL"} {
+		if _, ok := dav.Find(label); ok {
+			t.Fatalf("Dropbox shows %s", label)
+		}
+	}
+	if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
+		capture(t, dir, "1280x800-settings-dropbox", dav)
+	}
 }
 
 func TestNativeHistoryClearsUnrelatedTag(t *testing.T) {

@@ -320,10 +320,10 @@ backdrop `Sage`, `Linen`, `Mist`, or `Kero`) above **Synchronization**. Its
 system, Joplin Server, WebDAV, Nextcloud, Dropbox and S3 — so a target is never
 hidden; the closed control always reads the one in effect. Below it sit that
 target's fields: a folder for File system, URL/email/password for Joplin Server,
-folder URL/username/password for WebDAV and Nextcloud, and one muted line for
-Dropbox and S3, which the config file sets and the dialog leaves alone. WebDAV
-and Nextcloud share one folder and one set of credentials; a Nextcloud profile
-also shows the URL shape and points at an app password. Then comes the clipper
+folder URL/username/password for WebDAV and Nextcloud. Dropbox and S3 show no
+fields and keep whatever the config file has. WebDAV and Nextcloud share one
+folder and one set of credentials; a Nextcloud profile also shows the URL shape
+and points at an app password. Then comes the clipper
 API token (**Regenerate** mints a new one). The E2EE master-password card appears
 once a sync target is set, since a local-only vault has nothing to encrypt. Values are stored in the vault's local
 `key_values` table — never in the config file, which may be Joplin desktop's
@@ -335,7 +335,8 @@ passwords out of storage. Server and master passwords are masked
 when Settings opens; **Show passwords** reveals them for the current dialog
 when the encryption card is shown.
 Dropbox and S3 targets still come from
-the config file and are kept (shown read-only) by the dialog.
+the config file: the dialog shows no fields for them, and saving keeps the
+target and whatever the file holds.
 
 Shortcuts: Cmd/Ctrl+N new note, Cmd/Ctrl+Shift+N new notebook, Cmd/Ctrl+Shift+T
 new tag, Cmd/Ctrl+K search, Cmd/Ctrl+F find in the open note, Cmd/Ctrl+P command and
