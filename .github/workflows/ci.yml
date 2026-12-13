@@ -33,4 +33,4 @@ jobs:
       - name: Native shell tests
         run: cd shell && go test ./... -count=1
       - name: Build native binary
-        run: cd shell && CGO_ENABLED=0 go build -trimpath -tags mygo_noinspector -o ../tmp/joplin-lite .
+        run: cd shell && CGO_ENABLED=0 go build -trimpath -tags "mygo_noinspector s3" -o ../tmp/joplin-lite .

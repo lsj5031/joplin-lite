@@ -2356,7 +2356,7 @@ func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 	sel.Popup(func(panel ui.Element) {
 		panel.Padding(4).Gap(2).Width(454).Background(paperRaised).
 			Border(1, hairlineStrong).Radius(radiusControl).Shadow(0, 10, 30, 0, shadowPopover)
-		for _, target := range syncTargetList(a.settings.Target) {
+		for _, target := range allSyncTargets() {
 			item := sel.Item(target).Height(30).Padding(4, 10).Radius(radiusControl).
 				Gap(8).AlignItems(ui.Center).Label(targetChoiceLabel(target))
 			if item.Highlighted() {
@@ -2512,9 +2512,6 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 						}
 						a.dropboxSignIn(c, t)
 					case targetS3:
-						if !s3Available {
-							break
-						}
 						ui.Text(c, "Endpoint").FontSize(scaledText(c, 12)).Bold()
 						ui.TextInput(c.Key("settings-s3-url"), &a.settings.S3URL).
 							Placeholder("https://s3.example.com").

@@ -90,9 +90,6 @@ func TestDesktopSettingsValidate(t *testing.T) {
 		})
 	}
 
-	// S3 has fields and rules only where its driver is compiled in.
-	defer func(old bool) { s3Available = old }(s3Available)
-	s3Available = true
 	for _, tc := range []struct {
 		name string
 		s    desktopSettings

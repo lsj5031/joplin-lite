@@ -24,7 +24,7 @@ A real Joplin peer at a fraction of the footprint: full E2EE and multi-target sy
 
 ## Operating Context
 
-Runs as a single-process native desktop app (`shell/`, rendered directly by MyGO `ui`) beside Joplin desktop and mobile on the same sync target. The clipper extension in the browser talks to the in-process loopback server (default port 41184, ping-scanned 41184–41194). E2EE master password is entered by the user or read in memory via explicit official Keychain launch opt-in; it never leaves clients. Sync targets are the user's own Dropbox, local folder, Joplin Server, and optional S3.
+Runs as a single-process native desktop app (`shell/`, rendered directly by MyGO `ui`) beside Joplin desktop and mobile on the same sync target. The clipper extension in the browser talks to the in-process loopback server (default port 41184, ping-scanned 41184–41194). E2EE master password is entered by the user or read in memory via explicit official Keychain launch opt-in; it never leaves clients. Sync targets are the user's own Dropbox, local folder, Joplin Server, and S3.
 
 ## Capabilities and Constraints
 

@@ -1,5 +1,3 @@
-//go:build s3
-
 package sync
 
 import (
@@ -39,9 +37,6 @@ func newS3Backend(client s3Objects) *S3Backend {
 	b.locks = newFileLockManager(b, LockClientTypeCLI, "joplin-lite")
 	return b
 }
-
-// S3Available reports whether this build includes the S3 driver.
-const S3Available = true
 
 // NewS3Backend creates an S3 sync backend. Credentials come from env vars (if set) or
 // sync.8.username and sync.8.password in the Joplin config, matching Joplin Server config.

@@ -635,8 +635,7 @@ func baseURLFor(addr net.Addr) string {
 	return "http://" + net.JoinHostPort(host, port)
 }
 
-// newSyncBackend selects the configured remote. The S3 backend is compiled
-// out unless the binary is built with -tags s3, and its stub explains that.
+// newSyncBackend selects the configured remote.
 func newSyncBackend(cfg *config.Config, memoryOnly ...bool) (jsync.SyncBackend, error) {
 	switch cfg.SyncTarget {
 	case 2:

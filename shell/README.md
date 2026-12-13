@@ -322,8 +322,7 @@ hidden; the closed control always reads the one in effect. Below it sit that
 target's fields: a folder for File system, URL/email/password for Joplin Server,
 folder URL/username/password for WebDAV and Nextcloud, app key/app secret plus
 the browser sign-in for Dropbox, and endpoint/region/bucket/keys/path-style for
-an S3 build. A build without the S3 driver leaves S3 out of the list, and a
-profile already on S3 keeps its entry and its stored values. WebDAV and Nextcloud share one
+S3. WebDAV and Nextcloud share one
 folder and one set of credentials; a Nextcloud profile also shows the URL shape
 and points at an app password. Then comes the clipper
 API token (**Regenerate** mints a new one). The E2EE master-password card appears

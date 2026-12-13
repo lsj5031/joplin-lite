@@ -7,7 +7,6 @@ import (
 
 	"github.com/lsj5031/joplin-lite/internal/config"
 	"github.com/lsj5031/joplin-lite/internal/store"
-	jsync "github.com/lsj5031/joplin-lite/internal/sync"
 )
 
 // boolSetting is a checkbox as the key_values table stores it.
@@ -50,9 +49,7 @@ const (
 	settingBackdrop       = "desktop.backdrop"
 )
 
-// Sync targets the native dialog can configure. Dropbox (7) and S3 (8) need an
-// OAuth app or bucket credentials, so they stay config-file work: the dialog
-// names them and keeps whatever the file holds. WebDAV (6) and Nextcloud (5)
+// Sync targets the native dialog can configure. WebDAV (6) and Nextcloud (5)
 // share one folder, so they share one stored set of URL and credentials under
 // the desktop.sync.webdav.* keys.
 const (
@@ -65,36 +62,10 @@ const (
 	targetServer    = 9
 )
 
-// s3Available reports whether this build carries the S3 driver. The list and
-// the picker follow it, so a build without S3 never offers a target that
-// cannot start. Tests flip it.
-var s3Available = jsync.S3Available
-
 // allSyncTargets is every target the dialog offers, in the order it shows them:
-// Off, File system, Joplin Server, WebDAV, Nextcloud, Dropbox, and S3 when the
-// build includes it. A stored S3 target stays visible even in a build without
-// the driver, so it reads as the current target instead of vanishing.
+// Off, File system, Joplin Server, WebDAV, Nextcloud, Dropbox and S3.
 func allSyncTargets() []int {
-	targets := []int{targetOff, targetFolder, targetServer, targetWebDAV, targetNextcloud, targetDropbox}
-	if s3Available {
-		return append(targets, targetS3)
-	}
-	return targets
-}
-
-// syncTargetList is allSyncTargets for one vault: a profile already on S3 keeps
-// its entry even when this build cannot sync it.
-func syncTargetList(current int) []int {
-	targets := allSyncTargets()
-	if current != targetS3 {
-		return targets
-	}
-	for _, target := range targets {
-		if target == targetS3 {
-			return targets
-		}
-	}
-	return append(targets, targetS3)
+	return []int{targetOff, targetFolder, targetServer, targetWebDAV, targetNextcloud, targetDropbox, targetS3}
 }
 
 // desktopSettings is the settings the native workspace can change without
@@ -326,11 +297,6 @@ func (s desktopSettings) validate() error {
 			return fmt.Errorf("enter the Dropbox app key")
 		}
 	case targetS3:
-		// A build without the driver cannot run S3 and shows no fields for it,
-		// so it keeps a stored profile instead of refusing what it cannot edit.
-		if !s3Available {
-			return nil
-		}
 		// The driver sends every request with a static key pair; it has no
 		// anonymous mode, so all five are required.
 		if strings.TrimSpace(s.S3URL) == "" {

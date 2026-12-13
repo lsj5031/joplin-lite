@@ -24,7 +24,6 @@
 sync:
   # Required. 2 = file system (local folder, for interop tests), 5 = Nextcloud,
   # 6 = WebDAV, 7 = Dropbox, 8 = S3, 9 = Joplin Server.
-  # S3 support is compiled in only with `go build -tags s3`.
   target: 7
 
   # Required when target is 2. This is the same folder Joplin desktop uses

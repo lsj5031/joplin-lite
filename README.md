@@ -125,7 +125,7 @@ On **macOS**, you can also configure a remembered Finder launch file (`~/Library
 | **WebDAV** (target 6) | In-app Settings (`Cmd/Ctrl+,`) or config file (`sync.6.*`) | Fake-server tests plus an end-to-end run against a local WebDAV server (rclone); see the [rehearsal guide](docs/webdav-test.md) |
 | **Nextcloud** (target 5) | In-app Settings (`Cmd/Ctrl+,`) or config file (`sync.5.*`) | Encrypted note and attachment round trip on a local Go WebDAV server. A real Nextcloud server is still untested. |
 | **Local folder** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and E2EE round-trip integration tests |
-| **Amazon S3 / S3-compatible** (target 8) | In-app Settings (`Cmd/Ctrl+,`) in a `-tags s3` build, or config file (`sync.8.*`) | Integration-tested; omitted from standard prebuilt downloads to keep binaries small, and left out of their Sync target list |
+| **Amazon S3 / S3-compatible** (target 8) | In-app Settings (`Cmd/Ctrl+,`): endpoint, region, bucket, access key and secret key, and path-style addressing for stores that need it; or config file (`sync.8.*`) | Integration-tested against a real S3-compatible store with plaintext and E2EE vaults; in every build and every prebuilt download |
 
 *OneDrive and Joplin Cloud are not currently supported. Authorizing a brand-new Dropbox connection uses your own Dropbox OAuth app key—see [`config.yaml.example`](config.yaml.example) and the [desktop guide](shell/README.md).*
 

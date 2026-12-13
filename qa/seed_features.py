@@ -353,8 +353,8 @@ r("Sync", "Dropbox OAuth", "As a Dropbox user I can authorize without copying a 
   "PKCE authorization-code flow on a loopback redirect stores and refreshes dropbox_token.json.", "sync")
 r("Sync", "Joplin Server", "As a Joplin Server user I can sync with my server.",
   "Session auth, /api/items paths and server locks work against a real Joplin Server.", "sync")
-r("Sync", "S3 build tag", "As an operator S3 is opt-in at build time.",
-  "The default binary's S3 backend is a stub with an explanatory error; -tags s3 links the real backend.", "sync")
+r("Sync", "S3 target", "As a user I can sync to S3 or S3-compatible storage from Settings.",
+  "The S3 driver is linked into every build; Settings takes endpoint, region, bucket, access key and secret key.", "sync")
 
 # ---------------------------------------------------------------- Storage & format
 r("Storage & format", "Golden corpus", "As a user Joplin items round-trip losslessly.",

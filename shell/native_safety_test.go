@@ -440,8 +440,8 @@ func TestNativeSettingsTargetPickerFitsTheWindow(t *testing.T) {
 
 		// Open: all seven options read, each whole, none of them off the window.
 		openTargetPicker(t, tt)
-		if options := targetOptions(tt); len(options) != len(syncTargetList(app.settings.Target)) {
-			t.Fatalf("the list at %s shows %v, want %d targets", size.name, options, len(syncTargetList(app.settings.Target)))
+		if options := targetOptions(tt); len(options) != len(allSyncTargets()) {
+			t.Fatalf("the list at %s shows %v, want %d targets", size.name, options, len(allSyncTargets()))
 		}
 		for _, info := range tt.AccessAll() {
 			if info.Role != ui.RoleOption || info.Bounds.W == 0 {
@@ -504,8 +504,6 @@ func TestNativeSettingsTargetPickerFitsTheWindow(t *testing.T) {
 // field and action comes into view, and the secrets stay hidden.
 func TestNativeSettingsSyncCardsFitTheWindow(t *testing.T) {
 	registerFonts()
-	defer func(old bool) { s3Available = old }(s3Available)
-	s3Available = true
 
 	for _, size := range []struct {
 		name string

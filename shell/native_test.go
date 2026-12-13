@@ -1017,7 +1017,7 @@ func TestNativeTargetPickerListsEveryTarget(t *testing.T) {
 			click(t, tt, "Settings")
 			openTargetPicker(t, tt)
 
-			want := syncTargetList(current)
+			want := allSyncTargets()
 			got := targetOptions(tt)
 			if len(got) != len(want) {
 				t.Fatalf("options = %v, want %d", got, len(want))
@@ -1034,49 +1034,6 @@ func TestNativeTargetPickerListsEveryTarget(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestNativeTargetPickerHidesS3WithoutTheDriver proves the list follows the
-// build: without the S3 driver the picker offers no S3, and a profile already on
-// S3 still names it rather than losing its current target.
-func TestNativeTargetPickerHidesS3WithoutTheDriver(t *testing.T) {
-	defer func(old bool) { s3Available = old }(s3Available)
-
-	s3Available = false
-	for _, target := range allSyncTargets() {
-		if target == targetS3 {
-			t.Fatal("a build without the S3 driver still lists S3")
-		}
-	}
-	app, _ := openNativeTestApp(t)
-	app.loadSettings = func() desktopSettings {
-		return desktopSettings{Target: targetOff, APIToken: "token-1"}
-	}
-	tt := ui.NewTester(app.view, 1280, 800)
-	click(t, tt, "Settings")
-	openTargetPicker(t, tt)
-	for _, name := range targetOptions(tt) {
-		if name == targetChoiceLabel(targetS3) {
-			t.Fatalf("the picker offers S3 in a build without it: %v", targetOptions(tt))
-		}
-	}
-
-	// A vault saved on S3 keeps the entry, so the dialog reads as its target.
-	kept := syncTargetList(targetS3)
-	if kept[len(kept)-1] != targetS3 {
-		t.Fatalf("a vault on S3 loses its target: %v", kept)
-	}
-
-	s3Available = true
-	seen := false
-	for _, target := range allSyncTargets() {
-		if target == targetS3 {
-			seen = true
-		}
-	}
-	if !seen {
-		t.Fatal("a build with the S3 driver still hides S3")
 	}
 }
 
@@ -1210,12 +1167,9 @@ func TestNativeSettingsDropbox(t *testing.T) {
 	}
 }
 
-// TestNativeSettingsS3 drives target 8 in a build that has its driver: the five
-// connection fields, a refusal for each missing one, then a saved profile.
+// TestNativeSettingsS3 drives target 8: the five connection fields, a refusal
+// for each missing one, then a saved profile.
 func TestNativeSettingsS3(t *testing.T) {
-	defer func(old bool) { s3Available = old }(s3Available)
-	s3Available = true
-
 	app, _ := openNativeTestApp(t)
 	draft := desktopSettings{Target: targetOff, APIToken: "token-1"}
 	app.loadSettings = func() desktopSettings { return draft }
@@ -1343,10 +1297,18 @@ func TestNativeTargetPickerOffHidesFields(t *testing.T) {
 }
 
 // TestNativeTargetPickerKeepsConfiguredS3 opens a vault already on S3: the
-// picker names it, no fields show, and saving keeps it rather than wiping it.
+// picker names it, its fields load from the stored profile, and saving keeps it
+// rather than wiping it.
 func TestNativeTargetPickerKeepsConfiguredS3(t *testing.T) {
 	app, _ := openNativeTestApp(t)
-	app.loadSettings = func() desktopSettings { return desktopSettings{Target: targetS3, APIToken: "token-1"} }
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{
+			Target: targetS3, APIToken: "token-1",
+			S3URL: "https://s3.example.invalid", S3Region: "eu-central-1",
+			S3Bucket: "joplin-notes", S3AccessKey: "fixture-access",
+			S3SecretKey: "fixture-secret",
+		}
+	}
 	var applied []desktopSettings
 	app.applySettings = func(s desktopSettings) error {
 		if err := s.validate(); err != nil {
@@ -1361,6 +1323,9 @@ func TestNativeTargetPickerKeepsConfiguredS3(t *testing.T) {
 	if !tt.HasText("S3") {
 		t.Fatalf("the picker does not show S3: %v", tt.Texts())
 	}
+	if _, ok := tt.Find("S3 bucket"); !ok {
+		t.Fatalf("the stored S3 fields did not load: %v", tt.Texts())
+	}
 	for _, label := range []string{"Sync folder path", "Joplin Server URL", "WebDAV folder URL", "Nextcloud folder URL"} {
 		if _, ok := tt.Find(label); ok {
 			t.Fatalf("%s shows for S3", label)
@@ -1371,8 +1336,8 @@ func TestNativeTargetPickerKeepsConfiguredS3(t *testing.T) {
 	if len(applied) != 1 {
 		t.Fatalf("applied %d times, want 1 (error %q)", len(applied), app.settingsErr)
 	}
-	if got := applied[0]; got.Target != targetS3 {
-		t.Fatalf("save changed the S3 target: %+v", got)
+	if got := applied[0]; got.Target != targetS3 || got.S3Bucket != "joplin-notes" || got.S3AccessKey != "fixture-access" {
+		t.Fatalf("save changed the S3 profile: %+v", got)
 	}
 }
 

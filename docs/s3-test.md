@@ -1,10 +1,10 @@
 # Real S3 test (sync target 8)
 
 This is the gate for the S3 path: a **real** S3-compatible object store, three
-throwaway vaults and one bucket. The default binary carries an S3 *stub*, so the
-run also proves the build tag is what decides the backend.
+throwaway vaults and one bucket. Every build carries the S3 driver, so the run
+exercises the same backend the release ships.
 
-Covers: the `-tags s3` build, `info.json` on a fresh bucket (`NoSuchKey` is not
+Covers: `info.json` on a fresh bucket (`NoSuchKey` is not
 a failure), the delta/children listings over `ListObjectsV2`, item upload
 (`/api/items/root:/<name>:/content`), the flat-file lock protocol under
 `locks/`, and the E2EE push/decrypt path.
@@ -17,7 +17,7 @@ bash qa/s3-e2e.sh
 
 The script does everything: starts `rustfs/rustfs` (Apache-2.0, S3-compatible)
 in Docker on `127.0.0.1:19000`, creates an empty `joplin-e2e` bucket, builds
-both binaries, runs the legs, and removes the container again. It needs the
+the binary, runs the legs, and removes the container again. It needs the
 `aws` CLI on the host — the app talks S3 itself, and `aws` is only used to
 create the bucket and inspect objects from outside.
 
@@ -33,13 +33,10 @@ that is empty or disposable, because the script empties it before it starts.
 
 ## 2. What it checks
 
-1. **The stub build.** The same vault config synced with the default binary must
-   fail with `S3 sync target is not compiled into this build` — the driver is
-   opt-in at build time, not silently missing.
-2. **Plaintext.** Vault A creates a notebook and a note through the clipper API
+1. **Plaintext.** Vault A creates a notebook and a note through the clipper API
    and syncs; the bucket must hold `<note-id>.md` with the body in the clear;
    a fresh vault B pulls it back and serves the same body.
-3. **E2EE.** A seeded owner vault (a `KeyV1` master key, like Joplin desktop
+2. **E2EE.** A seeded owner vault (a `KeyV1` master key, like Joplin desktop
    after encryption is turned on) pushes the note and a resource. In the bucket
    the note must carry `encryption_applied: 1`, `info.json` must record the
    `e2ee` section, and neither the note nor `.resource/<id>` may contain

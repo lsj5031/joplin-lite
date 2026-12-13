@@ -693,8 +693,7 @@ func TestCaptureScreens(t *testing.T) {
 	app.settingsOpen = false
 	app.dropbox = nil
 
-	// S3: its connection fields, drawn even where this build has no driver.
-	s3Available = true
+	// S3: its connection fields.
 	app.loadSettings = func() desktopSettings {
 		return desktopSettings{
 			Target: targetS3, APIToken: "synthetic-clipper-token",
@@ -708,7 +707,6 @@ func TestCaptureScreens(t *testing.T) {
 	capture(t, dir, "14-settings-s3", tt)
 	app.settingsOpen = false
 	app.loadSettings = nil
-	s3Available = jsync.S3Available
 
 	// The Sync target list open, where every target is one line away.
 	app.loadSettings = func() desktopSettings {
