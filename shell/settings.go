@@ -195,8 +195,9 @@ func (s desktopSettings) validate() error {
 		if strings.TrimSpace(s.Username) == "" || s.Password == "" {
 			return fmt.Errorf("enter the Joplin Server email and password")
 		}
-	case 7, 8:
-		// Configured in the file (OAuth app / bucket); the dialog keeps it.
+	case 5, 6, 7, 8:
+		// Configured in the file (WebDAV folder / OAuth app / bucket); the
+		// dialog keeps it.
 	default:
 		return fmt.Errorf("sync target %d cannot be configured here", s.Target)
 	}
@@ -215,6 +216,10 @@ func targetLabel(target int) string {
 		return "File system"
 	case targetServer:
 		return "Joplin Server"
+	case 5:
+		return "Nextcloud"
+	case 6:
+		return "WebDAV"
 	case 7:
 		return "Dropbox"
 	case 8:

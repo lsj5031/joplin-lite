@@ -652,6 +652,12 @@ func newSyncBackend(cfg *config.Config, memoryOnly ...bool) (jsync.SyncBackend, 
 			return nil, fmt.Errorf("Dropbox backend: %w", err)
 		}
 		return jsync.NewTracedBackend(b, "dropbox"), nil
+	case 5, 6:
+		b, err := jsync.NewWebDAVBackend(cfg)
+		if err != nil {
+			return nil, fmt.Errorf("WebDAV backend: %w", err)
+		}
+		return jsync.NewTracedBackend(b, "webdav"), nil
 	case 8:
 		b, err := jsync.NewS3Backend(cfg)
 		if err != nil {
@@ -693,6 +699,8 @@ func syncSuccessKey(cfg *config.Config, memoryOnly bool) string {
 			}
 			identity = []any{7, account, cfg.DropboxAppKey, cfg.DropboxBlockDeletes}
 		}
+	case 5, 6:
+		identity = []any{cfg.SyncTarget, cfg.WebDAVURL, cfg.WebDAVUsername}
 	case 8:
 		identity = []any{8, cfg.S3URL, cfg.S3Bucket, cfg.S3Region, cfg.S3AccessKey, cfg.S3ForcePathStyle}
 	default:
