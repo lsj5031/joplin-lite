@@ -82,12 +82,6 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 
 	// Two rules of this half cannot be measured from one frame of a tree.
 	// Both stay in the report, marked, rather than being dropped or faked.
-	uiUnmeasured(res, "space/section-rhythm",
-		"the tree does not mark a section heading: a 12pt soft label is not distinguishable from other metadata")
-	uiUnmeasured(res, "color/theme-parity",
-		"the token list carries both palettes as one list without their keys, so a missing key cannot be seen")
-	uiUnmeasured(res, "color/state-distinct",
-		"each tree holds one state per control; telling hover from chosen needs two frames of the same control")
 }
 
 // uiKids maps a parent's id to the places of its children.

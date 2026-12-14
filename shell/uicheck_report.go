@@ -143,7 +143,7 @@ func writeSheets(dir string, stateNames []string, sizes []struct {
 // writeUIReport writes report.md and summary.txt: every failure as
 // id . view . size . theme . node . measured value . threshold, sorted by
 // severity, with a count per rule and the rules that could not be measured.
-func writeUIReport(dir string, trees []uiTree, tokens uiTokens, result uiRuleResult, fast bool) error {
+func writeUIReport(dir string, trees []uiTree, tokens uiTokens, probes []uiProbe, result uiRuleResult, fast bool) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -203,6 +203,8 @@ func writeUIReport(dir string, trees []uiTree, tokens uiTokens, result uiRuleRes
 	}
 	fmt.Fprintf(&b, "\n")
 
+	writeUILiveSection(&b, probes)
+
 	fmt.Fprintf(&b, "## Unmeasured\n\n")
 	if len(result.Unmeasured) == 0 {
 		fmt.Fprintf(&b, "- none\n")
@@ -235,4 +237,65 @@ func writeUIReport(dir string, trees []uiTree, tokens uiTokens, result uiRuleRes
 	summary := fmt.Sprintf("E=%d W=%d I=%d unmeasured=%d trees=%d\n",
 		counts["E"], counts["W"], counts["I"], len(result.Unmeasured), len(trees))
 	return os.WriteFile(filepath.Join(dir, "summary.txt"), []byte(summary), 0o644)
+}
+
+// writeUILiveSection lists what the live pass drove, so a rule that found
+// nothing can be told from a rule that probed nothing.
+func writeUILiveSection(b *strings.Builder, probes []uiProbe) {
+	fmt.Fprintf(b, "## Live pass\n\n")
+	if len(probes) == 0 {
+		fmt.Fprintf(b, "- not run (--fast)\n\n")
+		return
+	}
+	stops, controls, hovered, pressed, bars, barShown, dialogs, open, ack, ackChanged := 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	busy, persist, stack, confirm := 0, 0, 0, 0
+	for _, p := range probes {
+		stops += len(p.Focus)
+		for _, h := range p.Hover {
+			controls++
+			if h.Hovered {
+				hovered++
+			}
+			if h.Pressed {
+				pressed++
+			}
+		}
+		for _, br := range p.Bars {
+			bars++
+			if br.Shown {
+				barShown++
+			}
+		}
+		if p.Modal != nil {
+			dialogs++
+			if p.Modal.StillOpen {
+				open++
+			}
+		}
+		if p.Ack != nil {
+			ack++
+			if p.Ack.Changed {
+				ackChanged++
+			}
+		}
+		if p.Busy != nil {
+			busy++
+		}
+		if p.Persist != nil {
+			persist++
+		}
+		if p.Stack != nil {
+			stack++
+		}
+		if p.Confirm != nil {
+			confirm++
+		}
+	}
+	fmt.Fprintf(b, "- %d probes: every state x 2 themes at 1280x800, plus the sync, restart and stack probes\n", len(probes))
+	fmt.Fprintf(b, "- focus walk: %d Tab stops recorded\n", stops)
+	fmt.Fprintf(b, "- hover and press walk: %d controls, %d showed hover, %d showed press\n", controls, hovered, pressed)
+	fmt.Fprintf(b, "- scroll areas hovered: %d, a bar appeared on %d\n", bars, barShown)
+	fmt.Fprintf(b, "- dialogs probed with a press behind: %d, still open after: %d\n", dialogs, open)
+	fmt.Fprintf(b, "- action acks: %d actions, %d changed within 100ms\n", ack, ackChanged)
+	fmt.Fprintf(b, "- slow backend probes: %d, restart probes: %d, dialog-stack probes: %d, confirm probes: %d\n\n", busy, persist, stack, confirm)
 }

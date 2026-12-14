@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..7791aed
 --- /dev/null
 +++ b/ui/uicheck_debug.go
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,286 @@
 +//go:build uicheck
 +
 +package ui
@@ -56,6 +56,15 @@ index 0000000..7791aed
 +	Disabled  bool
 +	Scroll    bool
 +	Modal     bool
++	// FocusVisible is true when the focused element shows a focus ring.
++	FocusVisible bool
++	// Checked is true when the element is chosen: a checked box, a chosen
++	// option, a selected tab.
++	Checked bool
++	// Scrollbar is true when the element draws scrollbars, Overflow when its
++	// content is larger than its box.
++	Scrollbar bool
++	Overflow  bool
 +
 +	Focused bool
 +	Hovered bool
@@ -124,6 +133,10 @@ index 0000000..7791aed
 +				Disabled:     e.accessDisabled,
 +				Scroll:       e.track != nil || e.flags&(flagScrollX|flagScrollY) != 0,
 +				Modal:        e.role == RoleDialog,
++				FocusVisible: e.FocusVisible(),
++				Checked:      e.checked == 2,
++				Scrollbar:    e.st != nil && e.st.barsShown && (e.st.contentH > float64(e.h)+0.5 || e.st.contentW > float64(e.w)+0.5),
++				Overflow:     e.st != nil && (e.st.contentH > float64(e.h)+0.5 || e.st.contentW > float64(e.w)+0.5),
 +				Hidden:       e.hidden,
 +				Focused:      rt.focusFrom == e.id,
 +				Hovered:      hover[e.id],
@@ -256,6 +269,8 @@ index 0000000..7791aed
 +		return "list"
 +	case RoleScroll:
 +		return "scroll"
++	case RoleHeading:
++		return "heading"
 +	case RoleDialog:
 +		return "dialog"
 +	case RolePopup:

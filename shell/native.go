@@ -2510,7 +2510,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 			ui.Column(c).Gap(8).Shrink(0).Children(func() {
 				// Group 1: Appearance, with each track named above it.
 				settingsCard(c, 6, func() {
-					ui.Text(c, "Appearance").FontSize(scaledText(c, 12)).Bold()
+					ui.Text(c, "Appearance").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
 					label(c, "Theme")
 					appearancePick := 0
 					if a.settings.Dark {
@@ -2526,7 +2526,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				// Group 2: Synchronization on its own, so its target is not read
 				// as a third appearance choice.
 				syncCard := settingsCard(c, 6, func() {
-					ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold()
+					ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
 					label(c, "Sync target")
 
 					a.syncTargetPicker(c)
@@ -2638,7 +2638,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 
 				// Group 3: Web Clipper Token
 				settingsCard(c, 5, func() {
-					ui.Text(c, "Clipper token").FontSize(scaledText(c, 12)).Bold()
+					ui.Text(c, "Clipper token").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
 					settingsFieldRow(c, func() {
 						// One row, as wide as every other field on the page, with the
 						// value grown to fill its inset; Copy and Regenerate wrap under

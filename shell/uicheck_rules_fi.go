@@ -680,27 +680,4 @@ func runUIRulesFI(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 	motionDuration(res, tokens)
 	copyVerbConsistent(res, trees)
 
-	// What one frame of a tree cannot show: a control's other states, a
-	// dialog's grip on the window behind it, and anything that needs a
-	// second frame after a person acts.
-	uiUnmeasured(res, "state/interactive-full",
-		"needs each control hovered, focused and pressed in turn; one frame per view shows the default state only")
-	uiUnmeasured(res, "state/focus-visible",
-		"needs the keyboard focus walked through every control; the harness frames each view without moving it")
-	uiUnmeasured(res, "state/dialog-modal",
-		"needs a press on the window behind an open dialog to see whether it lands; the tree holds no inert flag")
-	uiUnmeasured(res, "state/dialog-stack",
-		"needs a second dialog asked for while one is open")
-	uiUnmeasured(res, "state/confirm-destructive",
-		"needs each destructive action pressed to see what it asks first; the tree of one screen cannot pair the two")
-	uiUnmeasured(res, "state/busy",
-		"needs an action that takes over 300ms; the harness has no slow backend to watch")
-	uiUnmeasured(res, "state/persist",
-		"needs a restart with the saved settings read back")
-	uiUnmeasured(res, "motion/no-shift",
-		"needs two frames around a press; the harness frames each view once")
-	uiUnmeasured(res, "feedback/action-ack",
-		"needs a frame 100ms after a committed action")
-	uiUnmeasured(res, "layout/scrollbar",
-		"the tree says that an element scrolls, not whether a bar is painted for it")
 }

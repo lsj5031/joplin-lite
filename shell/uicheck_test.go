@@ -91,8 +91,14 @@ func TestUICheck(t *testing.T) {
 	}
 
 	tokens := uiThemeTokens()
-	result := runUIRules(trees, tokens)
-	if err := writeUIReport(dir, trees, tokens, result, fast); err != nil {
+	// The live pass drives each view through its other states; --fast leaves
+	// it out so the quick run stays quick.
+	var probes []uiProbe
+	if !fast {
+		probes = uiRunProbes(t)
+	}
+	result := runUIRules(trees, tokens, probes)
+	if err := writeUIReport(dir, trees, tokens, probes, result, fast); err != nil {
 		t.Fatalf("write report: %v", err)
 	}
 	if !fast {
@@ -368,6 +374,8 @@ func uiThemeTokens() uiTokens {
 	var tk uiTokens
 	tk.Sizes = []float32{sizeDisplay, sizeTitle, sizeBody, sizeUI, sizeSmall, sizeLabel, sizeMono, sizeMonoSm}
 	tk.Scale = 1
+	tk.Light = map[string]string{}
+	tk.Dark = map[string]string{}
 	for _, dark := range []bool{false, true} {
 		applyPalette(dark)
 		for _, c := range []ui.Color{
@@ -386,6 +394,25 @@ func uiThemeTokens() uiTokens {
 			th.InverseText, th.Scrollbar,
 		} {
 			tk.Colours = append(tk.Colours, uiHex(c))
+		}
+		dst := tk.Light
+		if dark {
+			dst = tk.Dark
+		}
+		for k, c := range map[string]ui.Color{
+			"windowBase": windowBase, "paper": paper, "paperSunken": paperSunken,
+			"paperRaised": paperRaised, "paperCard": paperCard, "inkNavy": inkNavy,
+			"inkSoft": inkSoft, "hairline": hairline, "hairlineStrong": hairlineStrong,
+			"outlineControl": outlineControl, "routeBlue": routeBlue,
+			"routeBlueDeep": routeBlueDeep, "routeBlueDown": routeBlueDown,
+			"moss": moss, "signalRed": signalRed, "amberInk": amberInk,
+			"violet": violet, "shadowPopover": shadowPopover,
+			"edgeRail": edgeRail, "edgeList": edgeList, "edgeEditor": edgeEditor,
+			"fieldFill": fieldFill, "fieldEdge": fieldEdge,
+			"tintHover": tintHover, "tintChosen": tintChosen,
+			"theme.Border": th.Border, "theme.Background": th.Background,
+		} {
+			dst[k] = uiHex(c)
 		}
 	}
 	applyPalette(false)

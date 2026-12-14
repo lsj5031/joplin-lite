@@ -54,6 +54,16 @@ type uiNode struct {
 	Scroll    bool   `json:"Scroll"`
 	Modal     bool   `json:"Modal"`
 
+	// FocusVisible is true when the focused element paints a focus ring.
+	FocusVisible bool `json:"FocusVisible"`
+	// Scrollbar is true when the element is painting a scroll thumb now,
+	// Overflow when its content is larger than its box.
+	Scrollbar bool `json:"Scrollbar"`
+	Overflow  bool `json:"Overflow"`
+	// Checked is true when the control is chosen: a checked box, a chosen
+	// option, a selected tab.
+	Checked bool `json:"Checked"`
+
 	Focused bool `json:"Focused"`
 	Hovered bool `json:"Hovered"`
 	Pressed bool `json:"Pressed"`
@@ -81,6 +91,10 @@ type uiTokens struct {
 	// Colours are every colour the theme defines, light and dark, as
 	// #RRGGBB or #RRGGBBAA.
 	Colours []string
+	// Light and Dark are the named tokens of each palette, so a key set in
+	// one palette and missing in the other can be seen.
+	Light map[string]string
+	Dark  map[string]string
 	// Motion is every transition duration the app uses, in milliseconds.
 	Motion []float64
 	// Scale is the text scale the trees were laid out at.
@@ -105,6 +119,99 @@ type uiRuleResult struct {
 	Findings []uiFinding
 	// Unmeasured maps a rule id to the one line that says what is missing.
 	Unmeasured map[string]string
+}
+
+// uiFocusStep is one stop of a focus walk: what got the keyboard focus and
+// whether it painted a ring.
+type uiFocusStep struct {
+	Name string
+	Role string
+	Ring bool
+}
+
+// uiHoverStep is one control hovered and then pressed in a live probe.
+// Rest, Hover and Press are "background|ink" for the control in each state.
+type uiHoverStep struct {
+	Name    string
+	Role    string
+	Rest    string
+	Hover   string
+	Press   string
+	Hovered bool
+	Pressed bool
+	// Shift is the largest box move of any node between the rest frame and
+	// the hover or press frame, in DIPs.
+	Shift float32
+}
+
+// uiBarProbe is one scroll container hovered: did a bar appear, and was
+// there anything to scroll.
+type uiBarProbe struct {
+	Name     string
+	Shown    bool
+	Overflow bool
+}
+
+// uiModalProbe is a dialog with a press sent to the window behind it.
+type uiModalProbe struct {
+	Name            string
+	StillOpen       bool
+	BehindUnchanged bool
+}
+
+// uiAckProbe is one committed action and what changed within 100ms.
+type uiAckProbe struct {
+	View    string
+	Action  string
+	Changed bool
+}
+
+// uiBusyProbe is a sync in flight: does anything show, and does a control
+// that starts work go quiet.
+type uiBusyProbe struct {
+	Shown    bool
+	Disabled bool
+	What     string
+}
+
+// uiPersistProbe is a setting changed, the vault closed and opened again.
+type uiPersistProbe struct {
+	Key  string
+	Set  string
+	Read string
+	OK   bool
+}
+
+// uiConfirmProbe is a destructive action: did it ask first, and is the item
+// still there while it asks.
+type uiConfirmProbe struct {
+	Action     string
+	Asked      bool
+	StillThere bool
+}
+
+// uiStackProbe is a second dialog asked for while one is open.
+type uiStackProbe struct {
+	First      string
+	Second     string
+	OneAtATime bool
+}
+
+// uiProbe is what the live pass saw in one view, one size, one theme: the
+// focus walk, the hover and press walk, and the dialog, busy, persist and
+// confirm probes.
+type uiProbe struct {
+	View, Size, Theme string
+	Focus             []uiFocusStep
+	FocusLost         bool
+	Hover             []uiHoverStep
+	Bars              []uiBarProbe
+	Modal             *uiModalProbe
+	Ack               *uiAckProbe
+	Busy              *uiBusyProbe
+	Persist           *uiPersistProbe
+	Confirm           *uiConfirmProbe
+	Stack             *uiStackProbe
 }
 
 // uiRule is one rule of uicheck-rules.md: its id, its severity and the

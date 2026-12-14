@@ -27,7 +27,7 @@ func TestUIRulesFireOnABrokenTree(t *testing.T) {
 		},
 	}
 	tokens := uiTokens{Sizes: []float32{12, 13, 17, 24, 36}, Motion: []float64{110, 160}}
-	res := runUIRules([]uiTree{tree}, tokens)
+	res := runUIRules([]uiTree{tree}, tokens, nil)
 	want := map[string]bool{
 		"grid/4px":               false,
 		"space/padding-symmetry": false,
@@ -60,4 +60,42 @@ func uiSeverityOf(rule string) string {
 		}
 	}
 	return ""
+}
+
+// TestUIStateRulesFireOnABadProbe proves the rules that read the live pass
+// can fail too: a probe with a missing ring, a flat hover, a jump, no ack, a
+// busy frame that looks idle, a reset setting, a leaking dialog, a stacked
+// dialog and a silent delete each produce their own finding.
+func TestUIStateRulesFireOnABadProbe(t *testing.T) {
+	probe := uiProbe{
+		View: "synthetic", Size: "1280x800", Theme: "light",
+		Focus:     []uiFocusStep{{Name: "button#1", Role: "button", Ring: false}},
+		FocusLost: true,
+		Hover: []uiHoverStep{
+			{Name: "button#2", Role: "button", Rest: "a|b", Hover: "a|b", Press: "a|b", Hovered: true, Pressed: true, Shift: 3},
+		},
+		Bars:    []uiBarProbe{{Name: "list", Shown: true, Overflow: false}},
+		Modal:   &uiModalProbe{Name: "dialog", StillOpen: false, BehindUnchanged: false},
+		Ack:     &uiAckProbe{View: "synthetic", Action: "Next", Changed: false},
+		Busy:    &uiBusyProbe{Shown: false, Disabled: false},
+		Persist: &uiPersistProbe{Key: "theme", Set: "dark", Read: "light", OK: false},
+		Confirm: &uiConfirmProbe{Action: "Delete note", Asked: false, StillThere: false},
+		Stack:   &uiStackProbe{First: "settings", Second: "palette", OneAtATime: false},
+	}
+	res := runUIRules(nil, uiTokens{}, []uiProbe{probe})
+	want := []string{
+		"state/focus-visible", "state/interactive-full", "color/state-distinct",
+		"motion/no-shift", "feedback/action-ack", "state/busy", "state/persist",
+		"state/dialog-modal", "state/dialog-stack", "state/confirm-destructive",
+		"layout/scrollbar",
+	}
+	got := map[string]bool{}
+	for _, f := range res.Findings {
+		got[f.Rule] = true
+	}
+	for _, r := range want {
+		if !got[r] {
+			t.Errorf("rule %s did not fire on the broken probe", r)
+		}
+	}
 }
