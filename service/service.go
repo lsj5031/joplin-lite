@@ -136,3 +136,9 @@ func (s *Service) UpdateNote(n *models.Note) error {
 func (s *Service) DeleteNote(id string) error {
 	return s.db.DeleteNote(id)
 }
+
+// RestoreNote writes an older version onto a note. The version it replaces
+// goes into local history in the same transaction, so no text is lost.
+func (s *Service) RestoreNote(n *models.Note, reason string) error {
+	return s.db.RestoreNote(n, reason)
+}

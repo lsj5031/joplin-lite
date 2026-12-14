@@ -295,36 +295,42 @@ func (db *DB) UpdateNote(n *models.Note) error {
 	n.UserUpdatedTime = n.UpdatedTime
 
 	return db.writeTx(func(ex execer) error {
-		result, err := ex.Exec(`UPDATE notes SET parent_id=?, title=?, body=?, updated_time=?,
+		return updateNoteTx(ex, n)
+	})
+}
+
+// updateNoteTx writes a note's row, its search index and its change record, for
+// a caller that already holds a transaction.
+func updateNoteTx(ex execer, n *models.Note) error {
+	result, err := ex.Exec(`UPDATE notes SET parent_id=?, title=?, body=?, updated_time=?,
 			is_conflict=?, latitude=?, longitude=?, altitude=?, author=?, source_url=?,
 			is_todo=?, todo_due=?, todo_completed=?, source=?, source_application=?, application_data=?,
 			"order"=?, user_updated_time=?, encryption_cipher_text=?,
 			encryption_applied=?, markup_language=?, is_shared=?, share_id=?, conflict_original_id=?,
 			master_key_id=?, user_data=?, deleted_time=?
 			WHERE id = ?`,
-			n.ParentID, n.Title, n.Body, n.UpdatedTime,
-			n.IsConflict, n.Latitude, n.Longitude, n.Altitude, n.Author, n.SourceURL,
-			n.IsTodo, n.TodoDue, n.TodoCompleted, n.Source, n.SourceApplication, n.ApplicationData,
-			n.Order, n.UserUpdatedTime, n.EncryptionCipherText,
-			n.EncryptionApplied, n.MarkupLanguage, n.IsShared, n.ShareID, n.ConflictOriginalID,
-			n.MasterKeyID, n.UserData, n.DeletedTime,
-			n.ID,
-		)
-		if err != nil {
-			return err
-		}
-		matched, err := result.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if matched == 0 {
-			return fmt.Errorf("note %s no longer exists on this device; the save was not stored", n.ID)
-		}
-		if err := indexNoteCharTx(ex, n.ID, n.Title, n.Body); err != nil {
-			return err
-		}
-		return recordItemChangeTx(ex, models.TypeNote, n.ID, 2)
-	})
+		n.ParentID, n.Title, n.Body, n.UpdatedTime,
+		n.IsConflict, n.Latitude, n.Longitude, n.Altitude, n.Author, n.SourceURL,
+		n.IsTodo, n.TodoDue, n.TodoCompleted, n.Source, n.SourceApplication, n.ApplicationData,
+		n.Order, n.UserUpdatedTime, n.EncryptionCipherText,
+		n.EncryptionApplied, n.MarkupLanguage, n.IsShared, n.ShareID, n.ConflictOriginalID,
+		n.MasterKeyID, n.UserData, n.DeletedTime,
+		n.ID,
+	)
+	if err != nil {
+		return err
+	}
+	matched, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if matched == 0 {
+		return fmt.Errorf("note %s no longer exists on this device; the save was not stored", n.ID)
+	}
+	if err := indexNoteCharTx(ex, n.ID, n.Title, n.Body); err != nil {
+		return err
+	}
+	return recordItemChangeTx(ex, models.TypeNote, n.ID, 2)
 }
 
 // UpsertNote inserts or replaces a note (used during sync).

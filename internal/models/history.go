@@ -8,6 +8,10 @@ type NoteHistory struct {
 	ID     int64  `json:"id"`
 	NoteID string `json:"note_id"`
 	Title  string `json:"title"`
+	// ParentID is the notebook the note was in, so a restore puts it back
+	// there too. Rows written before this field existed carry "", and a
+	// restore leaves the note in its current notebook.
+	ParentID string `json:"parent_id,omitempty"`
 	// Body is the full text; the list query fills Preview instead, so a
 	// dialog that redraws every frame does not carry fifty bodies.
 	Body        string `json:"body,omitempty"`

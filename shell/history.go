@@ -52,18 +52,19 @@ func historyPreview(h *models.NoteHistory) string {
 // snapshotNote keeps the version a change is about to replace. A failure is
 // logged rather than shown: history is a safety net, so it must never block
 // the save it protects.
-func (a *nativeApp) snapshotNote(noteID, title, body, reason string) {
+func (a *nativeApp) snapshotNote(noteID, parentID, title, body, reason string) {
 	if a.db == nil || noteID == "" {
 		return
 	}
-	if err := a.db.SnapshotNote(noteID, title, body, reason); err != nil {
+	if err := a.db.SnapshotNote(noteID, parentID, title, body, reason); err != nil {
 		slog.Warn("note history snapshot failed", "note", noteID, "reason", reason, "err", err)
 	}
 }
 
 // openHistory saves the open note, then loads its snapshots newest first. The
 // save keeps the version it replaces, so the text on screen is the newest
-// state even when it was never written before.
+// state even when it was never written before. The note as it stands is
+// remembered, so a restore can tell that something changed meanwhile.
 func (a *nativeApp) openHistory() {
 	if a.note == nil {
 		return
@@ -72,7 +73,53 @@ func (a *nativeApp) openHistory() {
 	a.historyOpen = true
 	a.historyPick = nil
 	a.historyErr = ""
+	a.historyBaseBody, a.historyBaseParent = a.note.Body, a.note.ParentID
+	a.historyBaseSet = true
 	a.loadHistory()
+}
+
+// historyChanged reports whether the stored note no longer matches the one the
+// history dialog opened with: a save, a sync or a move landed in between.
+func (a *nativeApp) historyChanged() bool {
+	if a.note == nil || a.db == nil {
+		return false
+	}
+	cur, err := a.db.GetNote(a.note.ID)
+	if err != nil || cur == nil {
+		return true
+	}
+	return cur.Body != a.historyBaseBody || cur.ParentID != a.historyBaseParent
+}
+
+// rebaseHistory takes the note as it stands now as the dialog's reference, so
+// the list can be read again with the newer versions in it.
+func (a *nativeApp) rebaseHistory() {
+	if a.note == nil || a.db == nil {
+		return
+	}
+	if cur, err := a.db.GetNote(a.note.ID); err == nil && cur != nil {
+		a.historyBaseBody, a.historyBaseParent = cur.Body, cur.ParentID
+		a.historyBaseSet = true
+	}
+	a.historyPick = nil
+	a.historyErr = ""
+	a.loadHistory()
+}
+
+// draftName names the unsaved editor text in a confirmation: its first line,
+// or the note's title when the body is empty.
+func (a *nativeApp) draftName() string {
+	line := strings.TrimSpace(a.body)
+	if i := strings.IndexByte(line, '\n'); i >= 0 {
+		line = strings.TrimSpace(line[:i])
+	}
+	if line == "" {
+		line = strings.TrimSpace(a.title)
+	}
+	if line == "" {
+		return "this note"
+	}
+	return "“" + clip(line, 40) + "”"
 }
 
 func (a *nativeApp) loadHistory() {
@@ -106,21 +153,72 @@ func (a *nativeApp) pickHistory(h *models.NoteHistory) {
 	a.historyPick = full
 }
 
-// restoreHistory writes a snapshot's title and body onto the open note. The
-// text being replaced is snapshotted first, so a restore can itself be
-// undone. The note is then saved like any edit and syncs the same way.
+// restoreHistory writes a snapshot's title, body and notebook onto the open
+// note. It refuses when the note changed after the dialog opened, and asks
+// first when the editor holds a draft that a failed save never stored. The
+// store keeps the text being replaced in history and writes both changes in
+// one transaction, so a restore can itself be undone.
 func (a *nativeApp) restoreHistory(h *models.NoteHistory) {
 	if a.note == nil || h == nil || h.NoteID != a.note.ID {
 		return
 	}
-	a.snapshotNote(a.note.ID, a.title, a.body, "restore")
-	n := *a.note
+	if !a.historyBaseSet {
+		// Reached without the dialog: the note as it is now is the reference,
+		// because nothing can have changed since.
+		a.historyBaseBody, a.historyBaseParent = a.note.Body, a.note.ParentID
+		a.historyBaseSet = true
+	}
+	if a.historyChanged() {
+		a.historyErr = "This note changed since this dialog opened. Nothing was restored."
+		return
+	}
+	if a.dirty && a.body != a.note.Body {
+		a.draftRestore = h
+		a.confirmRestoreDraft = true
+		return
+	}
+	a.applyRestore(h)
+}
+
+// applyRestore writes the chosen version, after every guard has passed.
+func (a *nativeApp) applyRestore(h *models.NoteHistory) {
+	if a.note == nil || h == nil || h.NoteID != a.note.ID || a.db == nil {
+		return
+	}
+	cur, err := a.db.GetNote(a.note.ID)
+	if err != nil || cur == nil {
+		a.saveErr = "That note is no longer on this device."
+		a.historyOpen = false
+		return
+	}
+	// Checked again against the stored row: the dialog's own copy of the note
+	// can be older than the database.
+	if cur.Body != a.historyBaseBody || cur.ParentID != a.historyBaseParent {
+		a.historyErr = "This note changed since this dialog opened. Nothing was restored."
+		return
+	}
+	// A draft that a failed save left in the editor is not in the store, so
+	// keep it in history before the restore writes over it.
+	if a.dirty && a.body != cur.Body {
+		a.snapshotNote(cur.ID, cur.ParentID, a.title, a.body, "draft")
+	}
+	n := *cur
 	n.Title, n.Body = h.Title, h.Body
-	if err := a.svc.UpdateNote(&n); err != nil {
+	moved := false
+	if h.ParentID != "" && h.ParentID != n.ParentID {
+		if folder, err := a.db.GetFolder(h.ParentID); err == nil && folder != nil {
+			n.ParentID = h.ParentID
+			moved = true
+		}
+	}
+	if err := a.svc.RestoreNote(&n, "restore"); err != nil {
 		a.saveErr = err.Error()
 		return
 	}
 	a.note = &n
+	// What the person now sees is the reference for the next restore.
+	a.historyBaseBody, a.historyBaseParent = n.Body, n.ParentID
+	a.historyBaseSet = true
 	a.title, a.body = n.Title, n.Body
 	a.dirty = false
 	a.savedAt = time.Now()
@@ -128,7 +226,19 @@ func (a *nativeApp) restoreHistory(h *models.NoteHistory) {
 	a.paletteEntries = nil
 	a.historyOpen = false
 	a.historyPick = nil
-	// The list row follows the restore the same way it follows a save.
+	a.confirmRestoreDraft = false
+	a.draftRestore = nil
+	a.reloadNoteTags()
+	// The list follows the restore the same way it follows a save.
+	if moved {
+		a.reloadNotebooks()
+		if a.searchApplied != "" {
+			a.reloadNoteRows()
+		} else {
+			a.reloadNotes()
+		}
+		return
+	}
 	if a.searchApplied != "" {
 		if a.reloadNoteRows() {
 			a.selectedNote = a.rowOf(n.ID)
@@ -138,6 +248,25 @@ func (a *nativeApp) restoreHistory(h *models.NoteHistory) {
 		row.Title = n.Title
 		row.Excerpt = excerpt(n.Body)
 		row.UpdatedTime = n.UpdatedTime
+	}
+}
+
+// restoreDraftDialog asks before a restore writes over a draft that a failed
+// save left in the editor. The draft is named, so the choice is clear.
+func (a *nativeApp) restoreDraftDialog(c *ui.Context, t *ui.Theme) {
+	if !a.confirmRestoreDraft || a.draftRestore == nil {
+		return
+	}
+	name := a.draftName()
+	if a.confirmDialog(c, "restore-draft", dangerTheme, &a.confirmRestoreDraft,
+		"Replace the unsaved draft?",
+		"The editor holds unsaved changes to "+name+" that could not be saved. Restoring writes over them. The draft is kept in note history first.",
+		"Restore anyway") == 1 {
+		h := a.draftRestore
+		a.draftRestore = nil
+		a.applyRestore(h)
+	} else {
+		a.draftRestore = nil
 	}
 }
 
@@ -153,6 +282,9 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 			MaxWidth(readWidth).TextColor(inkSoft)
 		if a.historyErr != "" {
 			ui.Text(c, a.historyErr).MaxWidth(readWidth).FontSize(sizeSmall).TextColor(signalRed)
+		} else if a.historyChanged() {
+			ui.Text(c, "This note changed since this dialog opened.").
+				MaxWidth(readWidth).FontSize(sizeSmall).TextColor(signalRed)
 		}
 
 		ui.Row(c).Width(readWidth).Gap(10).AlignItems(ui.Stretch).Children(func() {
@@ -222,7 +354,13 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 				a.historyOpen = false
 				a.historyPick = nil
 			}
-			if a.historyPick != nil {
+			if a.historyChanged() {
+				// The newer text is the one to keep: offer it instead of a
+				// restore that would write over work made after this opened.
+				if actionButton(c, "Show the newer versions").Clicked() {
+					a.rebaseHistory()
+				}
+			} else if a.historyPick != nil {
 				if dialogPrimary(c, "Restore this version", actionTheme).Clicked() {
 					a.restoreHistory(a.historyPick)
 				}

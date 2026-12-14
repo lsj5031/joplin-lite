@@ -1,7 +1,13 @@
 package main
 
 import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"log/slog"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 
@@ -19,10 +25,27 @@ import (
 const (
 	// settingWelcomeShown records that the first-run card was answered.
 	settingWelcomeShown = "desktop.onboarding.welcome"
-	// sampleNotebookTitle names the notebook the card can create and the menu
-	// can remove.
+	// settingSampleNotebook and settingSampleNotes record exactly what this
+	// install created: the notebook's id, and each note's id with a hash of
+	// the text it was created with. Removal deletes from that record, so a
+	// notebook a person made with the same name is never touched.
+	settingSampleNotebook = "desktop.onboarding.sample.notebook"
+	settingSampleNotes    = "desktop.onboarding.sample.notes"
+	// sampleNotebookTitle names the notebook the card creates.
 	sampleNotebookTitle = "Getting started"
 )
+
+// sampleRecord is the notebook half of that record.
+type sampleRecord struct {
+	ID string `json:"id"`
+}
+
+// sampleNoteRecord is one generated note: its id, and a hash of its title and
+// body as created. A note whose text no longer matches was edited.
+type sampleNoteRecord struct {
+	ID   string `json:"id"`
+	Hash string `json:"hash"`
+}
 
 // welcomeCheck decides once per start whether the first-run card shows: an
 // empty library, no sync target, and no record that the card was answered.
@@ -145,6 +168,7 @@ func (a *nativeApp) createSampleNotebook() (*models.Folder, error) {
 	if err := a.svc.CreateNotebook(folder); err != nil {
 		return nil, err
 	}
+	records := make([]sampleNoteRecord, 0, len(sampleNotes()))
 	for _, sample := range sampleNotes() {
 		// The first heading names the note and leaves the body, as it does for
 		// a Markdown file imported from a folder.
@@ -153,85 +177,223 @@ func (a *nativeApp) createSampleNotebook() (*models.Folder, error) {
 		if err := a.svc.CreateNote(note); err != nil {
 			return folder, err
 		}
+		records = append(records, sampleNoteRecord{ID: note.ID, Hash: sampleHash(note.Title, note.Body)})
 	}
+	a.recordSample(folder.ID, records)
 	return folder, nil
 }
 
-// sampleNotebook returns the Getting started notebook, when this device has it.
-func (a *nativeApp) sampleNotebook() (*models.Folder, error) {
+// recordSample writes what this install created, so removal deletes those rows
+// and nothing else. A failure is logged: the notebook still works, and removal
+// then refuses rather than guess.
+func (a *nativeApp) recordSample(notebookID string, notes []sampleNoteRecord) {
 	if a.db == nil {
-		return nil, nil
+		return
 	}
-	return a.db.GetFolderByTitleInParent("", sampleNotebookTitle)
+	notebook, err := json.Marshal(sampleRecord{ID: notebookID})
+	if err == nil {
+		err = a.db.SetSetting(settingSampleNotebook, string(notebook))
+	}
+	rows, rowsErr := json.Marshal(notes)
+	if err == nil && rowsErr == nil {
+		err = a.db.SetSetting(settingSampleNotes, string(rows))
+	}
+	if err != nil || rowsErr != nil {
+		slog.Warn("cannot record the sample notebook", "notebook", notebookID, "err", cmp.Or(err, rowsErr))
+	}
 }
 
-// openRemoveSample starts the confirmation that removes the sample notebook.
-func (a *nativeApp) openRemoveSample() {
-	if folder, err := a.sampleNotebook(); err != nil {
-		a.saveErr = err.Error()
-	} else if folder == nil {
-		a.saveErr = "The Getting started notebook is not on this device."
-	} else {
-		a.confirmRemoveSample = true
-	}
+// sampleHash fingerprints a generated note. A note whose text no longer
+// matches was edited here, and removal leaves it alone.
+func sampleHash(title, body string) string {
+	sum := sha256.Sum256([]byte(title + "\x00" + body))
+	return hex.EncodeToString(sum[:])
 }
 
-// removeSampleNotebook deletes the sample notebook and every note in it the
-// way the notebook delete does: notes first, then the notebook, so the next
-// sync removes them from the remote copy too.
-func (a *nativeApp) removeSampleNotebook() {
-	folder, err := a.sampleNotebook()
+// sampleRemovalPlan is what the confirmation will delete. It comes from the
+// ids this install recorded when it made the notebook, never from a title.
+type sampleRemovalPlan struct {
+	NotebookID string
+	NoteIDs    []string
+	Kept       int // recorded notes that stay: they were edited here
+}
+
+// planSampleRemoval reads that record and checks every note against the text
+// it was created with. When there is no record, it says so and plans nothing.
+func (a *nativeApp) planSampleRemoval() (*sampleRemovalPlan, string, error) {
+	if a.db == nil {
+		return nil, "This device has no record of the sample notebook.", nil
+	}
+	rawNotebook, err := a.db.GetSetting(settingSampleNotebook)
 	if err != nil {
-		a.saveErr = err.Error()
+		return nil, "", err
+	}
+	var notebook sampleRecord
+	if rawNotebook != "" {
+		if err := json.Unmarshal([]byte(rawNotebook), &notebook); err != nil {
+			return nil, "", err
+		}
+	}
+	if notebook.ID == "" {
+		return nil, "This device has no record of the sample notebook, so nothing was removed.", nil
+	}
+	plan := &sampleRemovalPlan{NotebookID: notebook.ID}
+	var records []sampleNoteRecord
+	if rawNotes, err := a.db.GetSetting(settingSampleNotes); err != nil {
+		return nil, "", err
+	} else if rawNotes != "" {
+		if err := json.Unmarshal([]byte(rawNotes), &records); err != nil {
+			return nil, "", err
+		}
+	}
+	for _, rec := range records {
+		n, err := a.db.GetNote(rec.ID)
+		if err != nil {
+			return nil, "", err
+		}
+		if n == nil {
+			continue // already gone: nothing to delete, and nothing to push
+		}
+		if sampleHash(n.Title, n.Body) != rec.Hash {
+			plan.Kept++
+			continue
+		}
+		plan.NoteIDs = append(plan.NoteIDs, n.ID)
+	}
+	return plan, "", nil
+}
+
+// openRemoveSample works out what removal would delete, then asks.
+func (a *nativeApp) openRemoveSample() {
+	plan, message, err := a.planSampleRemoval()
+	if err != nil {
+		a.backupErr = err.Error()
 		return
 	}
-	if folder == nil {
+	if message != "" {
+		a.backupErr, a.backupNotice = "", message
 		return
 	}
-	if a.note != nil && a.note.ParentID == folder.ID {
+	a.backupErr, a.backupNotice = "", ""
+	a.sampleRemoval = plan
+	a.confirmRemoveSample = true
+}
+
+// sampleRemovalMessage names exactly what the confirmation will delete.
+func (a *nativeApp) sampleRemovalMessage() string {
+	plan := a.sampleRemoval
+	if plan == nil {
+		return ""
+	}
+	var message string
+	switch n := len(plan.NoteIDs); n {
+	case 0:
+		message = "None of the notes that came with Joplin Lite are left."
+	case 1:
+		message = "1 note that came with Joplin Lite is removed."
+	default:
+		message = strconv.Itoa(n) + " notes that came with Joplin Lite are removed."
+	}
+	switch plan.Kept {
+	case 1:
+		message += " 1 note you edited stays."
+	default:
+		if plan.Kept > 1 {
+			message += " " + strconv.Itoa(plan.Kept) + " notes you edited stay."
+		}
+	}
+	return message + " Notes you added or edited stay, and the notebook goes only when nothing else is left in it."
+}
+
+// removeSampleNotebook deletes the recorded notes that still hold their
+// generated text, then the notebook when nothing is left in it. Everything
+// goes through the normal delete path, so each deletion is queued for sync the
+// way any other deletion is.
+func (a *nativeApp) removeSampleNotebook() {
+	plan := a.sampleRemoval
+	a.sampleRemoval = nil
+	if plan == nil || a.db == nil {
+		return
+	}
+	if a.note != nil && a.note.ParentID == plan.NotebookID {
 		a.flush()
 	}
-	filter := service.NoteFilter{FolderID: folder.ID, Page: service.Page{Limit: 100}}
-	for {
-		page, err := a.svc.ListNoteSummaries(filter)
+	removed := 0
+	for _, id := range plan.NoteIDs {
+		n, err := a.db.GetNote(id)
 		if err != nil {
-			a.saveErr = err.Error()
+			a.backupErr = err.Error()
 			return
 		}
-		for _, note := range page.Notes {
-			if err := a.deleteNoteByID(note.ID); err != nil {
-				a.saveErr = err.Error()
-				return
-			}
+		if n == nil {
+			continue
 		}
-		if !page.HasMore || page.NextCursor == "" {
-			break
+		if err := a.deleteNoteByID(id); err != nil {
+			a.backupErr = err.Error()
+			return
 		}
-		filter.Cursor = page.NextCursor
+		removed++
 	}
-	if err := a.svc.DeleteNotebook(folder.ID); err != nil {
-		a.saveErr = err.Error()
+	folder, err := a.db.GetFolder(plan.NotebookID)
+	if err != nil {
+		a.backupErr = err.Error()
 		return
 	}
-	if a.selectedNotebook == folder.ID {
-		a.selectedNotebook = ""
-		a.note = nil
-		a.title, a.body = "", ""
+	left := 0
+	if folder != nil {
+		page, err := a.svc.ListNoteSummaries(service.NoteFilter{FolderID: folder.ID, Page: service.Page{Limit: 1}})
+		if err != nil {
+			a.backupErr = err.Error()
+			return
+		}
+		left = len(page.Notes)
 	}
-	a.history, a.histPos = nil, 0
+	notice := "Removed " + strconv.Itoa(removed) + " " + plural(removed, "note") + "."
+	if folder != nil && left == 0 {
+		if err := a.svc.DeleteNotebook(folder.ID); err != nil {
+			a.backupErr = err.Error()
+			return
+		}
+		if a.selectedNotebook == folder.ID {
+			a.selectedNotebook = ""
+			a.note = nil
+			a.title, a.body = "", ""
+		}
+		a.history, a.histPos = nil, 0
+		a.db.SetSetting(settingSampleNotebook, "")
+		a.db.SetSetting(settingSampleNotes, "")
+		notice += " The notebook is gone too."
+	} else if folder != nil {
+		notice += " The notebook stays, because it still holds " + strconv.Itoa(left) + " " + plural(left, "note") + "."
+	}
+	a.backupErr, a.backupNotice = "", notice
 	a.reloadNotebooks()
 	a.reloadNotes()
 }
 
+// plural picks the singular or plural word for a count, for a message.
+func plural(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
+}
+
 // sampleDialog draws the sample notebook's delete confirmation.
 func (a *nativeApp) sampleDialog(c *ui.Context, t *ui.Theme) {
-	if a.confirmRemoveSample {
-		if a.confirmDialog(c, "remove-sample", dangerTheme, &a.confirmRemoveSample,
-			"Remove the sample notebook?",
-			"The Getting started notebook and its notes are removed from this device. The deletion is queued for the next sync.",
-			"Remove notebook") == 1 {
-			a.removeSampleNotebook()
-		}
+	if !a.confirmRemoveSample {
+		return
+	}
+	if a.confirmDialog(c, "remove-sample", dangerTheme, &a.confirmRemoveSample,
+		"Remove the sample notebook?",
+		a.sampleRemovalMessage(),
+		"Remove notes") == 1 {
+		a.removeSampleNotebook()
+		return
+	}
+	if !a.confirmRemoveSample {
+		// Cancelled: the plan is stale, and the next attempt works it out again.
+		a.sampleRemoval = nil
 	}
 }
 

@@ -174,7 +174,6 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 	}
 }
 
-
 // fieldInk reads where a field's own text starts and ends, in DIPs from the
 // field's left edge, from the rendered window: the first and last column that
 // differs from the field's background. It is the pixel check the bounds cannot

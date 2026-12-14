@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -124,10 +125,7 @@ func TestSampleNotebookContents(t *testing.T) {
 	if shown, _ := db.GetSetting(settingWelcomeShown); shown != "1" {
 		t.Fatalf("welcome setting = %q, want \"1\"", shown)
 	}
-	folder, err := app.sampleNotebook()
-	if err != nil || folder == nil {
-		t.Fatalf("sample notebook = %+v (err=%v)", folder, err)
-	}
+	folder := recordedSampleNotebook(t, app)
 	if folder.Title != "Getting started" {
 		t.Fatalf("title = %q", folder.Title)
 	}
@@ -188,7 +186,7 @@ func TestRemoveSampleNotebook(t *testing.T) {
 	if !tt.HasText("Remove the sample notebook?") {
 		t.Fatalf("the confirmation did not render; texts = %v", tt.Texts())
 	}
-	if err := tt.Click("Remove notebook"); err != nil {
+	if err := tt.Click("Remove notes"); err != nil {
 		t.Fatalf("click Remove notebook: %v", err)
 	}
 	tt.Frame()
@@ -196,7 +194,7 @@ func TestRemoveSampleNotebook(t *testing.T) {
 	if app.confirmRemoveSample {
 		t.Fatal("the confirmation stayed open")
 	}
-	if folder, err := app.sampleNotebook(); err != nil || folder != nil {
+	if folder, err := db.GetFolderByTitleInParent("", sampleNotebookTitle); err != nil || folder != nil {
 		t.Fatalf("sample notebook still there: %+v (err=%v)", folder, err)
 	}
 	var notes int
@@ -206,6 +204,33 @@ func TestRemoveSampleNotebook(t *testing.T) {
 	if notes != 0 {
 		t.Fatalf("notes = %d, want 0", notes)
 	}
+	// The record goes with it, so nothing is left to remove twice.
+	for _, key := range []string{settingSampleNotebook, settingSampleNotes} {
+		if value, _ := db.GetSetting(key); value != "" {
+			t.Fatalf("%s = %q after removal, want empty", key, value)
+		}
+	}
+}
+
+// recordedSampleNotebook reads the id this install recorded for the sample.
+func recordedSampleNotebook(t *testing.T, app *nativeApp) *models.Folder {
+	t.Helper()
+	raw, err := app.db.GetSetting(settingSampleNotebook)
+	if err != nil {
+		t.Fatalf("read the sample record: %v", err)
+	}
+	var rec sampleRecord
+	if raw == "" {
+		t.Fatal("the sample notebook was not recorded")
+	}
+	if err := json.Unmarshal([]byte(raw), &rec); err != nil {
+		t.Fatalf("decode the sample record: %v", err)
+	}
+	folder, err := app.db.GetFolder(rec.ID)
+	if err != nil || folder == nil {
+		t.Fatalf("recorded notebook %q = %+v (err=%v)", rec.ID, folder, err)
+	}
+	return folder
 }
 
 // TestTourStepsAndEscape covers the tour: opening, stepping forward and back,
@@ -247,5 +272,130 @@ func TestTourStepsAndEscape(t *testing.T) {
 	app.openTour()
 	if !app.tourOpen || app.tourStep != 0 {
 		t.Fatalf("reopen = open:%v step:%d", app.tourOpen, app.tourStep)
+	}
+}
+
+// TestSampleRemovalLeavesAPersonalGettingStartedNotebook covers the bug: a
+// notebook a person made with the sample's name is not the sample.
+func TestSampleRemovalLeavesAPersonalGettingStartedNotebook(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	svc := service.New(db)
+	folder := &models.Folder{Title: sampleNotebookTitle}
+	if err := svc.CreateNotebook(folder); err != nil {
+		t.Fatalf("CreateNotebook: %v", err)
+	}
+	addTestNote(t, svc, folder.ID, "My plan", "Notes I wrote myself.")
+	addTestNote(t, svc, folder.ID, "My other note", "More of my own text.")
+
+	app.openRemoveSample()
+	if app.confirmRemoveSample {
+		t.Fatal("openRemoveSample offered to remove a notebook the app never made")
+	}
+	if !strings.Contains(app.backupNotice, "no record") {
+		t.Fatalf("the footer did not say why nothing happens: %q", app.backupNotice)
+	}
+	app.removeSampleNotebook()
+	var notes int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM notes`).Scan(&notes); err != nil {
+		t.Fatalf("count notes: %v", err)
+	}
+	if notes != 2 {
+		t.Fatalf("notes = %d, want the 2 personal notes untouched", notes)
+	}
+	if got, err := db.GetFolder(folder.ID); err != nil || got == nil {
+		t.Fatalf("the personal notebook is gone: %+v (err=%v)", got, err)
+	}
+}
+
+// TestSampleRemovalKeepsANoteAddedToTheNotebook covers the added note: only the
+// recorded notes go, and a notebook that still holds one stays.
+func TestSampleRemovalKeepsANoteAddedToTheNotebook(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	app.startSampleNotebook()
+	folder := recordedSampleNotebook(t, app)
+	svc := service.New(db)
+	added := addTestNote(t, svc, folder.ID, "Mine", "Added after the sample.")
+
+	app.openRemoveSample()
+	if !app.confirmRemoveSample {
+		t.Fatal("openRemoveSample did not ask")
+	}
+	plan := app.sampleRemoval
+	if plan == nil || len(plan.NoteIDs) != 6 || plan.Kept != 0 {
+		t.Fatalf("plan = %+v, want the 6 generated notes", plan)
+	}
+	app.removeSampleNotebook()
+
+	if got, err := db.GetNote(added.ID); err != nil || got == nil {
+		t.Fatalf("the added note was removed: %+v (err=%v)", got, err)
+	}
+	if got, err := db.GetFolder(folder.ID); err != nil || got == nil {
+		t.Fatalf("the notebook went while it still held a note: %+v (err=%v)", got, err)
+	}
+	if !strings.Contains(app.backupNotice, "stays") {
+		t.Fatalf("footer = %q, want it to say the notebook stays", app.backupNotice)
+	}
+}
+
+// TestSampleRemovalKeepsAnEditedNote covers the edited sample note: its text no
+// longer matches the hash it was made with, so it stays.
+func TestSampleRemovalKeepsAnEditedNote(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	app.startSampleNotebook()
+	folder := recordedSampleNotebook(t, app)
+	svc := service.New(db)
+	page, err := svc.ListNotes(service.NoteFilter{FolderID: folder.ID, Page: service.Page{Limit: 100}})
+	if err != nil || len(page.Notes) == 0 {
+		t.Fatalf("ListNotes: %v (%d notes)", err, len(page.Notes))
+	}
+	edited := *page.Notes[0]
+	edited.Body += "\n\nMine now."
+	if err := svc.UpdateNote(&edited); err != nil {
+		t.Fatalf("UpdateNote: %v", err)
+	}
+
+	app.openRemoveSample()
+	plan := app.sampleRemoval
+	if plan == nil || plan.Kept != 1 || len(plan.NoteIDs) != 5 {
+		t.Fatalf("plan = %+v, want 5 notes and 1 kept", plan)
+	}
+	if msg := app.sampleRemovalMessage(); !strings.Contains(msg, "1 note you edited stays") {
+		t.Fatalf("the confirmation does not name what stays: %q", msg)
+	}
+	app.removeSampleNotebook()
+
+	if got, err := db.GetNote(edited.ID); err != nil || got == nil {
+		t.Fatalf("the edited note was removed: %+v (err=%v)", got, err)
+	}
+	if got, err := db.GetFolder(folder.ID); err != nil || got == nil {
+		t.Fatalf("the notebook went while the edited note stayed: %+v (err=%v)", got, err)
+	}
+}
+
+// TestSampleRemovalWithoutTheRecordDeletesNothing covers a library built before
+// the record existed: no title matching, and a word in the footer.
+func TestSampleRemovalWithoutTheRecordDeletesNothing(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	app.startSampleNotebook()
+	for _, key := range []string{settingSampleNotebook, settingSampleNotes} {
+		if err := db.SetSetting(key, ""); err != nil {
+			t.Fatalf("clear %s: %v", key, err)
+		}
+	}
+
+	app.openRemoveSample()
+	if app.confirmRemoveSample {
+		t.Fatal("the confirmation opened without a record")
+	}
+	if !strings.Contains(app.backupNotice, "no record") {
+		t.Fatalf("footer = %q, want it to say there is no record", app.backupNotice)
+	}
+	app.removeSampleNotebook()
+	var notes int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM notes`).Scan(&notes); err != nil {
+		t.Fatalf("count notes: %v", err)
+	}
+	if notes != 6 {
+		t.Fatalf("notes = %d, want the 6 sample notes untouched", notes)
 	}
 }

@@ -1535,7 +1535,7 @@ func TestNativeSettingsOpensConfiguredWebDAVProfile(t *testing.T) {
 			app, _ := openNativeTestApp(t)
 			stored := desktopSettings{
 				Target: target, APIToken: "token-1",
-				WebDAVURL: "https://dav.example.invalid/Joplin",
+				WebDAVURL:      "https://dav.example.invalid/Joplin",
 				WebDAVUsername: "alice", WebDAVPassword: "fixture-webdav-secret",
 			}
 			app.loadSettings = func() desktopSettings { return stored }

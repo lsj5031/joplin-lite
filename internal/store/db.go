@@ -216,6 +216,12 @@ func (db *DB) ensureSidecarSchema() error {
 		!strings.Contains(err.Error(), "duplicate column name") {
 		return err
 	}
+	// Guarded column: history rows written before the notebook was recorded
+	// carry "", and a restore leaves such a note in its current notebook.
+	if _, err := db.Exec(`ALTER TABLE jl_note_history ADD COLUMN parent_id TEXT NOT NULL DEFAULT ''`); err != nil &&
+		!strings.Contains(err.Error(), "duplicate column name") {
+		return err
+	}
 	// Guarded columns: databases that created `jl_revisions` before the
 	// encryption columns existed.
 	for _, col := range []string{
@@ -307,6 +313,7 @@ const (
 	createHistorySQL = `CREATE TABLE IF NOT EXISTS jl_note_history (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		note_id TEXT NOT NULL,
+		parent_id TEXT NOT NULL DEFAULT '',
 		title TEXT NOT NULL DEFAULT '',
 		body TEXT NOT NULL DEFAULT '',
 		reason TEXT NOT NULL DEFAULT '',

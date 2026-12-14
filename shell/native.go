@@ -246,7 +246,17 @@ type nativeApp struct {
 	historyOpen  bool
 	historyItems []*models.NoteHistory
 	historyPick  *models.NoteHistory
-	historyErr   string
+	// historyBaseBody and historyBaseParent are the note as the history
+	// dialog found it. A restore only goes ahead while the stored note still
+	// matches both: a save, a sync or a move can land while the dialog is up.
+	historyBaseBody   string
+	historyBaseParent string
+	historyBaseSet    bool
+	// confirmRestoreDraft asks first when a failed save left a draft in the
+	// editor, so a restore never writes over text that was never stored.
+	confirmRestoreDraft bool
+	draftRestore        *models.NoteHistory
+	historyErr          string
 
 	// be is the in-process backend; nil in headless tests. Polling stays alive
 	// while configured, including between automatic passes.
@@ -303,6 +313,9 @@ type nativeApp struct {
 	welcomeSettings bool
 	// confirmRemoveSample is the sample notebook's delete confirmation.
 	confirmRemoveSample bool
+	// sampleRemoval is what that confirmation will delete, worked out when it
+	// opens so the message can name the counts.
+	sampleRemoval *sampleRemovalPlan
 	// tour is the Quick tour: its dialog and the step it shows.
 	tourOpen bool
 	tourStep int
@@ -1208,7 +1221,7 @@ func (a *nativeApp) flush() {
 	n.Body = a.body
 	// Keep the text this save replaces, before it is gone.
 	if n.Title != a.note.Title || n.Body != a.note.Body {
-		a.snapshotNote(n.ID, a.note.Title, a.note.Body, "edit")
+		a.snapshotNote(n.ID, a.note.ParentID, a.note.Title, a.note.Body, "edit")
 	}
 	if err := a.svc.UpdateNote(&n); err != nil {
 		a.saveErr = err.Error()
@@ -1291,8 +1304,8 @@ func (a *nativeApp) moveTo(folderID string) {
 		return
 	}
 	n := *a.note
+	a.snapshotNote(n.ID, a.note.ParentID, n.Title, n.Body, "move")
 	n.ParentID = folderID
-	a.snapshotNote(n.ID, n.Title, n.Body, "move")
 	if err := a.svc.UpdateNote(&n); err != nil {
 		a.saveErr = err.Error()
 		return
@@ -1972,14 +1985,14 @@ func (a *nativeApp) snapshotBeforeDelete(id string) {
 		return
 	}
 	if a.note != nil && a.note.ID == id {
-		a.snapshotNote(id, a.note.Title, a.note.Body, "delete")
+		a.snapshotNote(id, a.note.ParentID, a.note.Title, a.note.Body, "delete")
 		return
 	}
 	n, err := a.db.GetNote(id)
 	if err != nil || n == nil {
 		return
 	}
-	a.snapshotNote(id, n.Title, n.Body, "delete")
+	a.snapshotNote(id, n.ParentID, n.Title, n.Body, "delete")
 }
 
 // toggleEdit switches between editing and preview, saving first when leaving
@@ -2161,7 +2174,7 @@ func (a *nativeApp) refreshAfterSync() {
 		a.note = fresh
 		return
 	}
-	a.snapshotNote(a.note.ID, a.note.Title, a.note.Body, "sync")
+	a.snapshotNote(a.note.ID, a.note.ParentID, a.note.Title, a.note.Body, "sync")
 	a.note = fresh
 	a.title, a.body = fresh.Title, fresh.Body
 	a.todo = fresh.IsTodo != 0
@@ -2714,8 +2727,8 @@ func (a *nativeApp) moveNotes(ids []string, folderID string) {
 			continue
 		}
 		undo = append(undo, movedNote{id: id, parent: n.ParentID})
+		a.snapshotNote(n.ID, n.ParentID, n.Title, n.Body, "move")
 		n.ParentID = folderID
-		a.snapshotNote(n.ID, n.Title, n.Body, "move")
 		if err = a.svc.UpdateNote(n); err != nil {
 			break
 		}

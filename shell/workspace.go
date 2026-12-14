@@ -221,6 +221,7 @@ func (a *nativeApp) view(c *ui.Context) {
 	a.backupDialogs(c, t)
 	a.mdImportDialog(c, t)
 	a.sampleDialog(c, t)
+	a.restoreDraftDialog(c, t)
 	a.tourDialog(c, t)
 	a.commandPalette(c, t)
 	a.shortcutsDialog(c, t)

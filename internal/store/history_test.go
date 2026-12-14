@@ -11,11 +11,11 @@ import (
 func TestNoteHistorySkipsUnchangedText(t *testing.T) {
 	db := testDB(t)
 
-	if err := db.SnapshotNote("note-a", "One", "first body", "edit"); err != nil {
+	if err := db.SnapshotNote("note-a", "", "One", "first body", "edit"); err != nil {
 		t.Fatalf("SnapshotNote: %v", err)
 	}
 	// A move keeps the same text, so it adds no second copy.
-	if err := db.SnapshotNote("note-a", "One", "first body", "move"); err != nil {
+	if err := db.SnapshotNote("note-a", "", "One", "first body", "move"); err != nil {
 		t.Fatalf("SnapshotNote(unchanged): %v", err)
 	}
 
@@ -52,7 +52,7 @@ func TestNoteHistoryCapAndPrune(t *testing.T) {
 
 	total := noteHistoryLimit + 10
 	for i := 0; i < total; i++ {
-		if err := db.SnapshotNote("note-a", fmt.Sprintf("v%d", i), fmt.Sprintf("body %d", i), "edit"); err != nil {
+		if err := db.SnapshotNote("note-a", "", fmt.Sprintf("v%d", i), fmt.Sprintf("body %d", i), "edit"); err != nil {
 			t.Fatalf("SnapshotNote(%d): %v", i, err)
 		}
 	}
@@ -79,7 +79,7 @@ func TestNoteHistoryCapAndPrune(t *testing.T) {
 		t.Fatalf("rows = %d, want %d", rows, noteHistoryLimit)
 	}
 
-	if err := db.SnapshotNote("note-b", "Other", "other body", "edit"); err != nil {
+	if err := db.SnapshotNote("note-b", "", "Other", "other body", "edit"); err != nil {
 		t.Fatalf("SnapshotNote(note-b): %v", err)
 	}
 	other, err := db.ListNoteHistory("note-b")
