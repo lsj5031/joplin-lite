@@ -89,6 +89,13 @@ type Config struct {
 	ServerURL string `json:"sync.9.path"`
 	Username  string `json:"sync.9.username"`
 	Password  string `json:"sync.9.password"`
+	// WebDAV (sync target 6) and Nextcloud (sync target 5): the same
+	// protocol, and the same folder layout official Joplin writes. The keys
+	// keep the profile's own number, so an existing sync.6.* / sync.5.*
+	// profile is used as it is.
+	WebDAVURL      string `json:"sync.6.url"`
+	WebDAVUsername string `json:"sync.6.username"`
+	WebDAVPassword string `json:"sync.6.password"`
 	// S3 (sync target 8)
 	S3Bucket         string `json:"sync.8.path"`
 	S3URL            string `json:"sync.8.url"`
@@ -272,6 +279,18 @@ func loadFromJoplinJSON(data []byte) (*Config, error) {
 	cfg := &Config{}
 	cfg.SyncTarget = getInt("sync.target")
 	cfg.LocalDir = getString("sync.2.path")
+	// WebDAV and Nextcloud keep Joplin's per-target keys. Joplin stores the
+	// folder URL in sync.N.path, so accept that as well as sync.N.url.
+	webdavPrefix := "sync.6."
+	if cfg.SyncTarget == 5 {
+		webdavPrefix = "sync.5."
+	}
+	cfg.WebDAVURL = getString(webdavPrefix + "url")
+	if strings.TrimSpace(cfg.WebDAVURL) == "" {
+		cfg.WebDAVURL = getString(webdavPrefix + "path")
+	}
+	cfg.WebDAVUsername = getString(webdavPrefix + "username")
+	cfg.WebDAVPassword = getString(webdavPrefix + "password")
 	cfg.ServerURL = getString("sync.9.path")
 	cfg.Username = getString("sync.9.username")
 	cfg.Password = getString("sync.9.password")

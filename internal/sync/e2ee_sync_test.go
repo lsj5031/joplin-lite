@@ -8,6 +8,7 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,7 +16,9 @@ import (
 	"testing"
 
 	"golang.org/x/crypto/pbkdf2"
+	"golang.org/x/net/webdav"
 
+	"github.com/lsj5031/joplin-lite/internal/config"
 	"github.com/lsj5031/joplin-lite/internal/e2ee"
 	"github.com/lsj5031/joplin-lite/internal/models"
 	"github.com/lsj5031/joplin-lite/internal/store"
@@ -118,11 +121,31 @@ func TestResourcePullPreservesAbsentBlobTimestamp(t *testing.T) {
 	}
 }
 
-// TestE2EE_ResourcePushPullRoundTrip runs the M2 encrypted-resource leg
-// through the local-folder rehearsal: a resource pushed encrypted (metadata
-// envelope + FileV1 blob) reaches the other client as plaintext again — the
-// full loop info.json master key -> LoadMasterKey -> encrypt -> decrypt.
+// Exercise the same encrypted note and FileV1 attachment through two independent
+// clients. Inspect the server files directly before the second client joins.
 func TestE2EE_ResourcePushPullRoundTrip(t *testing.T) {
+	t.Run("Local", func(t *testing.T) {
+		remote := t.TempDir()
+		encryptedRoundTrip(t, remote, func() SyncBackend { return NewLocalFolderBackend(remote) })
+	})
+	t.Run("WebDAV", func(t *testing.T) {
+		remote := t.TempDir()
+		const folder = "/remote.php/dav/files/alice/Joplin Notes"
+		server := httptest.NewServer(&webdav.Handler{
+			Prefix: folder, FileSystem: webdav.Dir(remote), LockSystem: webdav.NewMemLS(),
+		})
+		defer server.Close()
+		encryptedRoundTrip(t, remote, func() SyncBackend {
+			b, err := NewWebDAVBackend(&config.Config{SyncTarget: 5, WebDAVURL: server.URL + folder})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return b
+		})
+	})
+}
+
+func encryptedRoundTrip(t *testing.T, remote string, backend func() SyncBackend) {
 	const (
 		password = "test-password"
 		keyID    = "0123456789abcdef0123456789abcdef"
@@ -133,16 +156,7 @@ func TestE2EE_ResourcePushPullRoundTrip(t *testing.T) {
 	)
 	blob := []byte("hello encrypted resource blob \x00\x01\xff")
 
-	remote := t.TempDir()
-	openStore := func() *store.DB {
-		db, err := store.Open(t.TempDir())
-		if err != nil {
-			t.Fatalf("store.Open: %v", err)
-		}
-		t.Cleanup(func() { db.Close() })
-		return db
-	}
-	dbA, dbB := openStore(), openStore()
+	dbA, dbB := testDB(t), testDB(t)
 
 	// Client A has the master key (as pulled from a real target's info.json).
 	mk := &models.MasterKey{
@@ -185,7 +199,7 @@ func TestE2EE_ResourcePushPullRoundTrip(t *testing.T) {
 		t.Fatalf("SaveResourceFile: %v", err)
 	}
 
-	engA := NewEngine(NewLocalFolderBackend(remote), dbA, password)
+	engA := NewEngine(backend(), dbA, password)
 	ctx := context.Background()
 	if err := engA.Sync(ctx); err != nil {
 		t.Fatalf("A sync (push encrypted): %v", err)
@@ -220,7 +234,7 @@ func TestE2EE_ResourcePushPullRoundTrip(t *testing.T) {
 
 	// info.json carries the key, so client B can join without out-of-band key
 	// exchange: pull -> LoadMasterKey(password) -> decrypt everything.
-	engB := NewEngine(NewLocalFolderBackend(remote), dbB, password)
+	engB := NewEngine(backend(), dbB, password)
 	if err := engB.Sync(ctx); err != nil {
 		t.Fatalf("B sync (pull + decrypt): %v", err)
 	}

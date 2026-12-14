@@ -184,31 +184,38 @@ func (s *Server) handleUpdateNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Apply updates to existing note
-	if v, ok := updates["title"]; ok {
-		existing.Title, _ = v.(string)
-	}
-	if v, ok := updates["body"]; ok {
-		existing.Body, _ = v.(string)
-	}
-	if v, ok := updates["body_html"]; ok {
-		if html, ok := v.(string); ok && html != "" {
-			md, err := htmlToMarkdown(html)
-			if err != nil {
-				writeError(w, http.StatusBadRequest, "HTML conversion failed: "+err.Error())
+	// Validate before applying any fields. An explicit empty string clears a
+	// value, but null and other non-strings must never do so.
+	text := make(map[string]string)
+	for _, key := range []string{"title", "body", "body_html", "base_url", "image_data_url", "parent_id", "source_url", "author"} {
+		if v, present := updates[key]; present {
+			value, ok := v.(string)
+			if !ok {
+				writeError(w, http.StatusBadRequest, key+" must be a string")
 				return
 			}
-			baseURL, _ := updates["base_url"].(string)
-			existing.Body = inlineClippedImages(r.Context(), md, firstNonEmpty(baseURL, existing.SourceURL))
+			text[key] = value
 		}
 	}
-	if v, ok := updates["image_data_url"]; ok {
-		if dataURL, ok := v.(string); ok && dataURL != "" {
-			existing.Body = prependDataImage(existing.Body, dataURL)
-		}
+
+	if v, ok := text["title"]; ok {
+		existing.Title = v
 	}
-	if v, ok := updates["parent_id"]; ok {
-		parentID, _ := v.(string)
+	if v, ok := text["body"]; ok {
+		existing.Body = v
+	}
+	if html := text["body_html"]; html != "" {
+		md, err := htmlToMarkdown(html)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "HTML conversion failed: "+err.Error())
+			return
+		}
+		existing.Body = inlineClippedImages(r.Context(), md, firstNonEmpty(text["base_url"], existing.SourceURL))
+	}
+	if dataURL := text["image_data_url"]; dataURL != "" {
+		existing.Body = prependDataImage(existing.Body, dataURL)
+	}
+	if parentID, ok := text["parent_id"]; ok {
 		var parentTitle string
 		if parentID != "" {
 			f, _ := s.db.GetFolder(parentID)
@@ -242,11 +249,11 @@ func (s *Server) handleUpdateNote(w http.ResponseWriter, r *http.Request) {
 			existing.TodoCompleted = int64(n)
 		}
 	}
-	if v, ok := updates["source_url"]; ok {
-		existing.SourceURL, _ = v.(string)
+	if v, ok := text["source_url"]; ok {
+		existing.SourceURL = v
 	}
-	if v, ok := updates["author"]; ok {
-		existing.Author, _ = v.(string)
+	if v, ok := text["author"]; ok {
+		existing.Author = v
 	}
 	if v, ok := updates["markup_language"]; ok {
 		if n, ok := v.(float64); ok {

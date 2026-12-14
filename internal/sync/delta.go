@@ -227,7 +227,7 @@ func applyDeltaItemWithKeys(backend SyncBackend, db *store.DB, syncTarget int, i
 	if isResourceBlob(item.ItemName) {
 		resourceID := extractResourceID(item.ItemName)
 		if resourceID != "" {
-			return applyResourceBlob(db, syncTarget, resourceID, item.UpdatedTime, content)
+			return applyResourceBlob(db, syncTarget, deleteScope(backend), resourceID, item.UpdatedTime, content)
 		}
 		return nil
 	}
@@ -436,6 +436,17 @@ func applyDeltaItemWithKeys(backend SyncBackend, db *store.DB, syncTarget int, i
 			si, err := db.GetSyncItem(resource.ID, syncTarget)
 			if err != nil {
 				return err
+			}
+			if si == nil || existing.UpdatedTime > si.SyncTime {
+				// A previous PUT may have committed without a response. Its
+				// echo must not replace an edit made during that upload.
+				upload, err := readResourceUpload(db, resourceUploadKey(syncTarget, deleteScope(backend), resource.ID))
+				if err != nil {
+					return err
+				}
+				if upload.Metadata == resourceWireHash(content) {
+					return nil
+				}
 			}
 			switch remoteDecision(si, existing.UpdatedTime, resource.UpdatedTime, false) {
 			case pullStale:

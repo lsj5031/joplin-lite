@@ -99,8 +99,12 @@ func spacedText(s string) string {
 // postings) for one note inside the caller's transaction. The rowid comes
 // from notes itself, so it stays correct whichever funnel wrote the note.
 func indexNoteCharTx(ex execer, id, title, body string) error {
-	_, err := ex.Exec("INSERT OR REPLACE INTO jl_notes_char (rowid, title_spaced, body_spaced, title_len, body_len) "+
-		"SELECT rowid, ?, ?, ?, ? FROM notes WHERE id = ?",
+	// REPLACE skips delete triggers unless recursive triggers are enabled,
+	// leaving old postings behind and incrementing char_n on every edit.
+	_, err := ex.Exec("INSERT INTO jl_notes_char (rowid, title_spaced, body_spaced, title_len, body_len) "+
+		"SELECT rowid, ?, ?, ?, ? FROM notes WHERE id = ? "+
+		"ON CONFLICT(rowid) DO UPDATE SET title_spaced=excluded.title_spaced, body_spaced=excluded.body_spaced, "+
+		"title_len=excluded.title_len, body_len=excluded.body_len",
 		spacedText(title), spacedText(body),
 		utf8.RuneCountInString(title), utf8.RuneCountInString(body), id)
 	return err
@@ -144,7 +148,7 @@ func (db *DB) ensureCharIndex() error {
 		return fmt.Errorf("check %s: %w", charSpacedTable, err)
 	}
 	if !mismatch {
-		return nil
+		return db.refreshCharIndex()
 	}
 	return db.rebuildCharIndex()
 }
@@ -156,6 +160,14 @@ func (db *DB) ensureCharIndex() error {
 func (db *DB) rebuildCharIndex() error {
 	return db.writeTx(func(ex execer) error {
 		if _, err := ex.Exec("DELETE FROM jl_notes_char"); err != nil {
+			return err
+		}
+		// Row deletes alone cannot remove stale postings or counter drift
+		// left by older versions using REPLACE.
+		if _, err := ex.Exec("INSERT INTO jl_notes_fts_char(jl_notes_fts_char) VALUES('delete-all')"); err != nil {
+			return err
+		}
+		if _, err := ex.Exec("UPDATE jl_char_meta SET v = CASE k WHEN 'notes_n' THEN (SELECT count(*) FROM notes) ELSE 0 END WHERE k IN ('notes_n', 'char_n')"); err != nil {
 			return err
 		}
 		rows, err := ex.Query("SELECT rowid, title, body FROM notes")

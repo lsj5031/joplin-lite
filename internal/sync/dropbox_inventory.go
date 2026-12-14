@@ -67,6 +67,7 @@ func (b *DropboxBackend) listInventory() ([]dropboxEntry, error) {
 		endpoint = "/2/files/list_folder/continue"
 	}
 	pages := 0
+	seen := make(map[string]bool)
 	for {
 		var resp listFolderResponse
 		if err := b.apiJSON(b.ctx, endpoint, arg, &resp); err != nil {
@@ -74,6 +75,7 @@ func (b *DropboxBackend) listInventory() ([]dropboxEntry, error) {
 				// A reset invalidates the entire base, not just its cursor.
 				state = dropboxInventory{Entries: make(map[string]dropboxEntry), Pending: make(map[string]bool)}
 				incremental = false
+				clear(seen)
 				arg = map[string]any{"path": "", "recursive": true, "limit": 500}
 				endpoint = "/2/files/list_folder"
 				continue
@@ -81,9 +83,10 @@ func (b *DropboxBackend) listInventory() ([]dropboxEntry, error) {
 			return nil, err
 		}
 		pages++
-		if resp.Cursor == "" {
-			return nil, fmt.Errorf("Dropbox listing returned an empty cursor")
+		if resp.HasMore && seen[resp.Cursor] {
+			return nil, errors.New("repeated Dropbox listing cursor")
 		}
+		seen[resp.Cursor] = true
 		for _, entry := range resp.Entries {
 			path := entry.path()
 			if path == "" || path == "/" {

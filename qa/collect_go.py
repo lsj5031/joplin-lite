@@ -175,10 +175,9 @@ MANUAL = {
                "pushes a notebook and note, a fresh vault B pulls the same title/body, and the E2EE leg "
                "seeds a master key, checks the server-side item is an encrypted envelope with no "
                "plaintext, decrypts it in vault B, and keeps it unreadable without the password",
-    "SYNC-24": "qa/s3-e2e.sh against RustFS (S3-compatible) in Docker: the default build refuses the "
-               "target with the stub's message, and the `-tags s3` binary round-trips a note plaintext "
-               "and E2EE (the bucket holds only envelopes, a vault with the master password decrypts, "
-               "one without it never reads the body)",
+    "SYNC-24": "qa/s3-e2e.sh against RustFS (S3-compatible) in Docker: a note round-trips plaintext "
+               "and an E2EE note and resource round-trip too (the bucket holds only envelopes, a vault "
+               "with the master password decrypts, one without it never reads the body)",
 }
 
 

@@ -124,8 +124,9 @@ func (b *LocalFolderBackend) listLocks() ([]LockFile, error) {
 // itemNameFromPath extracts the item name from a Joplin-Server-style content
 // path: /api/items/root:/<name>:/content. Names may contain "/" (the resource
 // blobs live under .resource/<id>) and arrive path-escaped like the S3
-// driver's keys — .resource%2F<id> — so they are unescaped here.
-func localItemName(path string) (string, error) {
+// driver's keys — .resource%2F<id> — so they are unescaped here. The local
+// folder and WebDAV targets share it.
+func itemNameFromPath(path string) (string, error) {
 	const prefix = "/api/items/root:/"
 	const suffix = ":/content"
 	if !strings.HasPrefix(path, prefix) || !strings.HasSuffix(path, suffix) {
@@ -145,7 +146,7 @@ func (b *LocalFolderBackend) Get(path string) ([]byte, error) {
 	if strings.Contains(path, ":/children") {
 		return b.children()
 	}
-	name, err := localItemName(path)
+	name, err := itemNameFromPath(path)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +158,7 @@ func (b *LocalFolderBackend) Get(path string) ([]byte, error) {
 }
 
 func (b *LocalFolderBackend) Put(path string, content []byte) error {
-	name, err := localItemName(path)
+	name, err := itemNameFromPath(path)
 	if err != nil {
 		return err
 	}
@@ -169,7 +170,7 @@ func (b *LocalFolderBackend) Put(path string, content []byte) error {
 }
 
 func (b *LocalFolderBackend) Delete(path string) error {
-	name, err := localItemName(path)
+	name, err := itemNameFromPath(path)
 	if err != nil {
 		return err
 	}
@@ -249,7 +250,7 @@ func (b *LocalFolderBackend) children() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp := ChildrenResponse{}
+	resp := ChildrenResponse{Items: make([]ChildItem, 0, len(all))}
 	for _, it := range all {
 		resp.Items = append(resp.Items, ChildItem{ID: it.ID, Name: it.ItemName})
 	}

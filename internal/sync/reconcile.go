@@ -42,6 +42,7 @@ func pullMissingItems(backend SyncBackend, db *store.DB, svc *e2ee.Service) erro
 	// Collect all item names from the server
 	var allItems []ChildItem
 	cursor := ""
+	seen := make(map[string]bool)
 
 	for {
 		path := "/api/items/root:/:/children"
@@ -54,17 +55,37 @@ func pullMissingItems(backend SyncBackend, db *store.DB, svc *e2ee.Service) erro
 			return fmt.Errorf("children request failed: %w", err)
 		}
 
-		var resp ChildrenResponse
+		// Older servers omit has_more on the last page. Explicit null is
+		// ambiguous and must never authorize pruning after a partial list.
+		terminal := false
+		resp := struct {
+			Items   []ChildItem `json:"items"`
+			Cursor  string      `json:"cursor"`
+			HasMore *bool       `json:"has_more"`
+		}{HasMore: &terminal}
 		if err := json.Unmarshal(data, &resp); err != nil {
 			return fmt.Errorf("cannot parse children response: %w", err)
 		}
 
+		// Only an explicit array can establish absence and authorize pruning.
+		if resp.Items == nil || resp.HasMore == nil {
+			return errors.New("incomplete children response")
+		}
+		for _, child := range resp.Items {
+			if strings.TrimSpace(child.Name) == "" {
+				return errors.New("children response contains an unnamed item")
+			}
+		}
 		allItems = append(allItems, resp.Items...)
-		cursor = resp.Cursor
 
-		if !resp.HasMore {
+		if !*resp.HasMore {
 			break
 		}
+		cursor = resp.Cursor
+		if strings.TrimSpace(cursor) == "" || seen[cursor] {
+			return errors.New("children response has an empty or repeated continuation cursor")
+		}
+		seen[cursor] = true
 	}
 
 	slog.Info("server root children", "count", len(allItems))

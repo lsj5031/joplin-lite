@@ -2,10 +2,8 @@
 # End-to-end test of the S3 sync target (target 8) against a real object store.
 #
 # RustFS (S3-compatible, Apache-2.0) runs in Docker for the duration of the
-# run; the binary is built with -tags s3 so the real backend is linked in.
-# Three legs:
+# run. Two legs:
 #
-#   leg 0: the default (untagged) build refuses S3 with the stub's message.
 #   leg 1 (plaintext): vault A pushes a note, a fresh vault B pulls it back,
 #                      and the bucket holds the item in the clear.
 #   leg 2 (E2EE): an owner vault seeds a KeyV1 master key, the bucket holds
@@ -51,7 +49,6 @@ STARTED_CONTAINER=0
 EXE=""
 if [ "$(go env GOOS)" = "windows" ]; then EXE=".exe"; fi
 BIN="tmp/gojoplin-s3$EXE"
-STUB="tmp/gojoplin-s3-stub$EXE"
 SEED="tmp/e2eeseed$EXE"
 PIDS=()
 
@@ -121,10 +118,9 @@ fi
 
 # ---------------------------------------------------------------- the binaries
 
-go build -tags s3 -o "$BIN" . || fail "cannot build with -tags s3"
-go build -o "$STUB" . || fail "cannot build the default binary"
+go build -o "$BIN" . || fail "cannot build the binary"
 go build -o "$SEED" ./tools/e2eeseed
-echo "built $BIN (-tags s3) and $STUB (default)"
+echo "built $BIN"
 
 write_config() { # data-dir, port, token, file
   cat > "$4" <<YAML
@@ -262,16 +258,6 @@ wait_resource() { # port, token, resource-id
   done
   fail "the resource blob did not survive the round trip (port $1): $(od -c "$out" | head -2)"
 }
-
-# ------------------------------------------------------- leg 0: stub build
-
-write_config "$RUN/vault-stub" 41850 "e2e-stub-token" "$RUN/vault-stub.yaml"
-if run_bin "$STUB" sync --config "$RUN/vault-stub.yaml" >"$RUN/stub-sync.log" 2>&1; then
-  fail "the default build synced to S3; the driver should be behind -tags s3"
-fi
-grep -q "S3 sync target is not compiled into this build" "$RUN/stub-sync.log" ||
-  fail "the default build failed without the stub's message; see $RUN/stub-sync.log"
-echo "leg 0 PASS: the default build refuses S3 with the stub's message"
 
 # ---------------------------------------------------------------- leg 1: plain
 

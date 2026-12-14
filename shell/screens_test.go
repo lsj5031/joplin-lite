@@ -618,10 +618,10 @@ func TestCaptureScreens(t *testing.T) {
 	app.selection.Clear()
 
 	// 9-13. The transient surfaces.
-	click(t, tt, "Sort")
+	click(t, tt, "List options")
 	tt.Advance(220 * time.Millisecond)
 	capture(t, dir, "09-sort-menu", tt)
-	click(t, tt, "Sort")
+	click(t, tt, "List options")
 
 	// The bookmark appears once there is a query to save, so give it one.
 	app.query = "reading"
@@ -656,6 +656,77 @@ func TestCaptureScreens(t *testing.T) {
 	tt.Advance(220 * time.Millisecond)
 	capture(t, dir, "14-settings", tt)
 	app.settingsOpen = false
+
+	// The same dialog on the WebDAV target, with its own folder fields.
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{
+			Target: targetWebDAV, APIToken: "synthetic-clipper-token",
+			WebDAVURL:      "https://dav.example.com/Joplin",
+			WebDAVUsername: "alice@example.invalid",
+			WebDAVPassword: "synthetic-webdav-secret",
+		}
+	}
+	app.openSettings()
+	tt.Advance(220 * time.Millisecond)
+	capture(t, dir, "14-settings-webdav", tt)
+
+	// Dropbox: its app fields and the sign-in button, then the same card once
+	// an account answered. Neither capture talks to Dropbox.
+	app.settingsOpen = false
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{
+			Target: targetDropbox, APIToken: "synthetic-clipper-token",
+			DropboxAppKey: "synthetic-app-key",
+		}
+	}
+	app.openSettings()
+	tt.Advance(220 * time.Millisecond)
+	capture(t, dir, "14-settings-dropbox", tt)
+	app.settingsOpen = false
+	app.dropbox = &fakeDropbox{
+		token:   &jsync.DropboxToken{AccessToken: "synthetic-access"},
+		account: "Ada Lovelace",
+	}
+	app.openSettings()
+	tt.Advance(220 * time.Millisecond)
+	capture(t, dir, "14-settings-dropbox-connected", tt)
+	app.settingsOpen = false
+	app.dropbox = nil
+
+	// S3: its connection fields.
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{
+			Target: targetS3, APIToken: "synthetic-clipper-token",
+			S3URL: "https://s3.example.invalid", S3Region: "eu-central-1",
+			S3Bucket: "joplin-notes", S3AccessKey: "synthetic-access-key",
+			S3SecretKey: "synthetic-s3-secret", S3ForcePathStyle: true,
+		}
+	}
+	app.openSettings()
+	tt.Advance(220 * time.Millisecond)
+	capture(t, dir, "14-settings-s3", tt)
+	app.settingsOpen = false
+	app.loadSettings = nil
+
+	// The Sync target list open, where every target is one line away.
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{
+			Target: targetWebDAV, APIToken: "synthetic-clipper-token",
+			WebDAVURL:      "https://dav.example.com/Joplin",
+			WebDAVUsername: "alice@example.invalid",
+			WebDAVPassword: "synthetic-webdav-secret",
+		}
+	}
+	app.openSettings()
+	tt.Advance(220 * time.Millisecond)
+	openTargetPicker(t, tt)
+	tt.Advance(220 * time.Millisecond)
+	capture(t, dir, "14-settings-targets", tt)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	app.settingsOpen = false
+	app.loadSettings = nil
+	app.dropbox = nil
 
 	app.openNewTag()
 	tt.Advance(220 * time.Millisecond)

@@ -271,6 +271,31 @@ type listFolderResponse struct {
 	HasMore bool           `json:"has_more"`
 }
 
+func (r *listFolderResponse) UnmarshalJSON(data []byte) error {
+	var page struct {
+		Entries []dropboxEntry `json:"entries"`
+		Cursor  string         `json:"cursor"`
+		HasMore *bool          `json:"has_more"`
+	}
+	if err := json.Unmarshal(data, &page); err != nil {
+		return err
+	}
+	if page.Entries == nil || page.HasMore == nil || strings.TrimSpace(page.Cursor) == "" {
+		return errors.New("incomplete Dropbox listing page")
+	}
+	for i := range page.Entries {
+		e := &page.Entries[i]
+		if e.PathDisplay == "" {
+			e.PathDisplay = e.PathLower
+		}
+		if e.PathDisplay == "" || e.PathDisplay == "/" || (e.Tag != "file" && e.Tag != "folder" && e.Tag != "deleted") {
+			return errors.New("invalid Dropbox listing entry")
+		}
+	}
+	*r = listFolderResponse{Entries: page.Entries, Cursor: page.Cursor, HasMore: *page.HasMore}
+	return nil
+}
+
 // listAll lists the whole app folder recursively (all pages).
 func (b *DropboxBackend) listAll(path string) ([]dropboxEntry, error) {
 	if path == "" && b.inSync && b.rootListed {
@@ -286,6 +311,7 @@ func (b *DropboxBackend) listFolder(ctx context.Context, path string) ([]dropbox
 	started := time.Now()
 	pages := 0
 	var out []dropboxEntry
+	seen := make(map[string]bool)
 	var timeout time.Duration
 	if path == "/locks" {
 		timeout = b.lockTimeout
@@ -308,6 +334,10 @@ func (b *DropboxBackend) listFolder(ctx context.Context, path string) ([]dropbox
 			}
 			return out, nil
 		}
+		if seen[resp.Cursor] {
+			return nil, errors.New("repeated Dropbox listing cursor")
+		}
+		seen[resp.Cursor] = true
 		arg = map[string]any{"cursor": resp.Cursor}
 		endpoint = "/2/files/list_folder/continue"
 	}
@@ -392,7 +422,7 @@ func (b *DropboxBackend) getChildren() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp := ChildrenResponse{}
+	resp := ChildrenResponse{Items: make([]ChildItem, 0, len(entries))}
 	for _, e := range entries {
 		if e.Tag != "file" {
 			continue
@@ -429,16 +459,32 @@ func (b *DropboxBackend) jsonRequest(ctx context.Context, endpoint string, timeo
 	return nil
 }
 
-// Uploads are guarded by the revision observed before the first attempt. If
-// the response was lost after commit, a replay cannot overwrite a peer's
-// intervening edit or create a second copy.
+// The boolean distinguishes a known absence (nil, true) from a path
+// outside the pull inventory, such as a lock file (nil, false).
+func (b *DropboxBackend) listedItem(path string) (*dropboxEntry, bool) {
+	if b.inventory == nil || !(strings.HasSuffix(path, ".md") || strings.HasPrefix(path, "/.resource/")) {
+		return nil, false
+	}
+	entry, found := b.inventory.Entries[strings.ToLower(path)]
+	if !found {
+		return nil, true
+	}
+	return &entry, true
+}
+
+// Guard writes with the revision from the pull. Looking up the latest
+// revision here would authorize overwriting a peer's intervening edit.
 func (b *DropboxBackend) upload(path string, content []byte) error {
 	timeout := b.mutationTimeout(path)
-	before, err := b.metadata(b.ctx, path, timeout)
-	if err != nil {
-		return err
+	before, listed := b.listedItem(path)
+	if !listed {
+		var err error
+		before, err = b.metadata(b.ctx, path, timeout)
+		if err != nil {
+			return err
+		}
 	}
-	_, err = b.uploadRevision(b.ctx, path, content, before, timeout)
+	_, err := b.uploadRevision(b.ctx, path, content, before, timeout)
 	return err
 }
 
@@ -520,9 +566,14 @@ func (b *DropboxBackend) download(path string) ([]byte, error) {
 // no-op (the item is already gone from the target).
 func (b *DropboxBackend) deletePath(ctx context.Context, path string) error {
 	timeout := b.mutationTimeout(path)
+	// Recheck the account and item under the queued deletion's scope, even
+	// when an inventory is cached. A refresh may invalidate that scope.
 	before, err := b.metadata(ctx, path, timeout)
 	if err != nil || before == nil {
 		return err
+	}
+	if entry, listed := b.listedItem(path); listed && (entry == nil || entry.Rev != before.Rev) {
+		return fmt.Errorf("cannot delete %s: Dropbox item changed after listing", path)
 	}
 	if before.Rev == "" {
 		return fmt.Errorf("cannot safely delete %s without a Dropbox revision", path)

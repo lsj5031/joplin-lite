@@ -6,7 +6,7 @@
 
 Built in Go with [MyGO](https://github.com/egoist/mygo), Joplin Lite runs as a single lightweight native app (~120 MB RAM, no Electron or embedded browser) with warm Field Notes paper tones, Liquid Glass surfaces, and a fast, distraction-free Markdown editor.
 
-**[Download v0.6.0](https://github.com/lsj5031/joplin-lite/releases/tag/v0.6.0)** ·
+**[Download v0.7.1](https://github.com/lsj5031/joplin-lite/releases/tag/v0.7.1)** ·
 **[Watch the 84s UI walkthrough](docs/promo/joplin-lite-ui-walkthrough.mp4)** ·
 **[Technical & desktop guide](shell/README.md)**
 
@@ -24,8 +24,8 @@ Grab the latest package for your computer from the **[Releases page](https://git
 
 | Platform | Package | How to run |
 | --- | --- | --- |
-| **macOS** (Apple silicon) | `Joplin-Lite-0.6.0-macos-arm64.zip` | Unzip and drag **Joplin Lite.app** to **Applications** |
-| **Windows** (64-bit, portable) | `Joplin-Lite-0.6.0-windows-amd64.zip` | Extract the whole folder and run **Joplin Lite.exe** |
+| **macOS** (Apple silicon) | `Joplin-Lite-0.7.1-macos-arm64.zip` | Unzip and drag **Joplin Lite.app** to **Applications** |
+| **Windows** (64-bit, portable) | `Joplin-Lite-0.7.1-windows-amd64.zip` | Extract the whole folder and run **Joplin Lite.exe** |
 
 Verify your download against the `SHA256SUMS.txt` file on the release page.
 
@@ -120,12 +120,39 @@ On **macOS**, you can also configure a remembered Finder launch file (`~/Library
 
 | Sync target | Where to configure | Status & test coverage |
 | --- | --- | --- |
-| **Dropbox** | Config file / existing credentials | Used daily on macOS & Windows with encrypted libraries; interoperates with official Joplin mobile & desktop |
+| **Dropbox** (target 7) | In-app Settings (`Cmd/Ctrl+,`) with **Connect**, or config file (`sync.7.*`) | Used daily on macOS & Windows with encrypted libraries; interoperates with official Joplin mobile & desktop. The in-app sign-in needs your own Dropbox OAuth app key. |
 | **Joplin Server** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and end-to-end encrypted (E2EE) integration tests |
+| **WebDAV** (target 6) | In-app Settings (`Cmd/Ctrl+,`) or config file (`sync.6.*`) | Fake-server tests plus an end-to-end run against a local WebDAV server (rclone); see the [rehearsal guide](docs/webdav-test.md) |
+| **Nextcloud** (target 5) | In-app Settings (`Cmd/Ctrl+,`) or config file (`sync.5.*`) | Encrypted note and attachment round trip on a local Go WebDAV server. A real Nextcloud server is still untested. |
 | **Local folder** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and E2EE round-trip integration tests |
-| **Amazon S3 / S3-compatible** | Config file (build with `-tags s3`) | Integration-tested; omitted from standard prebuilt downloads to keep binaries small |
+| **Amazon S3 / S3-compatible** (target 8) | In-app Settings (`Cmd/Ctrl+,`): endpoint, region, bucket, access key and secret key, and path-style addressing for stores that need it; or config file (`sync.8.*`) | Integration-tested against a real S3-compatible store with plaintext and E2EE vaults; in every build and every prebuilt download |
 
-*OneDrive is not currently supported. Authorizing a brand-new Dropbox connection uses your own Dropbox OAuth app key—see [`config.yaml.example`](config.yaml.example) and the [desktop guide](shell/README.md).*
+*OneDrive and Joplin Cloud are not currently supported. Authorizing a brand-new Dropbox connection uses your own Dropbox OAuth app key—see [`config.yaml.example`](config.yaml.example) and the [desktop guide](shell/README.md).*
+
+### WebDAV and Nextcloud folders
+
+Joplin Lite can use the same WebDAV or Nextcloud folder that official Joplin already syncs with. Point it at the folder and it reads and writes the same files, so both apps can share one library (keep a backup first, and do not sync both at the same instant).
+
+1. **Open Settings** with `Cmd/Ctrl+,` or the gear at the top right of the note list, then choose **WebDAV** or **Nextcloud** under **Synchronization ▸ Sync target**. No config file is needed.
+2. **Paste the folder URL.** In Nextcloud, create a folder such as `Joplin`. Its address is the folder URL, for example `https://cloud.example.com/remote.php/dav/files/alice/Joplin`. For a plain WebDAV server, use the address your server gives for that folder.
+3. **Enter the username and password**, then **Save**. Nextcloud needs an **app password** (Nextcloud ▸ Settings ▸ Security ▸ App passwords), not the account password. Plain `http://` works, but use `https://` for anything that leaves your machine.
+4. **Type the folder path exactly.** The app only looks inside the folder you name. A folder that is not there stops the sync with `does not exist (status 404)` and writes nothing. A folder you name by mistake that does exist gets a copy of your notes, so the library shows up in the wrong place. If a folder you already synced loses its files, the next sync takes the remote as emptied and removes those notes locally (`pruned stale local items` in the log), so keep a backup.
+5. **Connect on a copy first.** Open a backup profile with `-no-sync`, confirm the notes you expect are there, then let one sync run with the WebDAV target and check the folder on the server.
+
+**Advanced: the config file.** A config file still works, and is the way to set this up without the app or to hand it to someone else. Use the number the profile already has (`6` for WebDAV, `5` for Nextcloud):
+
+```yaml
+sync:
+  target: 6
+  webdav:
+    url: "https://cloud.example.com/remote.php/dav/files/alice/Joplin"
+    username: "${GOJOPLIN_WEBDAV_USERNAME}"
+    password: "${GOJOPLIN_WEBDAV_PASSWORD}"
+```
+
+An existing Joplin `settings.json` also works as it is: `sync.6.url` (or the `sync.6.path` key Joplin writes), `sync.6.username` and `sync.6.password` are read, and `sync.5.*` for target 5. A target chosen in Settings is stored in the vault and wins over the file after the first save.
+
+Use the direct WebDAV folder URL. If the server redirects to a login page, check the URL and credentials.
 
 ### Smart, safe Dropbox sync
 
@@ -193,7 +220,7 @@ go test ./...
 (cd shell && go test ./...)
 ```
 
-See [`shell/README.md`](shell/README.md) for Windows portable packaging and headless UI screenshot/video generation. Additional testing guides cover [local sync](docs/local-sync-test.md), [E2EE sync](docs/e2ee-sync-rehearsal.md), [Joplin Server](docs/joplin-server-test.md), and [S3](docs/s3-test.md).
+See [`shell/README.md`](shell/README.md) for Windows portable packaging and headless UI screenshot/video generation. Additional testing guides cover [local sync](docs/local-sync-test.md), [E2EE sync](docs/e2ee-sync-rehearsal.md), [Joplin Server](docs/joplin-server-test.md), [WebDAV / Nextcloud](docs/webdav-test.md), and [S3](docs/s3-test.md).
 
 ### Headless Web Clipper setup
 

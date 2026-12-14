@@ -281,6 +281,44 @@ func TestImportRejectsMissingNotebook(t *testing.T) {
 	}
 }
 
+func TestExportPreservesSiblingAndPreviousBackup(t *testing.T) {
+	db, svc := newTestStore(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "backup.jex")
+	if err := os.WriteFile(path+".part", []byte("unrelated"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ExportJEX(path, nil); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _, err := svc.AttachBytes("image.png", "image/png", []byte("image"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(db.ResourceDir(), r.ID+".png")
+	if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(file, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ExportJEX(path, nil); err == nil || !strings.Contains(err.Error(), r.ID) {
+		t.Fatalf("expected attachment error, got %v", err)
+	}
+	for name, want := range map[string]string{path: string(before), path + ".part": "unrelated"} {
+		if got, err := os.ReadFile(name); err != nil || string(got) != want {
+			t.Errorf("%s changed or missing: %v", name, err)
+		}
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 2 {
+		t.Fatalf("unexpected backup directory contents: %v, %v", entries, err)
+	}
+}
+
 func TestExportRefusesMissingTarget(t *testing.T) {
 	_, svc := newTestStore(t)
 	dir := t.TempDir()

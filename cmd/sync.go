@@ -30,6 +30,11 @@ var syncCmd = &cobra.Command{
 		var backend sync.SyncBackend
 		if cfg.SyncTarget == 2 {
 			backend = sync.NewLocalFolderBackend(cfg.LocalDir)
+		} else if cfg.SyncTarget == 5 || cfg.SyncTarget == 6 {
+			backend, err = sync.NewWebDAVBackend(cfg)
+			if err != nil {
+				return fmt.Errorf("WebDAV backend: %w", err)
+			}
 		} else if cfg.SyncTarget == 8 {
 			backend, err = sync.NewS3Backend(cfg)
 			if err != nil {

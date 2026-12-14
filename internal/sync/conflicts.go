@@ -250,17 +250,37 @@ func resourceMarkupTag(r *models.Resource) string {
 }
 
 // applyResourceBlob writes a pulled resource blob, keeping a locally modified
-// blob as a conflict copy first. The delta item's timestamp is compared
-// against the sync point so at-least-once redelivery of our own last push
-// cannot clobber an unpushed local blob.
-func applyResourceBlob(db *store.DB, syncTarget int, resourceID string, remoteTime int64, content []byte) error {
+// blob as a conflict copy first.
+func applyResourceBlob(db *store.DB, syncTarget int, scope, resourceID string, remoteTime int64, content []byte) error {
+	key := resourceUploadKey(syncTarget, scope, resourceID)
+	upload, err := readResourceUpload(db, key)
+	if err != nil {
+		return err
+	}
+	hasUpload := upload.Blob != "" || upload.PendingBlob != ""
+	var echo bool
+	if hasUpload {
+		hash := resourceWireHash(content)
+		echo = upload.Blob == hash || upload.PendingBlob == hash
+	}
+	save := func() error {
+		if err := savePulledBlob(db, resourceID, content); err != nil {
+			return err
+		}
+		if hasUpload && !echo {
+			// Invalidate only after saving the peer version. A future revert
+			// to our old bytes is itself a peer change.
+			return db.SetSetting(key, "")
+		}
+		return nil
+	}
 	existing, err := db.GetResource(resourceID)
 	if err != nil {
 		return err
 	}
 	if existing == nil {
 		// Metadata not known yet — store the blob; the .md item carries it.
-		return savePulledBlob(db, resourceID, content)
+		return save()
 	}
 
 	si, err := db.GetSyncItem(resourceID, syncTarget)
@@ -268,17 +288,20 @@ func applyResourceBlob(db *store.DB, syncTarget int, resourceID string, remoteTi
 		return err
 	}
 	if si == nil || existing.UpdatedTime > si.SyncTime {
-		// The resource is modified locally and unsynced. If the remote blob is
-		// not a newer revision than the sync point it is a redelivery of our
-		// own last push — keep the local blob. Otherwise the remote blob wins
-		// the canonical spot and ours is kept as a conflict copy first.
-		if si != nil && remoteTime <= si.SyncTime {
+		// An echo can have a newer server mtime or no metadata checkpoint
+		// at all. Leave both the pending edit and its sync point alone.
+		if echo {
+			return nil
+		}
+		// A different digest proves a change even when the server clock
+		// lags behind or both writes share a coarse timestamp.
+		if !hasUpload && si != nil && remoteTime <= si.SyncTime {
 			slog.Debug("keeping local resource blob; remote blob is not newer", "id", resourceID)
 			return nil
 		}
 		if local, err := os.ReadFile(db.GetResourceFile(resourceID)); err == nil && bytes.Equal(local, content) {
 			// Identical content — nothing to conflict about.
-			return savePulledBlob(db, resourceID, content)
+			return save()
 		}
 		if err := createResourceConflict(db, existing); err != nil {
 			return fmt.Errorf("cannot keep conflict copy of resource %s: %w", resourceID, err)
@@ -287,7 +310,7 @@ func applyResourceBlob(db *store.DB, syncTarget int, resourceID string, remoteTi
 			return err
 		}
 	}
-	return savePulledBlob(db, resourceID, content)
+	return save()
 }
 
 // fileV1Prefix marks a FileV1 (E2EE) encrypted blob, the same check the

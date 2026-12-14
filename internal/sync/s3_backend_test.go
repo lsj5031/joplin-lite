@@ -1,5 +1,3 @@
-//go:build s3
-
 package sync
 
 import (
@@ -69,6 +67,12 @@ func (f *fakeS3) ListObjects(_ context.Context, prefix, continuationToken string
 		next = "off:" + strconv.Itoa(end)
 	}
 	return page, times, next, nil
+}
+
+func TestS3EmptyChildrenInventory(t *testing.T) {
+	if err := PullMissingItems(newS3Backend(newFakeS3()), testDB(t)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestS3Backend_Locks(t *testing.T) {

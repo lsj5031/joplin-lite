@@ -45,7 +45,7 @@ The bundle is the package and supplies the icon; the Go code no longer calls
 ### Windows packaging
 
 ```sh
-bash shell/package-windows.sh   # -> tmp/Joplin-Lite-0.1.0-windows-amd64.zip
+bash shell/package-windows.sh   # -> tmp/Joplin-Lite-0.7.1-windows-amd64.zip
 ```
 
 The zip holds `Joplin Lite.exe` (GUI subsystem: double-clicking opens no
@@ -54,7 +54,7 @@ and version block come from `shell/rsrc_windows_amd64.syso`, which `go build`
 embeds automatically; the icon is the same 512 px artwork the macOS bundle
 uses, and it is resource `#1` because MyGO loads that for the
 window class (title bar and taskbar). `bash shell/winres.sh` (go-winres
-v0.3.3, `VERSION` defaults to `0.1.0`) rebuilds it in two steps:
+v0.3.3, `VERSION` defaults to `0.7.1`) rebuilds it in two steps:
 `go run ./tools/icongen` writes `assets/icons/app-icon.ico` with a 16, 32, 48
 and 256 pixel entry from the 512 px PNG — one image per size Windows asks for,
 rather than letting Windows scale a single 256 px image — and go-winres packs
@@ -315,9 +315,17 @@ when ("retrying at 15:05"); failures that need the user wait for the ten-minute
 pass or **Sync now**.
 
 **Settings** groups **Appearance** (`Light` or `Dark`, and the Oklab gradient
-backdrop `Sage`, `Linen`, `Mist`, or `Kero`) above **Synchronization** (off,
-file system folder, or Joplin Server URL/email/password), then the clipper API
-token (**Regenerate** mints a new one). The E2EE master-password card appears
+backdrop `Sage`, `Linen`, `Mist`, or `Kero`) above **Synchronization**. Its
+**Sync target** is a list of all seven targets, in a fixed order — Off, File
+system, Joplin Server, WebDAV, Nextcloud, Dropbox and S3 — so a target is never
+hidden; the closed control always reads the one in effect. Below it sit that
+target's fields: a folder for File system, URL/email/password for Joplin Server,
+folder URL/username/password for WebDAV and Nextcloud, app key/app secret plus
+the browser sign-in for Dropbox, and endpoint/region/bucket/keys/path-style for
+S3. WebDAV and Nextcloud share one
+folder and one set of credentials; a Nextcloud profile also shows the URL shape
+and points at an app password. Then comes the clipper
+API token (**Regenerate** mints a new one). The E2EE master-password card appears
 once a sync target is set, since a local-only vault has nothing to encrypt. Values are stored in the vault's local
 `key_values` table — never in the config file, which may be Joplin desktop's
 `settings.json` — and are applied on save: the clipper accepts only the new
@@ -327,8 +335,12 @@ unencrypted; use the explicit Keychain reuse launch mode above to keep recovered
 passwords out of storage. Server and master passwords are masked
 when Settings opens; **Show passwords** reveals them for the current dialog
 when the encryption card is shown.
-Dropbox and S3 targets still come from
-the config file and are kept (shown read-only) by the dialog.
+**Connect** on a Dropbox profile opens the Dropbox sign-in page in the default
+browser and waits for its answer on `127.0.0.1:41723`; the card then reads
+**Connected as** with the account name, and **Disconnect** forgets the token.
+The token is written to `<data dir>/dropbox_token.json`, the file the backend
+already reads, so it never reaches the config file. Closing the dialog or
+pressing Cancel stops a sign-in that is still waiting.
 
 Shortcuts: Cmd/Ctrl+N new note, Cmd/Ctrl+Shift+N new notebook, Cmd/Ctrl+Shift+T
 new tag, Cmd/Ctrl+K search, Cmd/Ctrl+F find in the open note, Cmd/Ctrl+P command and

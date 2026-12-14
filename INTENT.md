@@ -355,7 +355,7 @@ editor stack (markdown-it, KaTeX, DOMPurify) informed the native renderer.
 - **Sync gate:** edit here → sync → Joplin desktop shows it, and the reverse, with no loss;
   a deliberate double-edit produces a conflict note, not a silent overwrite.
 - **Clipper gate:** the official extension clips a page in, and it survives a sync round-trip.
-- **Footprint:** single cgo-free binary, starts in under a second. **[measured 2026-10-17 — windows/amd64, Go 1.26.4, modernc.org/sqlite v1.60.1, `go build -trimpath -ldflags="-s -w"`] the default (Dropbox / Joplin Server / local-folder) build is 16,351,232 bytes (15.6 MiB); the optional `-tags s3` build is 24,591,872 bytes (23.5 MiB) because it links aws-sdk-go-v2. Startup (`--help`) 74–133 ms over 3 runs (same code path as the M2 measurement).** `-trimpath` is part of the command: without it the byte count varies with the checkout path. The "~7 MB" aspiration is dead; ~16 MB is the default number and S3 is an opt-in build at M5. **[measured 2026-10-17 — desktop shell]** `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w"` with the staged 989 KB SPA embedded is 16,866,816 bytes (16.1 MiB) on windows/amd64/Go 1.27.1: the webview shell costs ~0.5 MB over the headless binary.
+- **Footprint:** single cgo-free binary, starts in under a second. **[measured 2026-12-13 — windows/amd64, Go 1.26.4, modernc.org/sqlite v1.60.1, `go build -trimpath -ldflags="-s -w"`] the binary is 25,302,016 bytes (24.1 MiB); it links the S3 driver (aws-sdk-go-v2) in every build. Startup (`--help`) 77–88 ms over 5 runs.** `-trimpath` is part of the command: without it the byte count varies with the checkout path. The "~7 MB" aspiration is dead. **[measured 2026-12-13 — desktop app]** the release build (`bash shell/build.sh`: `go build -trimpath -tags "mygo_noinspector s3" -ldflags="-H=windowsgui -s -w -X github.com/egoist/mygo.production=1"`) is 42,434,048 bytes (40.5 MiB) on Go 1.27.3, and its Windows zip is 17,192,062 bytes (16.4 MiB).
 
 ## Milestones
 
@@ -462,8 +462,8 @@ editor stack (markdown-it, KaTeX, DOMPurify) informed the native renderer.
 - **MyGO is ~3 weeks old** — pin the version; isolate it to the shell layer (already the plan:
   `service/` is the seam).
 - **Footprint** — cgo-free SQLite (modernc) inflates the binary; "~7 MB" became
-  ~16 MB. S3/aws-sdk is now behind `-tags s3`, so the Dropbox-first default stays
-  at ~16 MB; decide at M5 whether that is acceptable or whether to strip further.
+  ~24 MB headless and ~40 MB for the desktop app, with S3/aws-sdk linked in every
+  build; decide at M5 whether that is acceptable or whether to strip further.
 
 ## Open questions (verify on real targets, not in code)
 

@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"image"
 	"log/slog"
@@ -27,6 +29,7 @@ import (
 
 	"github.com/lsj5031/joplin-lite/internal/models"
 	"github.com/lsj5031/joplin-lite/internal/store"
+	jsync "github.com/lsj5031/joplin-lite/internal/sync"
 	"github.com/lsj5031/joplin-lite/service"
 )
 
@@ -181,17 +184,30 @@ type nativeApp struct {
 	moveFilter    string
 	conflictCount int
 
-	// settings is the dialog's draft; settingsPick indexes the target segment
-	// (the labels and targets come from settingsTargets).
+	// settings is the dialog's draft; the Sync target picker writes its field.
 	settingsOpen    bool
 	syncDetailsOpen bool
 	settings        desktopSettings
-	settingsPick    int
 	settingsErr     string
 	settingsReveal  bool
 	settingsCopied  bool
 	loadSettings    func() desktopSettings
 	applySettings   func(desktopSettings) error
+
+	// The Dropbox card's sign-in state. The flow runs off the UI thread, so
+	// it reports back through the channels the dialog drains each frame.
+	settingsDropboxConnected bool
+	settingsDropboxAccount   string
+	settingsDropboxErr       string
+	settingsDropboxBusy      bool
+	settingsDropboxCancel    context.CancelFunc
+	settingsDropboxOpen      chan string
+	settingsDropboxDone      chan dropboxDone
+	// dropbox is the vault's token store and the OAuth flow; tests replace it.
+	dropbox dropboxLink
+	// openURL opens the sign-in page; tests replace it so a headless run never
+	// starts a browser.
+	openURL func(c *ui.Context, url string)
 
 	tagMenuOpen             bool
 	tagFilter               string
@@ -342,6 +358,14 @@ func newNativeApp(db *store.DB) *nativeApp {
 		listW:        listWidth,
 		metrics:      newUIMetrics(),
 	}
+	app.openURL = func(c *ui.Context, url string) { c.OpenURL(url) }
+	// The token lives beside the profile the backend reads it from.
+	app.dropbox = vaultDropbox{dataDir: func() string {
+		if app.be != nil && app.be.cfg != nil {
+			return app.be.cfg.DataDir
+		}
+		return ""
+	}}
 	// Screenshot attachments can decode to hundreds of MB; load one at a time.
 	var imageMu sync.Mutex
 	images := newDecodedImageCache()
@@ -912,7 +936,9 @@ func (a *nativeApp) loadMore(now time.Time) {
 // reset the editor.
 func (a *nativeApp) loadNote() {
 	if a.selectedNote < 0 || a.selectedNote >= len(a.notes) {
-		a.flush()
+		if !a.flushBeforeTransition() {
+			return
+		}
 		a.note = nil
 		a.selectedID = ""
 		a.noteMenuOpen = false
@@ -923,7 +949,7 @@ func (a *nativeApp) loadNote() {
 		return
 	}
 	a.showNote(a.notes[a.selectedNote].ID)
-	if !a.restoring {
+	if !a.restoring && !a.dirty {
 		a.remember(a.selectedID)
 	}
 }
@@ -945,7 +971,9 @@ func (a *nativeApp) showNote(id string) {
 		}
 		return
 	}
-	a.flush()
+	if !a.flushBeforeTransition() {
+		return
+	}
 	start := time.Now()
 	note, err := a.svc.GetNote(id)
 	if err != nil || note == nil {
@@ -1070,7 +1098,9 @@ func (a *nativeApp) goHistory(delta int) {
 	if pos < 0 || pos >= len(a.history) {
 		return
 	}
-	a.flush()
+	if !a.flushBeforeTransition() {
+		return
+	}
 	id := a.history[pos]
 	if !a.noteInRows(id) {
 		note, err := a.svc.GetNote(id)
@@ -1127,6 +1157,25 @@ func (a *nativeApp) tick() {
 	}
 }
 
+// A row or filter may have changed selection before the editor gets to save.
+func (a *nativeApp) flushBeforeTransition() bool {
+	a.flush()
+	if a.dirty && a.note != nil {
+		a.selectedID = a.note.ID
+		a.selectedNote = a.rowOf(a.note.ID)
+	}
+	return !a.dirty
+}
+
+func (a *nativeApp) onClose(e *mygo.CloseEvent) {
+	if !a.flushBeforeTransition() {
+		e.PreventDefault()
+		if a.invalidate != nil {
+			a.invalidate()
+		}
+	}
+}
+
 // flush writes the editor's title and body if they changed. It is safe to
 // call when there is nothing to save.
 func (a *nativeApp) flush() {
@@ -1162,7 +1211,9 @@ func (a *nativeApp) flush() {
 // newNote creates a note in the selected notebook (or the first one) and
 // opens it for editing.
 func (a *nativeApp) newNote() {
-	a.flush()
+	if !a.flushBeforeTransition() {
+		return
+	}
 	if a.selectedNotebook == conflictsRail {
 		a.selectedNotebook = ""
 	}
@@ -1312,7 +1363,9 @@ func (a *nativeApp) deleteNotebook() {
 		a.notebookBlocked = true
 		return
 	}
-	a.dirty = false
+	if a.note != nil && a.note.ParentID != id && !a.flushBeforeTransition() {
+		return
+	}
 	filter := service.NoteFilter{FolderID: id, Page: service.Page{Limit: 100}}
 	for {
 		page, err := a.svc.ListNoteSummaries(filter)
@@ -1321,7 +1374,7 @@ func (a *nativeApp) deleteNotebook() {
 			return
 		}
 		for _, note := range page.Notes {
-			if err := a.svc.DeleteNote(note.ID); err != nil {
+			if err := a.deleteNoteByID(note.ID); err != nil {
 				a.saveErr = err.Error()
 				return
 			}
@@ -1857,29 +1910,39 @@ func (a *nativeApp) deleteNote() {
 	if a.note == nil {
 		return
 	}
-	id := a.note.ID
-	a.dirty = false
-	if err := a.svc.DeleteNote(id); err != nil {
+	if err := a.deleteNoteByID(a.note.ID); err != nil {
 		a.saveErr = err.Error()
 		return
 	}
-	a.note = nil
-	a.selectedID = ""
-	a.noteMenuOpen = false
-	a.title, a.body = "", ""
-	a.todo = false
-	a.noteTags = nil
 	a.history = nil
 	a.histPos = 0
 	a.reloadNotebooks()
 	a.reloadNotes()
 }
 
+// Discard the draft only once its own deletion succeeds, even in a partial batch.
+func (a *nativeApp) deleteNoteByID(id string) error {
+	if err := a.svc.DeleteNote(id); err != nil {
+		return err
+	}
+	if a.note == nil || a.note.ID != id {
+		return nil
+	}
+	a.dirty = false
+	a.note = nil
+	a.selectedID = ""
+	a.noteMenuOpen = false
+	a.title, a.body = "", ""
+	a.todo = false
+	a.noteTags = nil
+	return nil
+}
+
 // toggleEdit switches between editing and preview, saving first when leaving
 // the editor.
 func (a *nativeApp) toggleEdit() {
-	if a.editing {
-		a.flush()
+	if a.editing && !a.flushBeforeTransition() {
+		return
 	}
 	a.editing = !a.editing
 	if a.editing {
@@ -2085,33 +2148,231 @@ func (a *nativeApp) openSettings() {
 	a.settingsErr = ""
 	a.settingsReveal = false
 	a.settingsCopied = false
-	a.settingsPick = 0
 	a.target, a.targetSet = a.settings.Target, true
-	_, targets := a.settingsTargets()
-	for i, target := range targets {
-		if target == a.settings.Target {
-			a.settingsPick = i
+	a.settingsDropboxConnected, a.settingsDropboxAccount = false, ""
+	a.settingsDropboxErr, a.settingsDropboxBusy, a.settingsDropboxCancel = "", false, nil
+	a.settingsDropboxOpen = make(chan string, 1)
+	a.settingsDropboxDone = make(chan dropboxDone, 1)
+	if a.dropbox != nil {
+		if token, err := a.dropbox.Token(context.Background()); err == nil && token != nil {
+			a.settingsDropboxConnected = true
+			a.settingsDropboxAccount = a.storedDropboxAccount()
+			if a.settingsDropboxAccount == "" {
+				a.nameDropboxAccount(token)
+			}
 		}
 	}
 	a.settingsOpen = true
 }
 
-// settingsTargets are the segments the dialog offers. Dropbox and S3 stay
-// config-file work, but a vault already using one keeps it as an extra
-// segment instead of being silently switched off.
-func (a *nativeApp) settingsTargets() ([]string, []int) {
-	labels := []string{"Off", "File system", "Joplin Server"}
-	targets := []int{targetOff, targetFolder, targetServer}
-	if a.settings.Target == 7 || a.settings.Target == 8 {
-		labels = append(labels, targetLabel(a.settings.Target))
-		targets = append(targets, a.settings.Target)
+// nameDropboxAccount asks Dropbox which account a stored token belongs to, for
+// a profile that connected before the dialog kept the name. A failure leaves
+// the card connected without a name rather than showing an error.
+func (a *nativeApp) nameDropboxAccount(token *jsync.DropboxToken) {
+	done, link := a.settingsDropboxDone, a.dropbox
+	go func() {
+		name, err := link.Account(context.Background(), token)
+		if err != nil || name == "" {
+			return
+		}
+		select {
+		case done <- dropboxDone{account: name}:
+			if a.invalidate != nil {
+				a.invalidate()
+			}
+		default:
+		}
+	}()
+}
+
+// storedDropboxAccount is the account name the last sign-in reported, so the
+// dialog can name it before it talks to Dropbox again.
+func (a *nativeApp) storedDropboxAccount() string {
+	if a.db == nil {
+		return ""
 	}
-	return labels, targets
+	name, err := a.db.GetSetting(settingDropboxAccount)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(name)
+}
+
+// connectDropbox starts the browser sign-in for the draft's app key. The flow
+// runs in its own goroutine: the URL arrives on settingsDropboxOpen and the
+// dialog opens the browser, then settingsDropboxDone carries the result.
+func (a *nativeApp) connectDropbox() {
+	if a.settingsDropboxBusy || a.dropbox == nil {
+		return
+	}
+	key := strings.TrimSpace(a.settings.DropboxAppKey)
+	if key == "" {
+		a.settingsDropboxErr = "enter the Dropbox app key"
+		return
+	}
+	secret := a.settings.DropboxAppSecret
+	ctx, cancel := context.WithCancel(context.Background())
+	a.settingsDropboxCancel = cancel
+	a.settingsDropboxBusy, a.settingsDropboxErr = true, ""
+	open := a.settingsDropboxOpen
+	done := a.settingsDropboxDone
+	go func() {
+		name, err := a.dropbox.Connect(ctx, key, secret, func(url string) {
+			select {
+			case open <- url:
+			default:
+			}
+		})
+		select {
+		case done <- dropboxDone{account: name, err: err}:
+		default:
+		}
+		if a.invalidate != nil {
+			a.invalidate()
+		}
+	}()
+}
+
+// cancelDropbox stops a sign-in that is still waiting, which closes its
+// loopback listener when the dialog is dismissed.
+func (a *nativeApp) cancelDropbox() {
+	if a.settingsDropboxCancel != nil {
+		a.settingsDropboxCancel()
+		a.settingsDropboxCancel = nil
+	}
+	a.settingsDropboxBusy = false
+}
+
+// pollDropbox drains what the sign-in reported: the authorization URL, which
+// opens in the platform browser, and then the outcome.
+func (a *nativeApp) pollDropbox(c *ui.Context) {
+	if a.settingsDropboxOpen != nil {
+		select {
+		case url := <-a.settingsDropboxOpen:
+			if a.openURL != nil {
+				a.openURL(c, url)
+			} else {
+				c.OpenURL(url)
+			}
+		default:
+		}
+	}
+	if a.settingsDropboxDone == nil {
+		return
+	}
+	select {
+	case result := <-a.settingsDropboxDone:
+		a.settingsDropboxBusy, a.settingsDropboxCancel = false, nil
+		if result.err != nil {
+			if errors.Is(result.err, context.Canceled) {
+				return
+			}
+			a.settingsDropboxErr = result.err.Error()
+			return
+		}
+		a.settingsDropboxConnected = true
+		a.settingsDropboxAccount = result.account
+		a.settingsDropboxErr = ""
+		if a.db != nil {
+			_ = a.db.SetSetting(settingDropboxAccount, result.account)
+		}
+	default:
+	}
+}
+
+// dropboxSignIn is the Dropbox card's last row: the browser sign-in, or the
+// account it authorized with the way to forget it.
+func (a *nativeApp) dropboxSignIn(c *ui.Context, t *ui.Theme) {
+	switch {
+	case a.settingsDropboxBusy:
+		ui.Text(c, "Waiting for Dropbox…").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+	case a.settingsDropboxConnected:
+		ui.Row(c).Width(454).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconCheck).Size(13, 13).TextColor(routeBlue).Shrink(0)
+			name := a.settingsDropboxAccount
+			if name == "" {
+				name = "your account"
+			}
+			ui.Text(c, "Connected as "+name).FontSize(scaledText(c, 12)).TextColor(inkNavy).
+				Grow(1).MinWidth(0).SingleLine()
+			if actionButton(c, "Disconnect").Label("Disconnect Dropbox").Clicked() {
+				a.disconnectDropbox()
+			}
+		})
+	default:
+		ui.Row(c).Width(454).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "Not connected").Grow(1).MinWidth(0).FontSize(scaledText(c, 12)).
+				TextColor(t.TextMuted)
+			if actionButton(c, "Connect").Label("Connect Dropbox").Clicked() {
+				a.connectDropbox()
+			}
+		})
+	}
+	if a.settingsDropboxErr != "" {
+		ui.Text(c, a.settingsDropboxErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
+	}
+}
+
+// disconnectDropbox forgets the stored authorization, not the app key.
+func (a *nativeApp) disconnectDropbox() {
+	if a.dropbox == nil {
+		return
+	}
+	a.cancelDropbox()
+	if err := a.dropbox.Disconnect(context.Background()); err != nil {
+		a.settingsDropboxErr = err.Error()
+		return
+	}
+	a.settingsDropboxConnected, a.settingsDropboxAccount, a.settingsDropboxErr = false, "", ""
+	if a.db != nil {
+		_ = a.db.SetSetting(settingDropboxAccount, "")
+	}
+}
+
+// syncTargetPicker is the Sync target control: a field-like button showing the
+// target in effect, which opens a list of all seven. A segmented row holds two
+// or three choices, not seven, and the old one showed Dropbox and S3 only when
+// they were already set, so nobody could choose them. MyGO's select gives the
+// keys: the arrows open it and move, Enter or Space chooses, Escape closes, and
+// the closed control always reads the choice.
+func (a *nativeApp) syncTargetPicker(c *ui.Context) {
+	sel := ui.SelectBase(c.Key("settings-target"), &a.settings.Target)
+	trigger := sel.Trigger.Height(32).Padding(4, 10).Gap(8).Width(454).
+		AlignItems(ui.Center).Label("Sync target").Background(paperRaised).Radius(radiusControl)
+	if sel.Open() || sel.Trigger.Focused() {
+		trigger.Border(1, hairlineStrong)
+	} else {
+		trigger.Border(1, hairline)
+	}
+	trigger.Children(func() {
+		ui.Text(c, targetChoiceLabel(a.settings.Target)).FontSize(scaledText(c, 13)).TextColor(inkNavy).
+			Grow(1).MinWidth(0).SingleLine()
+		ui.Icon(c, iconChevronDown).Size(12, 12).TextColor(inkSoft).Shrink(0)
+	})
+	sel.Popup(func(panel ui.Element) {
+		panel.Padding(4).Gap(2).Width(454).Background(paperRaised).
+			Border(1, hairlineStrong).Radius(radiusControl).Shadow(0, 10, 30, 0, shadowPopover)
+		for _, target := range allSyncTargets() {
+			item := sel.Item(target).Height(30).Padding(4, 10).Radius(radiusControl).
+				Gap(8).AlignItems(ui.Center).Label(targetChoiceLabel(target))
+			if item.Highlighted() {
+				item.Background(violet.Alpha(0.16))
+			}
+			item.Children(func() {
+				ui.Text(c, targetChoiceLabel(target)).FontSize(scaledText(c, 13)).TextColor(inkNavy).
+					Grow(1).MinWidth(0).SingleLine()
+				if target == a.settings.Target {
+					ui.Icon(c, iconCheck).Size(13, 13).TextColor(routeBlue).Shrink(0)
+				}
+			})
+		}
+	})
 }
 
 // submitSettings validates and applies the draft. The backend persists it and
 // restarts sync; a rejection stays in the dialog instead of closing it.
 func (a *nativeApp) submitSettings() {
+	a.cancelDropbox()
 	apply := a.applySettings
 	if apply == nil && a.be != nil {
 		apply = a.be.ApplySettings
@@ -2142,16 +2403,20 @@ func (a *nativeApp) submitSettings() {
 // E2EE master password, and the clipper token, organized in grouped cards.
 func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 	wasOpen := a.settingsOpen
+	a.pollDropbox(c)
 	a.modal(c, "settings", &a.settingsOpen, func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconSettings).Size(16, 16).TextColor(routeBlue)
 			ui.Text(c, "Settings").FontSize(scaledText(c, 17)).Bold()
 		})
 		_, height := c.Size()
-		ui.Scroll(c.Key("settings-fields")).Width(420).MaxHeight(max(120, height-210)).Children(func() {
+		// The title, the error line and the actions take about 170 DIP; the
+		// fields get the rest and scroll past that, so a short window still
+		// ends on a whole field instead of slicing one at the fold.
+		ui.Scroll(c.Key("settings-fields")).Width(480).MaxHeight(max(120, height-170)).Children(func() {
 			ui.Column(c).Gap(8).Children(func() {
 				// Group 1: Appearance, with each track named above it.
-				ui.Column(c).Width(416).Padding(8, 10).Gap(6).
+				ui.Column(c).Width(476).Padding(8, 10).Gap(6).
 					Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
 					ui.Text(c, "Appearance").FontSize(scaledText(c, 12)).Bold()
 					label(c, "Theme")
@@ -2181,39 +2446,89 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 
 				// Group 2: Synchronization on its own, so its target is not read
 				// as a third appearance choice.
-				ui.Column(c).Width(416).Padding(8, 10).Gap(6).
+				ui.Column(c).Width(476).Padding(8, 10).Gap(6).
 					Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
 					ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold()
 					label(c, "Sync target")
 
-					labels, targets := a.settingsTargets()
-					if segmentedControl(c, "Sync target", &a.settingsPick, labels...) {
-						a.settings.Target = targets[a.settingsPick]
-					}
+					a.syncTargetPicker(c)
 
 					switch a.settings.Target {
 					case targetFolder:
 						ui.Text(c, "Sync folder").FontSize(scaledText(c, 12)).Bold()
 						ui.TextInput(c.Key("settings-folder"), &a.settings.LocalDir).
 							Placeholder("Folder Joplin's File system target uses").
-							Label("Sync folder path").Width(394)
+							Label("Sync folder path").Width(454)
 					case targetServer:
 						ui.Text(c, "Server URL").FontSize(scaledText(c, 12)).Bold()
 						ui.TextInput(c.Key("settings-url"), &a.settings.ServerURL).
 							Placeholder("https://sync.example.com").
-							Label("Joplin Server URL").Width(394)
+							Label("Joplin Server URL").Width(454)
 						ui.Text(c, "Email").FontSize(scaledText(c, 12)).Bold()
 						ui.TextInput(c.Key("settings-user"), &a.settings.Username).
-							Label("Server account email").Width(394)
+							Label("Server account email").Width(454)
 						ui.Text(c, "Password").FontSize(scaledText(c, 12)).Bold()
 						password := ui.TextInput(c.Key("settings-pass"), &a.settings.Password).
-							Label("Server account password").Width(394)
+							Label("Server account password").Width(454)
 						if !a.settingsReveal {
 							password.Password()
 						}
-					case 7, 8:
-						ui.Text(c, targetLabel(a.settings.Target)+" is configured in the config file; this dialog keeps it.").
-							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+					case targetWebDAV, targetNextcloud:
+						name := targetLabel(a.settings.Target)
+						ui.Text(c, "Folder URL").FontSize(scaledText(c, 12)).Bold()
+						davURL := ui.TextInput(c.Key("settings-webdav-url"), &a.settings.WebDAVURL).
+							Label(name + " folder URL").Width(454)
+						if a.settings.Target == targetNextcloud {
+							davURL.Placeholder("https://cloud.example.com/remote.php/dav/files/you/Joplin")
+						} else {
+							davURL.Placeholder("https://dav.example.com/Joplin")
+						}
+						ui.Text(c, "Username").FontSize(scaledText(c, 12)).Bold()
+						ui.TextInput(c.Key("settings-webdav-user"), &a.settings.WebDAVUsername).
+							Label(name + " username").Width(454)
+						ui.Text(c, "Password").FontSize(scaledText(c, 12)).Bold()
+						password := ui.TextInput(c.Key("settings-webdav-pass"), &a.settings.WebDAVPassword).
+							Label(name + " password").Width(454)
+						if !a.settingsReveal {
+							password.Password()
+						}
+						if a.settings.Target == targetNextcloud {
+							ui.Text(c, "An app password from Nextcloud ▸ Settings ▸ Security is the one to use here.").
+								FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+						}
+					case targetDropbox:
+						ui.Text(c, "App key").FontSize(scaledText(c, 12)).Bold()
+						ui.TextInput(c.Key("settings-dropbox-key"), &a.settings.DropboxAppKey).
+							Label("Dropbox app key").Width(454)
+						ui.Text(c, "App secret").FontSize(scaledText(c, 12)).Bold()
+						dropboxSecret := ui.TextInput(c.Key("settings-dropbox-secret"), &a.settings.DropboxAppSecret).
+							Label("Dropbox app secret").Width(454)
+						if !a.settingsReveal {
+							dropboxSecret.Password()
+						}
+						a.dropboxSignIn(c, t)
+					case targetS3:
+						ui.Text(c, "Endpoint").FontSize(scaledText(c, 12)).Bold()
+						ui.TextInput(c.Key("settings-s3-url"), &a.settings.S3URL).
+							Placeholder("https://s3.example.com").
+							Label("S3 endpoint").Width(454)
+						ui.Text(c, "Region").FontSize(scaledText(c, 12)).Bold()
+						ui.TextInput(c.Key("settings-s3-region"), &a.settings.S3Region).
+							Placeholder("us-east-1").
+							Label("S3 region").Width(454)
+						ui.Text(c, "Bucket").FontSize(scaledText(c, 12)).Bold()
+						ui.TextInput(c.Key("settings-s3-bucket"), &a.settings.S3Bucket).
+							Label("S3 bucket").Width(454)
+						ui.Text(c, "Access key").FontSize(scaledText(c, 12)).Bold()
+						ui.TextInput(c.Key("settings-s3-key"), &a.settings.S3AccessKey).
+							Label("S3 access key").Width(454)
+						ui.Text(c, "Secret key").FontSize(scaledText(c, 12)).Bold()
+						s3Secret := ui.TextInput(c.Key("settings-s3-secret"), &a.settings.S3SecretKey).
+							Label("S3 secret key").Width(454)
+						if !a.settingsReveal {
+							s3Secret.Password()
+						}
+						ui.Checkbox(c, &a.settings.S3ForcePathStyle, "Path-style addressing")
 					case targetOff:
 						ui.Text(c, "Notes stay on this device; nothing is sent anywhere.").
 							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
@@ -2223,12 +2538,12 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				// Encryption only matters once items leave this device; a local-only
 				// vault should not be asked for a master password.
 				if a.settings.Target != targetOff {
-					ui.Column(c).Width(416).Padding(8, 10).Gap(5).
+					ui.Column(c).Width(476).Padding(8, 10).Gap(5).
 						Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
 						ui.Text(c, "Master password (E2EE)").FontSize(scaledText(c, 12)).Bold()
 						master := ui.TextInput(c.Key("settings-e2ee"), &a.settings.MasterPassword).
 							Placeholder("Leave empty when E2EE is off").
-							Label("E2EE master password").Width(394)
+							Label("E2EE master password").Width(454)
 						if !a.settingsReveal {
 							master.Password()
 						}
@@ -2239,10 +2554,10 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				}
 
 				// Group 3: Web Clipper Token
-				ui.Column(c).Width(416).Padding(8, 10).Gap(5).
+				ui.Column(c).Width(476).Padding(8, 10).Gap(5).
 					Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
 					ui.Text(c, "Clipper token").FontSize(scaledText(c, 12)).Bold()
-					ui.Row(c).Width(394).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Width(454).Gap(6).AlignItems(ui.Center).Children(func() {
 						if ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
 							Label("Clipper API token").Grow(1).MinWidth(0).Changed() {
 							a.settingsCopied = false
@@ -2276,6 +2591,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if actionButton(c, "Cancel").Label("Cancel settings").Clicked() {
+				a.cancelDropbox()
 				a.dark = a.savedDark
 				a.settings.Dark = a.savedDark
 				activeWash = a.savedWash
@@ -2288,6 +2604,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		})
 	})
 	if wasOpen && !a.settingsOpen {
+		a.cancelDropbox()
 		a.dark = a.savedDark
 		a.settings.Dark = a.savedDark
 		activeWash = a.savedWash
@@ -2486,17 +2803,11 @@ func (a *nativeApp) deleteSelected() {
 		return
 	}
 	for _, id := range ids {
-		if a.note != nil && a.note.ID == id {
-			a.dirty = false
-			a.note = nil
-			a.selectedID = ""
-			a.title, a.body = "", ""
-			a.todo = false
-			a.noteTags = nil
-		}
-		if err := a.svc.DeleteNote(id); err != nil {
+		if err := a.deleteNoteByID(id); err != nil {
+			a.reloadNotebooks()
+			a.reloadNotes()
 			a.saveErr = err.Error()
-			break
+			return
 		}
 	}
 	a.selection.Clear()
@@ -3267,6 +3578,7 @@ func openNativeWindow(be *backend) (*mygo.Window, *nativeApp) {
 		configureWindowsChrome(&opts)
 	}
 	win := mygo.NewWindow(opts)
+	win.OnClose(app.onClose)
 	win.OnClosed(func() {
 		if app.be != nil {
 			app.be.setNotify(nil)

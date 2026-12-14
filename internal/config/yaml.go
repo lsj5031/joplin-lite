@@ -27,6 +27,15 @@ type yamlSync struct {
 	S3           yamlS3           `yaml:"s3"`
 	JoplinServer yamlJoplinServer `yaml:"joplin_server"`
 	Dropbox      yamlDropbox      `yaml:"dropbox"`
+	WebDAV       yamlWebDAV       `yaml:"webdav"`
+}
+
+// yamlWebDAV is the folder for sync target 6 (WebDAV) and 5 (Nextcloud). The
+// password is a secret — use ${GOJOPLIN_WEBDAV_PASSWORD}.
+type yamlWebDAV struct {
+	URL      string `yaml:"url"`
+	Username string `yaml:"username"`
+	Password string `yaml:"password"`
 }
 
 // yamlDropbox is the user's own Dropbox OAuth app (sync target 7). The app
@@ -119,6 +128,11 @@ func loadFromYAML(data []byte) (*Config, error) {
 	// File system (target 2): Joplin's local-folder target, used for safe
 	// end-to-end rehearsals and Joplin desktop interop tests.
 	cfg.LocalDir = ExpandEnv(y.Sync.LocalDir)
+
+	// WebDAV (target 6) and Nextcloud (target 5)
+	cfg.WebDAVURL = ExpandEnv(y.Sync.WebDAV.URL)
+	cfg.WebDAVUsername = ExpandEnv(y.Sync.WebDAV.Username)
+	cfg.WebDAVPassword = ExpandEnv(y.Sync.WebDAV.Password)
 
 	// S3 (target 8)
 	cfg.S3Bucket = y.Sync.S3.Bucket
@@ -276,8 +290,15 @@ func validateConfig(cfg *Config) error {
 		// Local-only: no sync target is required or validated.
 		return nil
 	}
-	if cfg.SyncTarget != 2 && cfg.SyncTarget != 7 && cfg.SyncTarget != 8 && cfg.SyncTarget != 9 {
-		return fmt.Errorf("unsupported sync target %d (file system target 2, Dropbox target 7, S3 target 8 and Joplin Server target 9 are supported)", cfg.SyncTarget)
+	switch cfg.SyncTarget {
+	case 2, 5, 6, 7, 8, 9:
+	default:
+		return fmt.Errorf("unsupported sync target %d (file system 2, Nextcloud 5, WebDAV 6, Dropbox 7, S3 8 and Joplin Server 9 are supported)", cfg.SyncTarget)
+	}
+	if cfg.SyncTarget == 5 || cfg.SyncTarget == 6 {
+		if strings.TrimSpace(cfg.WebDAVURL) == "" {
+			return fmt.Errorf("sync.%d.url (the WebDAV folder URL) is required for sync target %d", cfg.SyncTarget, cfg.SyncTarget)
+		}
 	}
 	if cfg.SyncTarget == 2 {
 		if cfg.LocalDir == "" {

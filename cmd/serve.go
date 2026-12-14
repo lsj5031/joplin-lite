@@ -65,6 +65,12 @@ var serveCmd = &cobra.Command{
 					return fmt.Errorf("Dropbox backend: %w", err)
 				}
 				backend = sync.NewTracedBackend(b, "dropbox")
+			case 5, 6:
+				b, err := sync.NewWebDAVBackend(cfg)
+				if err != nil {
+					return fmt.Errorf("WebDAV backend: %w", err)
+				}
+				backend = sync.NewTracedBackend(b, "webdav")
 			case 8:
 				b, err := sync.NewS3Backend(cfg)
 				if err != nil {

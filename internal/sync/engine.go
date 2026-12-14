@@ -55,11 +55,11 @@ func (e *Engine) TriggerCh() <-chan struct{} {
 
 // usesFileLocks reports whether a sync target uses flat-file locks
 // (locks/<type>_<clientType>_<clientId>.json): 2 = file system,
-// 7 = Dropbox, 8 = S3. Joplin Server (9) and Joplin Cloud (10) have built-in
-// locks through /api/locks.
+// 5 = Nextcloud, 6 = WebDAV, 7 = Dropbox, 8 = S3. Joplin Server (9) and
+// Joplin Cloud (10) have built-in locks through /api/locks.
 func usesFileLocks(syncTarget int) bool {
 	switch syncTarget {
-	case 2, 7, 8:
+	case 2, 5, 6, 7, 8:
 		return true
 	}
 	return false

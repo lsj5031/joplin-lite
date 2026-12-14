@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -942,6 +943,404 @@ func TestNativeAppNewNote(t *testing.T) {
 	}
 }
 
+// TestNativeSettingsDAV opens Settings on a vault already on target 5 or 6: the
+// closed picker names it, and its folder fields hold the loaded values.
+func TestNativeSettingsDAV(t *testing.T) {
+	for target, name := range map[int]string{5: "Nextcloud", 6: "WebDAV"} {
+		t.Run(name, func(t *testing.T) {
+			app, _ := openNativeTestApp(t)
+			app.loadSettings = func() desktopSettings {
+				return desktopSettings{Target: target, APIToken: "token", WebDAVURL: "https://dav.example.invalid/Joplin"}
+			}
+			tt := ui.NewTester(app.view, 1200, 800)
+			if err := tt.Click("Settings"); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.HasText(name) {
+				t.Fatalf("the picker does not show %q: %v", name, tt.Texts())
+			}
+			if r, ok := tt.Find(name + " folder URL"); !ok || r.H < 20 {
+				t.Fatalf("missing folder field: %#v %v", r, tt.Texts())
+			}
+			if app.settings.WebDAVURL != "https://dav.example.invalid/Joplin" {
+				t.Fatalf("draft URL = %q, want the loaded one", app.settings.WebDAVURL)
+			}
+		})
+	}
+}
+
+// openTargetPicker presses the Sync target control, which opens its list.
+func openTargetPicker(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	trigger, ok := tt.AccessByRole(ui.RolePopUpButton, "Sync target")
+	if !ok || trigger.Bounds.W == 0 {
+		t.Fatalf("no Sync target picker: %#v %v", trigger.Bounds, tt.Texts())
+	}
+	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+	tt.Frame()
+}
+
+// chooseTarget opens the picker and presses one target by name.
+func chooseTarget(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	openTargetPicker(t, tt)
+	option, ok := tt.AccessByRole(ui.RoleOption, name)
+	if !ok || option.Bounds.H < 20 {
+		t.Fatalf("no %q option in the Sync target list: %#v", name, option.Bounds)
+	}
+	tt.ClickAt(option.Bounds.X+option.Bounds.W/2, option.Bounds.Y+option.Bounds.H/2)
+	tt.Frame()
+}
+
+// targetOptions returns the names of the Sync target list's options, as drawn.
+func targetOptions(tt *ui.Tester) []string {
+	var names []string
+	for _, info := range tt.AccessAll() {
+		if info.Role == ui.RoleOption && info.Bounds.W > 0 {
+			names = append(names, info.Name)
+		}
+	}
+	return names
+}
+
+// TestNativeTargetPickerListsEveryTarget opens the list on a vault on Off and
+// on one on S3: every target this build offers is there, each once, and a
+// profile already on S3 keeps its entry.
+func TestNativeTargetPickerListsEveryTarget(t *testing.T) {
+	for _, current := range []int{targetOff, targetS3} {
+		t.Run(targetLabel(current), func(t *testing.T) {
+			app, _ := openNativeTestApp(t)
+			app.loadSettings = func() desktopSettings {
+				return desktopSettings{Target: current, APIToken: "token-1"}
+			}
+			tt := ui.NewTester(app.view, 1280, 800)
+			click(t, tt, "Settings")
+			openTargetPicker(t, tt)
+
+			want := allSyncTargets()
+			got := targetOptions(tt)
+			if len(got) != len(want) {
+				t.Fatalf("options = %v, want %d", got, len(want))
+			}
+			for _, target := range want {
+				count := 0
+				for _, name := range got {
+					if name == targetChoiceLabel(target) {
+						count++
+					}
+				}
+				if count != 1 {
+					t.Fatalf("%s appears %d times in %v", targetChoiceLabel(target), count, got)
+				}
+			}
+		})
+	}
+}
+
+// fakeDropbox stands in for the vault's Dropbox link: it authorizes at once,
+// reports the URL a real flow would open, and forgets the token on Disconnect.
+type fakeDropbox struct {
+	token   *jsync.DropboxToken
+	account string
+	url     string
+	key     string
+	secret  string
+}
+
+func (f *fakeDropbox) Token(context.Context) (*jsync.DropboxToken, error) { return f.token, nil }
+
+func (f *fakeDropbox) Connect(_ context.Context, key, secret string, open func(string)) (string, error) {
+	f.key, f.secret = key, secret
+	f.url = "https://www.dropbox.com/oauth2/authorize?client_id=" + key
+	if open != nil {
+		open(f.url)
+	}
+	f.token = &jsync.DropboxToken{AccessToken: "fixture-access", RefreshToken: "fixture-refresh", AccountID: "dbid:fixture"}
+	return f.account, nil
+}
+
+func (f *fakeDropbox) Account(context.Context, *jsync.DropboxToken) (string, error) {
+	return f.account, nil
+}
+
+func (f *fakeDropbox) Disconnect(context.Context) error {
+	f.token = nil
+	return nil
+}
+
+// waitForText draws frames until text appears: the sign-in reports on channels
+// that one frame drains.
+func waitForText(t *testing.T, tt *ui.Tester, text string) {
+	t.Helper()
+	for i := 0; i < 300; i++ {
+		tt.Frame()
+		if tt.HasText(text) {
+			return
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %q; texts = %v", text, tt.Texts())
+}
+
+// TestNativeSettingsDropbox drives target 7 the way a user meets it: choose
+// Dropbox, find its app fields and Connect, sign in through the browser, see the
+// account, save, reopen and still find it connected, then disconnect.
+func TestNativeSettingsDropbox(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	draft := desktopSettings{Target: targetOff, APIToken: "token-1"}
+	app.loadSettings = func() desktopSettings { return draft }
+	var applied []desktopSettings
+	app.applySettings = func(s desktopSettings) error {
+		if err := s.validate(); err != nil {
+			return err
+		}
+		draft = s
+		applied = append(applied, s)
+		return nil
+	}
+	link := &fakeDropbox{account: "Ada Lovelace"}
+	app.dropbox = link
+	var opened []string
+	app.openURL = func(_ *ui.Context, url string) { opened = append(opened, url) }
+
+	tt := ui.NewTester(app.view, 1280, 800)
+	click(t, tt, "Settings")
+	chooseTarget(t, tt, "Dropbox")
+	if app.settings.Target != targetDropbox {
+		t.Fatalf("target after choosing Dropbox = %d", app.settings.Target)
+	}
+	for _, field := range []string{"Dropbox app key", "Dropbox app secret", "Connect Dropbox"} {
+		if _, ok := tt.Find(field); !ok {
+			t.Fatalf("the Dropbox card has no %q: %v", field, tt.Texts())
+		}
+	}
+
+	// An empty app key is refused in place, with the reason on the card.
+	click(t, tt, "Save")
+	if !app.settingsOpen || !tt.HasText("enter the Dropbox app key") {
+		t.Fatalf("an empty app key saved: open=%v texts = %v", app.settingsOpen, tt.Texts())
+	}
+	if len(applied) != 0 {
+		t.Fatalf("an invalid Dropbox profile reached the backend: %d", len(applied))
+	}
+
+	click(t, tt, "Dropbox app key")
+	tt.Type("fixture-key")
+	click(t, tt, "Dropbox app secret")
+	tt.Type("fixture-secret")
+	click(t, tt, "Connect Dropbox")
+	waitForText(t, tt, "Connected as Ada Lovelace")
+	if len(opened) == 0 || !strings.Contains(opened[0], "client_id=fixture-key") {
+		t.Fatalf("the sign-in did not open the authorization URL: %v", opened)
+	}
+	if link.key != "fixture-key" || link.secret != "fixture-secret" {
+		t.Fatalf("the flow got key %q secret %q", link.key, link.secret)
+	}
+	if _, ok := tt.Find("Disconnect Dropbox"); !ok {
+		t.Fatalf("a connected account offers no Disconnect: %v", tt.Texts())
+	}
+
+	click(t, tt, "Save")
+	if app.settingsOpen {
+		t.Fatalf("a connected Dropbox profile did not save: %q", app.settingsErr)
+	}
+	if len(applied) != 1 {
+		t.Fatalf("applied %d times, want 1", len(applied))
+	}
+	if got := applied[0]; got.Target != targetDropbox || got.DropboxAppKey != "fixture-key" ||
+		got.DropboxAppSecret != "fixture-secret" {
+		t.Fatalf("applied Dropbox settings = %+v", got)
+	}
+
+	// Reopening finds the stored token and the account it named.
+	app.dropbox = &fakeDropbox{token: link.token, account: link.account}
+	click(t, tt, "Settings")
+	waitForText(t, tt, "Connected as Ada Lovelace")
+
+	click(t, tt, "Disconnect Dropbox")
+	tt.Frame()
+	if app.settingsDropboxConnected {
+		t.Fatal("Disconnect left the dialog connected")
+	}
+	if _, ok := tt.Find("Connect Dropbox"); !ok {
+		t.Fatalf("Disconnect did not bring Connect back: %v", tt.Texts())
+	}
+}
+
+// TestNativeSettingsS3 drives target 8: the five connection fields, a refusal
+// for each missing one, then a saved profile.
+func TestNativeSettingsS3(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	draft := desktopSettings{Target: targetOff, APIToken: "token-1"}
+	app.loadSettings = func() desktopSettings { return draft }
+	var applied []desktopSettings
+	app.applySettings = func(s desktopSettings) error {
+		if err := s.validate(); err != nil {
+			return err
+		}
+		draft = s
+		applied = append(applied, s)
+		return nil
+	}
+
+	tt := ui.NewTester(app.view, 1280, 800)
+	click(t, tt, "Settings")
+	chooseTarget(t, tt, "S3")
+	for _, field := range []string{
+		"S3 endpoint", "S3 region", "S3 bucket", "S3 access key", "S3 secret key",
+	} {
+		if _, ok := tt.Find(field); !ok {
+			t.Fatalf("the S3 card has no %q: %v", field, tt.Texts())
+		}
+	}
+
+	for _, step := range []struct{ label, value, refusal string }{
+		{"", "", "enter the S3 endpoint"},
+		{"S3 endpoint", "https://s3.example.invalid", "enter the S3 bucket"},
+		{"S3 bucket", "joplin", "enter the S3 access key and secret key"},
+		{"S3 access key", "fixture-access", "enter the S3 access key and secret key"},
+	} {
+		if step.label != "" {
+			click(t, tt, step.label)
+			tt.Type(step.value)
+		}
+		click(t, tt, "Save")
+		if !app.settingsOpen || !tt.HasText(step.refusal) {
+			t.Fatalf("saving with %q did not refuse with %q: open=%v texts = %v",
+				step.value, step.refusal, app.settingsOpen, tt.Texts())
+		}
+	}
+	if len(applied) != 0 {
+		t.Fatalf("an invalid S3 profile reached the backend: %d", len(applied))
+	}
+
+	for _, value := range []struct{ label, text string }{
+		{"S3 region", "eu-central-1"},
+		{"S3 secret key", "fixture-secret"},
+	} {
+		click(t, tt, value.label)
+		tt.Type(value.text)
+	}
+	if _, ok := tt.Find("Path-style addressing"); !ok {
+		t.Fatalf("the S3 card has no path-style toggle: %v", tt.Texts())
+	}
+	click(t, tt, "Save")
+	if app.settingsOpen {
+		t.Fatalf("a filled S3 profile did not save: %q", app.settingsErr)
+	}
+	if len(applied) != 1 {
+		t.Fatalf("applied %d times, want 1", len(applied))
+	}
+	got := applied[0]
+	if got.Target != targetS3 || got.S3URL != "https://s3.example.invalid" ||
+		got.S3Bucket != "joplin" || got.S3Region != "eu-central-1" ||
+		got.S3AccessKey != "fixture-access" || got.S3SecretKey != "fixture-secret" {
+		t.Fatalf("applied S3 settings = %+v", got)
+	}
+}
+
+// TestNativeTargetPickerKeyboard chooses with the keys alone: Escape closes the
+// list, the arrows open it and move, and Enter chooses.
+func TestNativeTargetPickerKeyboard(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.loadSettings = func() desktopSettings { return desktopSettings{Target: targetOff, APIToken: "token-1"} }
+	tt := ui.NewTester(app.view, 1280, 800)
+	click(t, tt, "Settings")
+
+	openTargetPicker(t, tt)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleOption, "WebDAV"); ok {
+		t.Fatal("Escape left the Sync target list open")
+	}
+
+	tt.Key(0, ui.KeyDown) // opens the list on the choice
+	tt.Frame()
+	tt.Key(0, ui.KeyDown) // File system
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if app.settings.Target != targetFolder {
+		t.Fatalf("target after the keys = %d, want File system", app.settings.Target)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleOption, "File system"); ok {
+		t.Fatal("Enter left the Sync target list open")
+	}
+}
+
+// TestNativeTargetPickerOffHidesFields picks Off after WebDAV: its folder
+// fields go away and no other target's fields show.
+func TestNativeTargetPickerOffHidesFields(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{Target: targetWebDAV, APIToken: "token-1", WebDAVURL: "https://dav.example.invalid/Joplin"}
+	}
+	app.openSettings()
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	if _, ok := tt.Find("WebDAV folder URL"); !ok {
+		t.Fatal("the WebDAV fields did not show")
+	}
+
+	chooseTarget(t, tt, "Off")
+	if app.settings.Target != targetOff {
+		t.Fatalf("target after Off = %d", app.settings.Target)
+	}
+	for _, label := range []string{"WebDAV folder URL", "Sync folder path", "Joplin Server URL"} {
+		if _, ok := tt.Find(label); ok {
+			t.Fatalf("%s still shows with Off", label)
+		}
+	}
+	if !tt.HasText("Notes stay on this device; nothing is sent anywhere.") {
+		t.Fatal("Off does not say the notes stay on this device")
+	}
+}
+
+// TestNativeTargetPickerKeepsConfiguredS3 opens a vault already on S3: the
+// picker names it, its fields load from the stored profile, and saving keeps it
+// rather than wiping it.
+func TestNativeTargetPickerKeepsConfiguredS3(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{
+			Target: targetS3, APIToken: "token-1",
+			S3URL: "https://s3.example.invalid", S3Region: "eu-central-1",
+			S3Bucket: "joplin-notes", S3AccessKey: "fixture-access",
+			S3SecretKey: "fixture-secret",
+		}
+	}
+	var applied []desktopSettings
+	app.applySettings = func(s desktopSettings) error {
+		if err := s.validate(); err != nil {
+			return err
+		}
+		applied = append(applied, s)
+		return nil
+	}
+	app.openSettings()
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	if !tt.HasText("S3") {
+		t.Fatalf("the picker does not show S3: %v", tt.Texts())
+	}
+	if _, ok := tt.Find("S3 bucket"); !ok {
+		t.Fatalf("the stored S3 fields did not load: %v", tt.Texts())
+	}
+	for _, label := range []string{"Sync folder path", "Joplin Server URL", "WebDAV folder URL", "Nextcloud folder URL"} {
+		if _, ok := tt.Find(label); ok {
+			t.Fatalf("%s shows for S3", label)
+		}
+	}
+
+	click(t, tt, "Save")
+	if len(applied) != 1 {
+		t.Fatalf("applied %d times, want 1 (error %q)", len(applied), app.settingsErr)
+	}
+	if got := applied[0]; got.Target != targetS3 || got.S3Bucket != "joplin-notes" || got.S3AccessKey != "fixture-access" {
+		t.Fatalf("save changed the S3 profile: %+v", got)
+	}
+}
+
 // TestNativeSettingsDialog drives the real settings form: load the current
 // values, switch the target, type the target's fields, save, and check that a
 // rejected save stays open with the reason instead of closing.
@@ -974,9 +1373,7 @@ func TestNativeSettingsDialog(t *testing.T) {
 		t.Fatalf("draft token = %q, want the loaded one", app.settings.APIToken)
 	}
 
-	if err := tt.Click("File system"); err != nil {
-		t.Fatalf("choose File system: %v", err)
-	}
+	chooseTarget(t, tt, "File system")
 	if app.settings.Target != targetFolder {
 		t.Fatalf("target after choosing File system = %d", app.settings.Target)
 	}
@@ -1001,9 +1398,7 @@ func TestNativeSettingsDialog(t *testing.T) {
 	if err := tt.Click("Settings"); err != nil {
 		t.Fatalf("reopen Settings: %v", err)
 	}
-	if err := tt.Click("Joplin Server"); err != nil {
-		t.Fatalf("choose Joplin Server: %v", err)
-	}
+	chooseTarget(t, tt, "Joplin Server")
 	if app.settings.Target != targetServer {
 		t.Fatalf("target after choosing Joplin Server = %d", app.settings.Target)
 	}
@@ -1045,6 +1440,134 @@ func TestNativeSettingsDialog(t *testing.T) {
 	if got.Target != targetServer || got.ServerURL != "https://sync.example.com" ||
 		got.Username != "me@example.com" || got.Password != "hunter2" || got.MasterPassword != "master pass" {
 		t.Fatalf("applied server settings = %+v", got)
+	}
+}
+
+// TestNativeSettingsWebDAV drives the WebDAV target the way a user meets it:
+// choose the target, type the folder and its credentials, save, then reopen
+// the dialog and find the same values with the password still hidden.
+func TestNativeSettingsWebDAV(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	draft := desktopSettings{Target: targetOff, APIToken: "token-1"}
+	app.loadSettings = func() desktopSettings { return draft }
+	var applied []desktopSettings
+	app.applySettings = func(s desktopSettings) error {
+		if err := s.validate(); err != nil {
+			return err
+		}
+		draft = s
+		applied = append(applied, s)
+		return nil
+	}
+
+	tt := ui.NewTester(app.view, 1280, 800)
+	click(t, tt, "Settings")
+	chooseTarget(t, tt, "WebDAV")
+	if app.settings.Target != targetWebDAV {
+		t.Fatalf("target after choosing WebDAV = %d", app.settings.Target)
+	}
+	if _, ok := tt.Find("WebDAV folder URL"); !ok {
+		t.Fatalf("the WebDAV fields are missing: %v", tt.Texts())
+	}
+
+	// The folder is required; an empty one is refused in place.
+	click(t, tt, "Save")
+	if !app.settingsOpen || !tt.HasText("enter the WebDAV folder URL") {
+		t.Fatalf("an empty WebDAV URL was not refused: %q", app.settingsErr)
+	}
+	if len(applied) != 0 {
+		t.Fatalf("an invalid save reached the backend: %d", len(applied))
+	}
+
+	for label, value := range map[string]string{
+		"WebDAV folder URL": "https://dav.example.com/Joplin",
+		"WebDAV username":   "alice",
+		"WebDAV password":   "fixture-webdav-secret",
+	} {
+		click(t, tt, label)
+		tt.Type(value)
+	}
+	click(t, tt, "Save")
+	if app.settingsOpen {
+		t.Fatalf("valid WebDAV settings did not save: %q", app.settingsErr)
+	}
+	if len(applied) != 1 {
+		t.Fatalf("applied %d times, want 1", len(applied))
+	}
+	got := applied[0]
+	if got.Target != targetWebDAV || got.WebDAVURL != "https://dav.example.com/Joplin" ||
+		got.WebDAVUsername != "alice" || got.WebDAVPassword != "fixture-webdav-secret" {
+		t.Fatalf("applied WebDAV settings = %+v", got)
+	}
+
+	// Reopening shows what was saved, with the password masked again.
+	click(t, tt, "Settings")
+	if app.settingsReveal {
+		t.Fatal("reopening Settings left the passwords revealed")
+	}
+	if app.settings.Target != targetWebDAV || app.settings.WebDAVURL != got.WebDAVURL ||
+		app.settings.WebDAVUsername != "alice" || app.settings.WebDAVPassword != "fixture-webdav-secret" {
+		t.Fatalf("reopened settings = %+v", app.settings)
+	}
+	if tt.HasText("fixture-webdav-secret") {
+		t.Fatal("the WebDAV password is readable while masked")
+	}
+
+	// Nextcloud is the same folder protocol with its own URL shape and hint.
+	chooseTarget(t, tt, "Nextcloud")
+	if app.settings.Target != targetNextcloud {
+		t.Fatalf("target after choosing Nextcloud = %d", app.settings.Target)
+	}
+	if _, ok := tt.Find("Nextcloud folder URL"); !ok {
+		t.Fatalf("the Nextcloud fields are missing: %v", tt.Texts())
+	}
+	if !tt.HasText("app password") {
+		t.Fatalf("the Nextcloud app-password hint is missing: %v", tt.Texts())
+	}
+}
+
+// TestNativeSettingsOpensConfiguredWebDAVProfile proves a vault already on
+// target 6 or 5 opens on its own segment, shows its fields, and keeps the
+// target when saved. It used to open on Off, with no way back.
+func TestNativeSettingsOpensConfiguredWebDAVProfile(t *testing.T) {
+	for _, target := range []int{targetWebDAV, targetNextcloud} {
+		t.Run(targetLabel(target), func(t *testing.T) {
+			app, _ := openNativeTestApp(t)
+			stored := desktopSettings{
+				Target: target, APIToken: "token-1",
+				WebDAVURL: "https://dav.example.invalid/Joplin",
+				WebDAVUsername: "alice", WebDAVPassword: "fixture-webdav-secret",
+			}
+			app.loadSettings = func() desktopSettings { return stored }
+			var applied []desktopSettings
+			app.applySettings = func(s desktopSettings) error {
+				if err := s.validate(); err != nil {
+					return err
+				}
+				applied = append(applied, s)
+				return nil
+			}
+
+			app.openSettings()
+			tt := ui.NewTester(app.view, 1280, 800)
+			tt.Frame()
+			if !tt.HasText(targetLabel(target)) {
+				t.Fatalf("the picker does not open on %s: %v", targetLabel(target), tt.Texts())
+			}
+			if _, ok := tt.Find(targetLabel(target) + " folder URL"); !ok {
+				t.Fatalf("the dialog did not show the folder fields: %v", tt.Texts())
+			}
+
+			click(t, tt, "Save")
+			if len(applied) != 1 {
+				t.Fatalf("applied %d times, want 1 (error %q)", len(applied), app.settingsErr)
+			}
+			got := applied[0]
+			if got.Target != target || got.WebDAVURL != stored.WebDAVURL ||
+				got.WebDAVUsername != stored.WebDAVUsername || got.WebDAVPassword != stored.WebDAVPassword {
+				t.Fatalf("save reset the configured WebDAV target: %+v", got)
+			}
+		})
 	}
 }
 
