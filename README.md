@@ -10,7 +10,7 @@ Built in Go with [MyGO](https://github.com/egoist/mygo), Joplin Lite runs as a s
 
 *Eighteen seconds: scroll the note list, open a note, type in it, and find it again with `Ctrl+K`.*
 
-**[Download v0.7.1](https://github.com/lsj5031/joplin-lite/releases/tag/v0.7.1)** ·
+**[Download v0.7.2](https://github.com/lsj5031/joplin-lite/releases/tag/v0.7.2)** ·
 **[Watch the 84s UI walkthrough](docs/promo/joplin-lite-ui-walkthrough.mp4)** ·
 **[Technical & desktop guide](shell/README.md)**
 
@@ -28,8 +28,8 @@ Grab the latest package for your computer from the **[Releases page](https://git
 
 | Platform | Package | How to run |
 | --- | --- | --- |
-| **macOS** (Apple silicon) | `Joplin-Lite-0.7.1-macos-arm64.zip` | Unzip and drag **Joplin Lite.app** to **Applications** |
-| **Windows** (64-bit, portable) | `Joplin-Lite-0.7.1-windows-amd64.zip` | Extract the whole folder and run **Joplin Lite.exe** |
+| **macOS** (Apple silicon) | `Joplin-Lite-0.7.2-macos-arm64.zip` | Unzip and drag **Joplin Lite.app** to **Applications** |
+| **Windows** (64-bit, portable) | `Joplin-Lite-0.7.2-windows-amd64.zip` | Extract the whole folder and run **Joplin Lite.exe** |
 
 Verify your download against the `SHA256SUMS.txt` file on the release page.
 
