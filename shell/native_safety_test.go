@@ -677,6 +677,74 @@ func TestDisconnectStopsTheSyncEngine(t *testing.T) {
 	}
 }
 
+// TestKeychainDisconnectStaysOffAfterRestart covers official Keychain mode,
+// where the authorization is read from Joplin's profile on every start: a
+// Disconnect must survive a restart instead of syncing again.
+func TestKeychainDisconnectStaysOffAfterRestart(t *testing.T) {
+	profile := syntheticOfficialProfile(t)
+	cfgPath := filepath.Join(profile, "settings.json")
+	if err := os.WriteFile(cfgPath, []byte(`{"sync.target":7,"api.token":"test-api-token"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	launch := launchSettings{ReuseOfficialKeychain: true,
+		keychain: func() ([]byte, error) { return []byte("fake wrapping key"), nil }}
+	// No sync pass here, so the fixture never contacts Dropbox.
+	be, err := startBackend(cfgPath, profile, true, "127.0.0.1:0", launch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if be.cfg.DropboxAuth == "" {
+		t.Fatal("the fixture did not recover the official authorization")
+	}
+	app, _ := openNativeTestApp(t)
+	app.be, app.db = be, be.db
+	app.settingsDropboxConnected = true
+	app.dropbox = &fakeDropbox{token: &jsync.DropboxToken{AccessToken: "a", RefreshToken: "r"}}
+	app.disconnectDropbox()
+	if app.settingsDropboxErr != "" || app.settingsDropboxConnected {
+		t.Fatalf("Disconnect left error %q and connected %v", app.settingsDropboxErr, app.settingsDropboxConnected)
+	}
+	if off, err := be.db.GetSetting(settingDropboxOff); err != nil || off != "1" {
+		t.Fatalf("Disconnect did not record itself: %q %v", off, err)
+	}
+	be.Close()
+
+	again, err := startBackend(cfgPath, profile, false, "127.0.0.1:0", launch)
+	if err != nil {
+		t.Fatalf("the app did not start after Disconnect: %v", err)
+	}
+	defer again.Close()
+	if again.engine != nil || !again.cfg.NoSync {
+		t.Fatal("a restart after Disconnect started syncing again")
+	}
+	if again.cfg.SyncTarget != 7 || again.Settings().Target != 7 {
+		t.Fatal("a restart after Disconnect hid the target from Settings")
+	}
+}
+
+// TestDisconnectStateFailureIsNotReportedAsDone covers the write that makes a
+// Keychain-mode Disconnect stick: when it fails, the footer must say so.
+func TestDisconnectStateFailureIsNotReportedAsDone(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	app.dropbox = &fakeDropbox{token: &jsync.DropboxToken{AccessToken: "a", RefreshToken: "r"}}
+	app.settingsDropboxConnected = true
+	app.be = &backend{launch: launchSettings{ReuseOfficialKeychain: true}, cncl: context.Background(),
+		status: &syncStatus{metrics: newUIMetrics()}}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	app.disconnectDropbox()
+	if app.settingsDropboxErr == "" {
+		t.Fatal("a failed Disconnect state write was reported as done")
+	}
+	if app.settingsDropboxConnected {
+		t.Fatal("the card still says connected after the token went")
+	}
+	if app.dropbox.(*fakeDropbox).token != nil {
+		t.Fatal("the state write ran before the token was removed")
+	}
+}
+
 // TestStartupWithoutADropboxTokenStartsLocal covers a vault that was
 // disconnected: the app must open, say what to do, and keep the notes local.
 func TestStartupWithoutADropboxTokenStartsLocal(t *testing.T) {

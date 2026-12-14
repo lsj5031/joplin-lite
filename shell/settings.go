@@ -38,6 +38,10 @@ const (
 	settingDropboxKey     = "desktop.sync.7.appKey"
 	settingDropboxSecret  = "desktop.sync.7.appSecret"
 	settingDropboxAccount = "desktop.sync.7.account"
+	// settingDropboxOff records that Disconnect was used in official Keychain
+	// mode, where the authorization is read from Joplin's profile on every
+	// start. Until a new sign-in it keeps the app local-only.
+	settingDropboxOff     = "desktop.sync.7.disconnected"
 	settingS3URL          = "desktop.sync.8.url"
 	settingS3Region       = "desktop.sync.8.region"
 	settingS3Bucket       = "desktop.sync.8.path"

@@ -2347,6 +2347,8 @@ func (a *nativeApp) pollDropbox(c *ui.Context) {
 		a.settingsDropboxErr = ""
 		if a.db != nil {
 			_ = a.db.SetSetting(settingDropboxAccount, result.account)
+			// A new sign-in ends the local-only run Disconnect started.
+			_ = a.db.SetSetting(settingDropboxOff, "")
 		}
 	default:
 	}
@@ -2401,6 +2403,16 @@ func (a *nativeApp) disconnectDropbox() {
 	if err := a.dropbox.Disconnect(context.Background()); err != nil {
 		a.settingsDropboxErr = err.Error()
 		return
+	}
+	// In official Keychain mode the token file is not the only copy: every
+	// start reads Joplin's authorization and Keychain key again. When that
+	// marker cannot be written, say so instead of reporting Disconnect as done.
+	if a.be != nil && a.be.launch.ReuseOfficialKeychain && a.db != nil {
+		if err := a.db.SetSetting(settingDropboxOff, "1"); err != nil {
+			a.settingsDropboxConnected = false
+			a.settingsDropboxErr = "Disconnect removed the token, but the next start may read it from Joplin again: " + err.Error()
+			return
+		}
 	}
 	a.settingsDropboxConnected, a.settingsDropboxAccount, a.settingsDropboxErr = false, "", ""
 	if a.db != nil {

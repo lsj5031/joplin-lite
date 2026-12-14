@@ -330,6 +330,17 @@ func startBackend(cfgPath, dataDir string, noSync bool, addrOverride string, lau
 		slog.Warn("no api.token configured; using an ephemeral token for this session")
 	}
 
+	// Official Keychain mode reads the authorization from Joplin's profile on
+	// every start, so a Disconnect there has to be remembered: stay local until
+	// a new sign-in writes a token again. The target stays visible in Settings
+	// so the card can offer that sign-in.
+	if launch.ReuseOfficialKeychain {
+		if off, err := db.GetSetting(settingDropboxOff); err == nil && off == "1" {
+			slog.Info("Disconnect was used in Keychain mode; starting without sync")
+			cfg.NoSync = true
+		}
+	}
+
 	// Build the remote before anything is started so a bad target is a startup
 	// error (and a settings-save error), not a loop that fails later.
 	var remote jsync.SyncBackend
