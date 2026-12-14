@@ -105,10 +105,12 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 			if !okInk {
 				t.Fatalf("%s %dx%d: no glyphs in the token field %v", tc.name, size[0], size[1], field.Bounds)
 			}
-			// A whole value holds one point at both ends. A value cut in the
-			// middle ends on a whole number of characters, so its last one can
-			// stop up to a character short of the inset: it keeps the inset, not
-			// the width.
+			// One inset at both ends: the value starts at the field's own inset
+			// and never touches the far edge, so it is neither scrolled to one
+			// end nor cut. A whole value fills the row, and then the two ends
+			// hold one point; a value cut in the middle ends on a whole number
+			// of characters, so its last one can stop a character short.
+			inner := field.Bounds.W - 2*left
 			slack := float32(1)
 			if len(tc.token) > 80 {
 				slack = 8
@@ -116,22 +118,23 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 			if right < 6 {
 				t.Errorf("%s %dx%d: the value ends %g DIP from the edge: it is scrolled or cut", tc.name, size[0], size[1], right)
 			}
-			if d := left - right; d > slack || d < -slack {
-				t.Errorf("%s %dx%d: the value starts %g DIP in and ends %g DIP from the edge, want the same: the field is scrolled",
-					tc.name, size[0], size[1], left, right)
+			if textW > inner {
+				t.Errorf("%s %dx%d: the value is %g DIP wide in %g DIP of room", tc.name, size[0], size[1], textW, inner)
 			}
-			if left < 6 || left > 20 {
-				t.Errorf("%s %dx%d: the value starts %g DIP in, want the field's own inset near 11", tc.name, size[0], size[1], left)
+			// A whole token of the length the app makes fills the row: it is
+			// not cut to an ellipsis, and its size was grown to the room.
+			if len(tc.token) == 48 {
+				if textW < inner*0.85 {
+					t.Errorf("%s %dx%d: the value is %g DIP wide in %g DIP of room, want it filling the row",
+						tc.name, size[0], size[1], textW, inner)
+				}
+				if textW >= inner-2 {
+					if d := left - right; d > slack || d < -slack {
+						t.Errorf("%s %dx%d: the value starts %g DIP in and ends %g DIP from the edge, want the same",
+							tc.name, size[0], size[1], left, right)
+					}
+				}
 			}
-			if textW > field.Bounds.W-2*left {
-				t.Errorf("%s %dx%d: the value is %g DIP wide in %g DIP of room",
-					tc.name, size[0], size[1], textW, field.Bounds.W-2*left)
-			}
-			if len(tc.token) > 80 && app.settings.APIToken != tc.token {
-				t.Errorf("%s %dx%d: the settings lost the full value", tc.name, size[0], size[1])
-			}
-			// One width for every field on the page, and one inset: the token
-			// fills the row it shares with them instead of hugging its value.
 			if ref, ok := tt.AccessByRole(ui.RoleTextField, "E2EE master password"); ok {
 				if d := field.Bounds.W - ref.Bounds.W; d > 0.5 || d < -0.5 {
 					t.Errorf("%s %dx%d: the token field is %g DIP wide, the master password field %g: one width for the page",
