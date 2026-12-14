@@ -134,10 +134,13 @@ type nativeApp struct {
 	saveDue       time.Time
 	saveTimer     *time.Timer
 	invalidate    func()
-	savedAt       time.Time
-	saveErr       string
-	focusBody     bool
-	focusSearch   bool
+	// beep is the system alert sound. A menu action that a dialog refuses
+	// plays it, so the choice does not look ignored. nil in headless tests.
+	beep        func()
+	savedAt     time.Time
+	saveErr     string
+	focusBody   bool
+	focusSearch bool
 	// railOutline is the notebook tree on MyGO's Outline; railRowSel is the
 	// row it chose, and railOpenSeen marks notebooks already opened.
 	railOutline    ui.OutlineState[string]
@@ -2404,13 +2407,14 @@ func (a *nativeApp) disconnectDropbox() {
 		a.settingsDropboxErr = err.Error()
 		return
 	}
-	// In official Keychain mode the token file is not the only copy: every
-	// start reads Joplin's authorization and Keychain key again. When that
-	// marker cannot be written, say so instead of reporting Disconnect as done.
-	if a.be != nil && a.be.launch.ReuseOfficialKeychain && a.db != nil {
+	// Record the disconnect so the next start stays local, whichever mode the
+	// app runs in: in official Keychain mode the token file is not the only
+	// copy, because every start reads Joplin's authorization again. When the
+	// record cannot be written, say so instead of reporting Disconnect as done.
+	if a.db != nil {
 		if err := a.db.SetSetting(settingDropboxOff, "1"); err != nil {
 			a.settingsDropboxConnected = false
-			a.settingsDropboxErr = "Disconnect removed the token, but the next start may read it from Joplin again: " + err.Error()
+			a.settingsDropboxErr = "Disconnect removed the token, but the app could not record it: " + err.Error()
 			return
 		}
 	}
@@ -2636,24 +2640,15 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				settingsCard(c, 5, func() {
 					ui.Text(c, "Clipper token").FontSize(scaledText(c, 12)).Bold()
 					settingsFieldRow(c, func() {
-						size := tokenFontSize(c, t, a.settings.APIToken)
-						shown, whole := tokenShown(c, t, a.settings.APIToken)
 						// One row, as wide as every other field on the page, with the
 						// value grown to fill its inset; Copy and Regenerate wrap under
-						// it.
+						// it. The field stays editable at any length: a long token is
+						// scrolled in place, never frozen or cut to its two ends.
+						size := tokenFontSize(c, t, a.settings.APIToken)
 						width := settingsCardContent
-						var changed bool
-						if whole {
-							changed = ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
-								Label("Clipper API token").Font(fontMono).
-								FontSize(size).Width(width).Changed()
-						} else {
-							// A value with no room even at the smallest readable size
-							// shows both of its ends and an ellipsis, not one end.
-							ui.TextInput(c.Key("settings-token"), &shown).
-								Label("Clipper API token").Font(fontMono).
-								FontSize(size).Width(width).ReadOnly(true)
-						}
+						changed := ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
+							Label("Clipper API token").Font(fontMono).
+							FontSize(size).Width(width).Changed()
 						if changed {
 							a.settingsCopied = false
 						}
@@ -3497,17 +3492,23 @@ func (a *nativeApp) openNoteRow(id, parentID string, isConflict int) bool {
 	return a.note != nil && a.note.ID == id
 }
 
-// Native callbacks do not pass through the toolkit's modal shortcut guard.
+// Native callbacks do not pass through the toolkit's modal shortcut guard, and
+// the menu bar still works while a dialog is open. Every modal in this app is
+// listed here: a menu action that changes the vault must not run behind one.
 func (a *nativeApp) modalOpen() bool {
 	return a.confirmDelete || a.confirmBulkDelete || a.confirmDeleteNotebook ||
 		a.confirmDeleteTag || a.notebookBlocked || a.notebookOpen || a.tagOpen ||
 		a.settingsOpen || a.syncDetailsOpen || a.savedOpen || a.savedDelete != "" ||
-		a.resolveConflict || a.paletteOpen || a.shortcutsOpen || a.confirmImport
+		a.resolveConflict || a.paletteOpen || a.shortcutsOpen || a.confirmImport ||
+		a.confirmRemoveSample || a.historyOpen || a.tourOpen || a.mdImportOpen
 }
 
 func (a *nativeApp) menuAction(fn func()) func(*mygo.MenuItem, *mygo.Window) {
 	return func(*mygo.MenuItem, *mygo.Window) {
 		if a.modalOpen() {
+			if a.beep != nil {
+				a.beep()
+			}
 			return
 		}
 		fn()
@@ -3646,6 +3647,7 @@ func openNativeWindow(be *backend) (*mygo.Window, *nativeApp) {
 	app.loadSettings = be.Settings
 	app.applySettings = be.ApplySettings
 	app.target, app.targetSet = be.Settings().Target, true
+	app.beep = mygo.Shell.Beep
 	mygo.App.SetMenu(app.appMenu())
 	if runtime.GOOS == "darwin" {
 		mygo.App.Dock.SetMenu(app.dockMenu())

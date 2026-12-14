@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/lsj5031/joplin-lite/internal/config"
@@ -714,7 +715,7 @@ func TestKeychainDisconnectStaysOffAfterRestart(t *testing.T) {
 		t.Fatalf("the app did not start after Disconnect: %v", err)
 	}
 	defer again.Close()
-	if again.engine != nil || !again.cfg.NoSync {
+	if again.engine != nil {
 		t.Fatal("a restart after Disconnect started syncing again")
 	}
 	if again.cfg.SyncTarget != 7 || again.Settings().Target != 7 {
@@ -742,6 +743,116 @@ func TestDisconnectStateFailureIsNotReportedAsDone(t *testing.T) {
 	}
 	if app.dropbox.(*fakeDropbox).token != nil {
 		t.Fatal("the state write ran before the token was removed")
+	}
+}
+
+// TestModalsBlockMenuActions covers the menu bar, which still works while a
+// dialog is open: a menu action must not change the vault behind the dialog.
+func TestModalsBlockMenuActions(t *testing.T) {
+	dialogs := []struct {
+		name string
+		set  func(*nativeApp, bool)
+	}{
+		{"note history", func(a *nativeApp, on bool) { a.historyOpen = on }},
+		{"quick tour", func(a *nativeApp, on bool) { a.tourOpen = on }},
+		{"markdown import", func(a *nativeApp, on bool) { a.mdImportOpen = on }},
+	}
+	for _, d := range dialogs {
+		app, _ := openNativeTestApp(t)
+		item := menuItemNamed(t, app.appMenu(), "New Tag…")
+		d.set(app, true)
+		item.Click(item, nil)
+		if app.tagOpen {
+			t.Fatalf("%s: a menu action ran behind the dialog", d.name)
+		}
+		d.set(app, false)
+		item.Click(item, nil)
+		if !app.tagOpen {
+			t.Fatalf("%s: the menu action stayed blocked after the dialog closed", d.name)
+		}
+	}
+}
+
+// menuItemNamed finds a menu item by its label, in any submenu.
+func menuItemNamed(t *testing.T, m *mygo.Menu, label string) *mygo.MenuItem {
+	t.Helper()
+	var walk func([]*mygo.MenuItem) *mygo.MenuItem
+	walk = func(items []*mygo.MenuItem) *mygo.MenuItem {
+		for _, item := range items {
+			if item.Label == label && item.Click != nil {
+				return item
+			}
+			if found := walk(item.Submenu); found != nil {
+				return found
+			}
+		}
+		return nil
+	}
+	if item := walk(m.Items()); item != nil {
+		return item
+	}
+	t.Fatalf("no menu item %q", label)
+	return nil
+}
+
+// TestLongClipperTokenStaysEditable covers a token too long to fit: the field
+// must show it in full and take input, not turn read-only.
+func TestLongClipperTokenStaysEditable(t *testing.T) {
+	registerFonts()
+	app, _ := openNativeTestApp(t)
+	long := strings.Repeat("k7Qm2Xz9", 24)
+	app.loadSettings = func() desktopSettings { return desktopSettings{Target: targetOff, APIToken: long} }
+	app.openSettings()
+	if app.settings.APIToken != long {
+		t.Fatal("the dialog did not load the whole token")
+	}
+	tt := ui.NewTester(app.view, 1280, 800)
+	if err := tt.Click("Clipper API token"); err != nil {
+		t.Fatalf("the token field is not reachable: %v", err)
+	}
+	tt.Type("Z")
+	if app.settings.APIToken == long || len(app.settings.APIToken) != len(long)+1 {
+		t.Fatalf("a long token refused input: %d characters left", len(app.settings.APIToken))
+	}
+}
+
+// TestRestartAfterDisconnectShowsNoFailure covers the next start: the recorded
+// Disconnect keeps the target from running, so the footer has nothing to
+// report and says Not synced yet.
+func TestRestartAfterDisconnectShowsNoFailure(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "settings.json")
+	body := `{"sync.target":7,"sync.7.appKey":"fixture-key","api.token":"t"}`
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dataDir := filepath.Join(dir, "vault")
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	be, err := startBackend(cfgPath, dataDir, false, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line := syncNoticeFor(be.SyncState()).Line; line != "Dropbox needs reauthorization" {
+		t.Fatalf("the fixture footer reads %q", line)
+	}
+	app, _ := openNativeTestApp(t)
+	app.be, app.db = be, be.db
+	app.dropbox = &fakeDropbox{token: &jsync.DropboxToken{AccessToken: "a", RefreshToken: "r"}}
+	app.disconnectDropbox()
+	be.Close()
+
+	again, err := startBackend(cfgPath, dataDir, false, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	if again.engine != nil {
+		t.Fatal("a restart after Disconnect started syncing")
+	}
+	if line := syncNoticeFor(again.SyncState()).Line; line != "Not synced yet" {
+		t.Fatalf("the footer reads %q after a restart", line)
 	}
 }
 

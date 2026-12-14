@@ -330,22 +330,21 @@ func startBackend(cfgPath, dataDir string, noSync bool, addrOverride string, lau
 		slog.Warn("no api.token configured; using an ephemeral token for this session")
 	}
 
-	// Official Keychain mode reads the authorization from Joplin's profile on
-	// every start, so a Disconnect there has to be remembered: stay local until
-	// a new sign-in writes a token again. The target stays visible in Settings
-	// so the card can offer that sign-in.
-	if launch.ReuseOfficialKeychain {
-		if off, err := db.GetSetting(settingDropboxOff); err == nil && off == "1" {
-			slog.Info("Disconnect was used in Keychain mode; starting without sync")
-			cfg.NoSync = true
-		}
+	// Disconnect records itself, so a restart stays local until a new sign-in
+	// writes a token again. The target is skipped, not switched off: the footer
+	// then reads "Not synced yet" instead of naming a failure, and Settings
+	// still shows the card that offers the sign-in.
+	disconnected := dropboxDisconnected(db)
+	if disconnected {
+		slog.Info("Disconnect was used; starting without sync")
+		_ = db.SetSetting(syncSuccessKey(cfg, launch.ReuseOfficialKeychain), "")
 	}
 
 	// Build the remote before anything is started so a bad target is a startup
 	// error (and a settings-save error), not a loop that fails later.
 	var remote jsync.SyncBackend
 	var authErr error
-	if !cfg.NoSync && cfg.SyncTarget != 0 {
+	if !cfg.NoSync && cfg.SyncTarget != 0 && !disconnected {
 		remote, err = newSyncBackend(cfg, launch.ReuseOfficialKeychain)
 		if err != nil {
 			if !errors.Is(err, jsync.ErrDropboxReauthorize) {
@@ -550,7 +549,7 @@ func (b *backend) ApplySettings(s desktopSettings) error {
 	}
 
 	var remote jsync.SyncBackend
-	if !cfg.NoSync && cfg.SyncTarget != 0 {
+	if !cfg.NoSync && cfg.SyncTarget != 0 && !dropboxDisconnected(b.db) {
 		var err error
 		remote, err = newSyncBackend(&cfg, b.launch.ReuseOfficialKeychain)
 		if err != nil {
@@ -724,6 +723,16 @@ func newSyncBackend(cfg *config.Config, memoryOnly ...bool) (jsync.SyncBackend, 
 
 // Only a hash of the effective remote identity is stored in the local profile.
 // Tokens are a conservative account boundary when no account ID is available.
+// dropboxDisconnected reports whether Disconnect was used on this vault. Until
+// a new sign-in clears the record, no start reaches the target again.
+func dropboxDisconnected(db *store.DB) bool {
+	if db == nil {
+		return false
+	}
+	off, err := db.GetSetting(settingDropboxOff)
+	return err == nil && off == "1"
+}
+
 func syncSuccessKey(cfg *config.Config, memoryOnly bool) string {
 	var identity any
 	switch cfg.SyncTarget {

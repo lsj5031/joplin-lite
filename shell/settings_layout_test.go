@@ -46,7 +46,7 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 			a.settingsDropboxConnected = true
 			a.settingsDropboxAccount = "Alexandra Lovelace"
 		}},
-		// A value no readable size fits: it shows both ends and an ellipsis.
+		// A value no readable size fits: it scrolls in place and stays editable.
 		{name: "off-96", token: strings.Repeat("0123456789abcdef", 6)},
 		{name: "off-dark", token: settingsToken, dark: true},
 	}
@@ -113,11 +113,21 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 			if len(tc.token) > 80 {
 				slack = 8
 			}
-			if right < 6 {
-				t.Errorf("%s %dx%d: the value ends %g DIP from the edge: it is scrolled or cut", tc.name, size[0], size[1], right)
-			}
-			if textW > inner {
-				t.Errorf("%s %dx%d: the value is %g DIP wide in %g DIP of room", tc.name, size[0], size[1], textW, inner)
+			// A value that fits ends inside the field's own inset. A longer one
+			// is editable and scrolled in place: it starts at that inset and runs
+			// to the field's edge, with no ellipsis and no read-only state.
+			if len(tc.token) > 80 {
+				if textW < inner*0.9 {
+					t.Errorf("%s %dx%d: the long value is %g DIP wide in %g DIP of room, want it filling the row",
+						tc.name, size[0], size[1], textW, inner)
+				}
+			} else {
+				if right < 6 {
+					t.Errorf("%s %dx%d: the value ends %g DIP from the edge: it is scrolled or cut", tc.name, size[0], size[1], right)
+				}
+				if textW > inner {
+					t.Errorf("%s %dx%d: the value is %g DIP wide in %g DIP of room", tc.name, size[0], size[1], textW, inner)
+				}
 			}
 			// A whole token of the length the app makes fills the row: it is
 			// not cut to an ellipsis, and its size was grown to the room.

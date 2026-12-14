@@ -774,34 +774,6 @@ func tokenFontSize(c *ui.Context, t *ui.Theme, value string) float32 {
 	return size
 }
 
-// tokenShown is the text the field shows, and whether that is the whole value.
-// A value too long for even the smallest readable size is cut in the middle
-// with a visible ellipsis, keeping as many characters of both ends as the room
-// takes, so both ends show with the field's inset instead of one end scrolled
-// flush against an edge; the whole value stays in the settings, and Copy takes
-// it.
-func tokenShown(c *ui.Context, t *ui.Theme, value string) (string, bool) {
-	size := tokenFontSize(c, t, value)
-	fits := func(s string) bool {
-		w, _ := c.MeasureText(0, ui.Span{Text: s, Font: fontMono, Size: size})
-		return w <= tokenInnerWidth(t)-tokenFitSlack
-	}
-	if fits(value) {
-		return value, true
-	}
-	runes := []rune(value)
-	shown := string(runes[0]) + "…" + string(runes[len(runes)-1])
-	for keep := 2; keep < len(runes); keep++ {
-		head := (keep + 1) / 2
-		next := string(runes[:head]) + "…" + string(runes[len(runes)-(keep-head):])
-		if !fits(next) {
-			break
-		}
-		shown = next
-	}
-	return shown, false
-}
-
 // label renders a quiet 12px sentence-case section heading (DESIGN.md).
 func label(c *ui.Context, text string) ui.Element {
 	return labelOn(c, text, inkSoft)
