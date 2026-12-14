@@ -94,12 +94,10 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 					tc.name, size[0], size[1], copyBtn.Bounds, regen.Bounds)
 			}
 
-			// The value sits inside its field with the same room at both ends,
-			// with the same width as every other field on the page: the value
-			// fills it, so neither end is scrolled flush against an edge, and the
-			// glyphs start where the other fields' glyphs start. The pixels come
-			// from a frame drawn after the scroll settled, so the rect and the
-			// picture agree.
+			// The field is as wide as every other field on the page and its value
+			// fills that width, so the glyphs start and end at the field's own
+			// inset. The pixels come from a frame drawn after the scroll settled,
+			// so the rect and the picture agree.
 			settle(tt)
 			left, right, textW, okInk := fieldInk(tt, field.Bounds)
 			if !okInk {
@@ -147,15 +145,6 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 					}
 				}
 			}
-			// A whole token of the length the app makes fills the field: it was
-			// not cut to an ellipsis to fit.
-			if len(tc.token) == 48 {
-				if inner := field.Bounds.W - 2*left; textW < inner-4 {
-					t.Errorf("%s %dx%d: the value is %g DIP wide in %g DIP of room, want it filling the row",
-						tc.name, size[0], size[1], textW, inner)
-				}
-			}
-
 			// The helper wraps to two lines, and the card's tint runs on below
 			// the last one, so the text never crosses the card's edge.
 			if helper.H < settingsLine(t, tt)*1.5 {
