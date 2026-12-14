@@ -6,6 +6,8 @@ Joplin Lite is a small desktop app for your Joplin notes. It shows your notebook
 
 **[Download v0.7.2](https://github.com/lsj5031/joplin-lite/releases/latest)** — Windows (portable) and macOS (Apple silicon).
 
+**[Homepage](https://lsj5031.github.io/joplin-lite/)** — screenshots, the first-run steps and the honest list of what the app does not do.
+
 [![The note list scrolling, a note opened and typed into, and a Ctrl+K search](docs/demo/joplin-lite-demo.webp)](docs/demo/joplin-lite-demo.mp4)
 
 *Eighteen seconds: scroll the note list, open a note, type in it, and find it again with `Ctrl+K`.*
