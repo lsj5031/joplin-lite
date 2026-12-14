@@ -102,7 +102,17 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 			if !okInk {
 				t.Fatalf("%s %dx%d: no glyphs in the token field %v", tc.name, size[0], size[1], field.Bounds)
 			}
-			if d := left - right; d > 1 || d < -1 {
+			// A value cut in the middle ends in an ellipsis, whose ink stops a
+			// little short of its advance; the glyphs at the two ends of a
+			// whole value round the same, so they hold one point.
+			slack := float32(1)
+			if len(tc.token) > 80 {
+				slack = 3
+			}
+			if right < 6 {
+				t.Errorf("%s %dx%d: the value ends %g DIP from the edge: it is scrolled or cut", tc.name, size[0], size[1], right)
+			}
+			if d := left - right; d > slack || d < -slack {
 				t.Errorf("%s %dx%d: the value starts %g DIP in and ends %g DIP from the edge, want the same: the field is scrolled",
 					tc.name, size[0], size[1], left, right)
 			}
