@@ -715,35 +715,71 @@ func settingsFieldRow(c *ui.Context, field, actions func()) ui.Element {
 	return row
 }
 
-// tokenFieldPadding is the room the field's own padding and caret take inside
-// its box, so the value itself gets the rest.
-const tokenFieldPadding = float32(20)
+// settingsFieldInset is the room a field keeps inside its own box: the text
+// input's horizontal padding and its border, taken from the same theme the
+// input itself takes them from, so a value starts and ends the same distance
+// from the field's edges on every field of the page.
+func settingsFieldInset(t *ui.Theme) float32 {
+	return t.Space(2.5) + 1
+}
 
-// tokenFontSize is the size the clipper token shows at: the mono size, stepped
-// down only as far as the field needs for the whole value to fit one row, so a
-// 64-character token ends in its last character instead of a cut. It stops at
-// three quarters of the mono size, where a longer value scrolls under the
-// caret again.
-func tokenFontSize(c *ui.Context, token string) float32 {
-	floor := max(float32(9), sizeMono*0.75)
+// tokenInnerWidth is the room a value has inside one settings field: the row's
+// whole width less that inset on both sides.
+func tokenInnerWidth(t *ui.Theme) float32 {
+	return settingsCardContent - 2*settingsFieldInset(t)
+}
+
+// tokenMinSize is the smallest size the token is still readable at: three
+// quarters of the mono size.
+func tokenMinSize() float32 {
+	return max(float32(9), sizeMono*0.75)
+}
+
+// tokenFontSize is the largest size in the readable range at which the whole
+// value fits one field, measured in the mono face the field paints in, with two
+// points to spare for glyph rounding. A value that fits there never scrolls,
+// and the same size says how wide its field is.
+func tokenFontSize(c *ui.Context, t *ui.Theme, value string) float32 {
+	limit := tokenInnerWidth(t) - 2
 	size := sizeMono
-	for size > floor {
-		if w, _ := c.MeasureText(0, ui.Span{Text: token, Font: fontMono, Size: size}); w <= settingsCardContent-tokenFieldPadding {
+	for ; size > tokenMinSize(); size -= 0.5 {
+		if w, _ := c.MeasureText(0, ui.Span{Text: value, Font: fontMono, Size: size}); w <= limit {
 			break
 		}
-		size -= 0.5
 	}
 	return size
 }
 
-// tokenFieldWidth is the room the clipper token needs to show whole: its width
-// in the mono face plus the field's inner padding, kept between a readable
-// minimum and one whole row. A long token therefore takes its row and wraps
-// Copy and Regenerate under it; a short one shares the row with them.
-func tokenFieldWidth(c *ui.Context, token string) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: token, Font: fontMono, Size: tokenFontSize(c, token)})
-	w += tokenFieldPadding
-	return min(max(w, settingsCardContent/3), settingsCardContent)
+// tokenFieldWidth is a field's width for a value at size: the value's advance
+// width plus the same inset on both sides, so neither end sits flush against an
+// edge, and a point for the rounding each glyph takes. It never exceeds one row.
+func tokenFieldWidth(c *ui.Context, t *ui.Theme, value string, size float32) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: value, Font: fontMono, Size: size})
+	return min(w+2*settingsFieldInset(t)+1, settingsCardContent)
+}
+
+// tokenShown is the text the field shows, and whether that is the whole value.
+// A value too long for even the smallest readable size is cut in the middle
+// with a visible ellipsis, so both of its ends show with the same inset instead
+// of one end scrolled flush against an edge; the whole value stays in the
+// settings, and the Copy button takes it.
+func tokenShown(c *ui.Context, t *ui.Theme, value string) (string, bool) {
+	size := tokenFontSize(c, t, value)
+	fits := func(s string) bool {
+		w, _ := c.MeasureText(0, ui.Span{Text: s, Font: fontMono, Size: size})
+		return w <= tokenInnerWidth(t)-2
+	}
+	if fits(value) {
+		return value, true
+	}
+	runes := []rune(value)
+	for keep := len(runes)/2 - 1; keep >= 2; keep-- {
+		shown := string(runes[:keep]) + "…" + string(runes[len(runes)-keep:])
+		if fits(shown) {
+			return shown, false
+		}
+	}
+	return string(runes[0]) + "…" + string(runes[len(runes)-1]), false
 }
 
 // label renders a quiet 12px sentence-case section heading (DESIGN.md).

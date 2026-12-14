@@ -2534,11 +2534,22 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				settingsCard(c, 5, func() {
 					ui.Text(c, "Clipper token").FontSize(scaledText(c, 12)).Bold()
 					settingsFieldRow(c, func() {
-						field := ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
-							Label("Clipper API token").Font(fontMono).
-							FontSize(tokenFontSize(c, a.settings.APIToken)).
-							Grow(1).MinWidth(tokenFieldWidth(c, a.settings.APIToken))
-						if field.Changed() {
+						size := tokenFontSize(c, t, a.settings.APIToken)
+						shown, whole := tokenShown(c, t, a.settings.APIToken)
+						width := tokenFieldWidth(c, t, shown, size)
+						var changed bool
+						if whole {
+							changed = ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
+								Label("Clipper API token").Font(fontMono).
+								FontSize(size).Width(width).Changed()
+						} else {
+							// A value with no room even at the smallest readable size
+							// shows both of its ends and an ellipsis, not one end.
+							ui.TextInput(c.Key("settings-token"), &shown).
+								Label("Clipper API token").Font(fontMono).
+								FontSize(size).Width(width).ReadOnly(true)
+						}
+						if changed {
 							a.settingsCopied = false
 						}
 					}, func() {

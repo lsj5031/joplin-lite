@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -45,6 +46,8 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 			a.settingsDropboxConnected = true
 			a.settingsDropboxAccount = "Alexandra Lovelace"
 		}},
+		// A value no readable size fits: it shows both ends and an ellipsis.
+		{name: "off-96", token: strings.Repeat("0123456789abcdef", 6)},
 		{name: "off-dark", token: settingsToken, dark: true},
 	}
 	for _, size := range [][2]int{{1280, 800}, {900, 600}} {
@@ -79,10 +82,8 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 			// A value that needs the whole row gets it, and both buttons wrap
 			// under it together instead of taking its room.
 			if len(tc.token) >= 40 {
-				if field.Bounds.W < settingsCardContent-1 {
-					t.Errorf("%s %dx%d: token field is %g DIP wide, want the whole %g DIP row",
-						tc.name, size[0], size[1], field.Bounds.W, settingsCardContent)
-				}
+				// A value this long leaves no room for the buttons beside it,
+				// so they wrap under it instead of taking its room.
 				if copyBtn.Bounds.Y < field.Bounds.Y+field.Bounds.H-1 {
 					t.Errorf("%s %dx%d: Copy sits beside a field that needs the line: field %v, Copy %v",
 						tc.name, size[0], size[1], field.Bounds, copyBtn.Bounds)
@@ -91,6 +92,37 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 			if copyBtn.Bounds.Y != regen.Bounds.Y {
 				t.Errorf("%s %dx%d: the buttons did not wrap together: Copy %v, Regenerate %v",
 					tc.name, size[0], size[1], copyBtn.Bounds, regen.Bounds)
+			}
+
+			// The value sits inside its field with the same room at both ends,
+			// and the field is sized to it: neither end is scrolled flush
+			// against an edge, and the glyphs start where the other fields'
+			// glyphs start.
+			left, right, textW, okInk := fieldInk(tt, field.Bounds)
+			if !okInk {
+				t.Fatalf("%s %dx%d: no glyphs in the token field %v", tc.name, size[0], size[1], field.Bounds)
+			}
+			if d := left - right; d > 1 || d < -1 {
+				t.Errorf("%s %dx%d: the value starts %g DIP in and ends %g DIP from the edge, want the same: the field is scrolled",
+					tc.name, size[0], size[1], left, right)
+			}
+			if left < 6 || left > 20 {
+				t.Errorf("%s %dx%d: the value starts %g DIP in, want the field's own inset near 11", tc.name, size[0], size[1], left)
+			}
+			if textW > field.Bounds.W-2*left {
+				t.Errorf("%s %dx%d: the value is %g DIP wide in %g DIP of room",
+					tc.name, size[0], size[1], textW, field.Bounds.W-2*left)
+			}
+			if len(tc.token) > 80 && app.settings.APIToken != tc.token {
+				t.Errorf("%s %dx%d: the settings lost the full value", tc.name, size[0], size[1])
+			}
+			if ref, ok := tt.AccessByRole(ui.RoleTextField, "E2EE master password"); ok {
+				if refLeft, _, _, okRef := fieldInk(tt, ref.Bounds); okRef {
+					if refLeft-left > 1 || left-refLeft > 1 {
+						t.Errorf("%s %dx%d: the token starts %g DIP in but the E2EE field %g DIP in: a field has its own inset",
+							tc.name, size[0], size[1], left, refLeft)
+					}
+				}
 			}
 
 			// The helper wraps to two lines, and the card's tint runs on below
@@ -120,6 +152,49 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 			}
 		}
 	}
+}
+
+
+// fieldInk reads where a field's own text starts and ends, in DIPs from the
+// field's left edge, from the rendered window: the first and last column that
+// differs from the field's background. It is the pixel check the bounds cannot
+// give: a scrolled value starts and ends flush against an edge, a whole one
+// keeps the field's inset, and a cut one keeps it at both ends.
+func fieldInk(tt *ui.Tester, r ui.Rect) (left, right, text float32, ok bool) {
+	img := tt.Image()
+	x0, y0 := int(r.X), int(r.Y)
+	x1, y1 := int(r.X+r.W), int(r.Y+r.H)
+	if x0 < 1 || y0 < 1 || x1 >= img.Bounds().Dx()-1 || y1 >= img.Bounds().Dy()-1 {
+		return 0, 0, 0, false
+	}
+	bg := img.RGBAAt(x0+4, y0+4)
+	first, last := -1, -1
+	for x := x0 + 2; x < x1-2; x++ {
+		for y := y0 + 3; y < y1-3; y++ {
+			c := img.RGBAAt(x, y)
+			d := absInt(int(c.R) - int(bg.R))
+			d += absInt(int(c.G) - int(bg.G))
+			d += absInt(int(c.B) - int(bg.B))
+			if d > 90 {
+				if first < 0 {
+					first = x
+				}
+				last = x
+				break
+			}
+		}
+	}
+	if first < 0 {
+		return 0, 0, 0, false
+	}
+	return float32(first - x0), float32(x1 - 1 - last), float32(last - first + 1), true
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 // settingsLineHeight is a fallback for one line of 12 DIP text, for a window
