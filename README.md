@@ -8,10 +8,6 @@ Joplin Lite is a small desktop app for your Joplin notes. It shows your notebook
 
 **[Homepage](https://lsj5031.github.io/joplin-lite/)** — screenshots, the first-run steps and the honest list of what the app does not do.
 
-[![The note list scrolling, a note opened and typed into, and a Ctrl+K search](docs/demo/joplin-lite-demo.webp)](docs/demo/joplin-lite-demo.mp4)
-
-*Eighteen seconds: scroll the note list, open a note, type in it, and find it again with `Ctrl+K`.*
-
 ## What you need
 
 - **One sync target:** WebDAV, Nextcloud, Dropbox, S3 (or an S3-compatible store), Joplin Server, or a folder on this computer. "Local only" works too, if you do not want to sync.
@@ -29,7 +25,7 @@ The sync target, the credentials and the theme you set in the app are stored in 
 
 ## First run
 
-On a new install the window shows a welcome card with three ways in: **Connect a sync target**, **Import a folder of Markdown files**, and **Start with a sample notebook**. It appears only when the library is empty and no sync target is set, and only once; **Skip** closes it. **Help ▸ Quick Tour** explains the three panes at any time. **File ▸ Remove Sample Notebook…** removes the sample notebook and its six notes.
+On a new install the note list is empty and the footer says **Local only**. Two ways in: click **Set up sync** in the footer (or open **Settings** with `Ctrl+,`, `⌘,` on macOS) to connect a sync target, or press `Ctrl+N` to write a note on this computer first. **File ▸ Import JEX Archive…** reads a `.jex` file that **File ▸ Export All Notes (JEX)…** wrote.
 
 ### Windows
 
@@ -83,8 +79,6 @@ The first sync of a large library can take a while. Leave the window open until 
 - **To-dos.** Press `Ctrl+Shift+D` to mark the open note as a to-do. Checkboxes in a note work in the preview.
 - **Sync conflicts.** When two devices change the same note, a **Conflicts** notebook appears in the sidebar. **Resolve conflict** shows both complete versions side by side, and you keep one.
 - **Backups.** **File ▸ Export All Notes (JEX)…** writes one `.jex` file with every note, notebook, attachment and tag. **File ▸ Import JEX Archive…** reads one back.
-- **Note history.** Open a note, then choose **⋯ ▸ Note history**, or run **Note History…** from the command palette with `Ctrl+P`. Each save, move, delete and sync keeps the version it replaced, up to 50 per note. **Restore this version** writes an old version back, and the version it replaced is kept too, so a restore can be undone. These versions stay on this computer; they are not part of sync.
-- **Import a folder of Markdown files.** **File ▸ Import Markdown Folder…** reads the `.md` and `.markdown` files directly inside the folder you pick. The folder becomes a notebook and each subfolder a child notebook, as deep as the tree goes. A leading `# heading` becomes the note's title and leaves the body; YAML front matter's `title`, `created`, `updated` and `tags` are read when they are there. Images and other files are skipped. Import the same folder again and a note whose title is already in its notebook is skipped.
 
 ## Sync settings
 
@@ -206,6 +200,17 @@ go test ./... && (cd shell && go test ./...)
 ```
 
 See [`shell/README.md`](shell/README.md) for Windows packaging, macOS bundling and the capture tools.
+
+## What changed since v0.7.2
+
+These fixes are in the repository and will be in the next release. The v0.7.2 download does not have them yet.
+
+- **The sample notebook can be removed.** **File ▸ Remove Sample Notebook…** deletes it and its notes. Before, a removed sample could come back, and a note you wrote in it could go with it.
+- **Restoring an old version is safe.** A restored note no longer loses newer text that arrived before the restore, and the version it replaces is kept.
+- **Dropbox Disconnect stays off.** After **Disconnect**, the app starts local-only instead of finding the old sign-in again. The footer says **Not synced yet**, not an old failure.
+- **Old sync settings do not stop the app.** Settings written by an earlier build no longer keep the window from opening.
+- **Markdown import keeps more of the file.** An indented code block is no longer read as a title, a document that starts with a horizontal rule keeps the text before it, and a folder imported twice does not make a second copy of a note whose title only differs in how the accents are encoded.
+- **Dialogs keep the menu quiet.** While note history, the Markdown import result or the Quick Tour is open, a menu item such as Delete note or Import does nothing and the app plays the alert sound.
 
 ## License
 
