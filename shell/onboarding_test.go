@@ -145,11 +145,15 @@ func TestSampleNotebookContents(t *testing.T) {
 		if n.Title == "Welcome" {
 			welcome = n
 		}
-		body := strings.TrimLeft(n.Body, "\n")
-		if !strings.HasPrefix(body, "# ") {
-			t.Errorf("%q has no heading; body = %q", n.Title, n.Body)
+		// The first heading named the note and left the body, so the body must
+		// not repeat the title, and it must not open with a blank line.
+		if strings.HasPrefix(n.Body, "# ") || strings.Contains(n.Body, "# "+n.Title) {
+			t.Errorf("%q repeats its title in the body; body = %q", n.Title, n.Body)
 		}
-		if strings.Contains(body, "TODO") || strings.Contains(body, "placeholder") {
+		if strings.HasPrefix(n.Body, "\n") || strings.TrimSpace(n.Body) == "" {
+			t.Errorf("%q body starts empty; body = %q", n.Title, n.Body)
+		}
+		if strings.Contains(n.Body, "TODO") || strings.Contains(n.Body, "placeholder") {
 			t.Errorf("%q contains a placeholder", n.Title)
 		}
 	}

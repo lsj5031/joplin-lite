@@ -29,6 +29,8 @@ The sync target, the credentials and the theme you set in the app are stored in 
 
 ## First run
 
+On a new install the window shows a welcome card with three ways in: **Connect a sync target**, **Import a folder of Markdown files**, and **Start with a sample notebook**. It appears only when the library is empty and no sync target is set, and only once; **Skip** closes it. **Help ▸ Quick Tour** explains the three panes at any time. **File ▸ Remove Sample Notebook…** removes the sample notebook and its six notes.
+
 ### Windows
 
 1. Open the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)** and download `Joplin-Lite-0.7.2-windows-amd64.zip`.
@@ -81,6 +83,8 @@ The first sync of a large library can take a while. Leave the window open until 
 - **To-dos.** Press `Ctrl+Shift+D` to mark the open note as a to-do. Checkboxes in a note work in the preview.
 - **Sync conflicts.** When two devices change the same note, a **Conflicts** notebook appears in the sidebar. **Resolve conflict** shows both complete versions side by side, and you keep one.
 - **Backups.** **File ▸ Export All Notes (JEX)…** writes one `.jex` file with every note, notebook, attachment and tag. **File ▸ Import JEX Archive…** reads one back.
+- **Note history.** Open a note, then choose **⋯ ▸ Note history**, or run **Note History…** from the command palette with `Ctrl+P`. Each save, move, delete and sync keeps the version it replaced, up to 50 per note. **Restore this version** writes an old version back, and the version it replaced is kept too, so a restore can be undone. These versions stay on this computer; they are not part of sync.
+- **Import a folder of Markdown files.** **File ▸ Import Markdown Folder…** reads the `.md` and `.markdown` files directly inside the folder you pick. The folder becomes a notebook and each subfolder a child notebook, as deep as the tree goes. A leading `# heading` becomes the note's title and leaves the body; YAML front matter's `title`, `created`, `updated` and `tags` are read when they are there. Images and other files are skipped. Import the same folder again and a note whose title is already in its notebook is skipped.
 
 ## Sync settings
 

@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/lsj5031/joplin-lite/internal/mdimport"
 	"github.com/lsj5031/joplin-lite/internal/models"
 	"github.com/lsj5031/joplin-lite/service"
 )
@@ -104,9 +105,11 @@ func (a *nativeApp) welcomeCard(c *ui.Context, t *ui.Theme) {
 	})
 }
 
-// sampleNote is one note of the sample notebook.
+// sampleNote is one note of the sample notebook. Its body starts with the
+// heading that becomes the note's title, the same way an imported Markdown
+// file names a note; the body itself keeps no copy of that heading.
 type sampleNote struct {
-	title, body string
+	body string
 }
 
 // startSampleNotebook creates the Getting started notebook, shows it in the
@@ -143,7 +146,10 @@ func (a *nativeApp) createSampleNotebook() (*models.Folder, error) {
 		return nil, err
 	}
 	for _, sample := range sampleNotes() {
-		note := &models.Note{ParentID: folder.ID, Title: sample.title, Body: sample.body}
+		// The first heading names the note and leaves the body, as it does for
+		// a Markdown file imported from a folder.
+		doc := mdimport.Parse("sample", []byte(sample.body))
+		note := &models.Note{ParentID: folder.ID, Title: doc.Title, Body: doc.Body}
 		if err := a.svc.CreateNote(note); err != nil {
 			return folder, err
 		}
@@ -235,7 +241,6 @@ func (a *nativeApp) sampleDialog(c *ui.Context, t *ui.Theme) {
 func sampleNotes() []sampleNote {
 	return []sampleNote{
 		{
-			title: "Welcome",
 			body: `# Welcome
 
 Joplin Lite is a quiet place for your notes. They save on this device as you type, and they stay here until you connect a sync target.
@@ -247,7 +252,6 @@ This notebook is called “Getting started”. It is safe to delete at any time;
 When you are ready, click the note list and start writing.`,
 		},
 		{
-			title: "Write and save",
 			body: `# Write and save
 
 Type, then stop. The note saves about half a second after you stop typing, and the footer says “Saving…” and then “Saved” with the time.
@@ -259,7 +263,6 @@ Type, then stop. The note saves about half a second after you stop typing, and t
 Nothing is lost by closing the app: a pending save is written before the window closes.`,
 		},
 		{
-			title: "Find things",
 			body: `# Find things
 
 - Search all notes: Ctrl+K / ⌘K. Put "quotes" around a phrase, start a word with - to exclude it, and write title: to match titles only.
@@ -270,7 +273,6 @@ Nothing is lost by closing the app: a pending save is written before the window 
 A search stays inside the open notebook or tag until you click the scope chip in the list header and choose all notes.`,
 		},
 		{
-			title: "Organise",
 			body: `# Organise
 
 - Notebooks hold notes, and a notebook can sit inside another one. New notebook: Ctrl+Shift+N / ⇧⌘N.
@@ -279,7 +281,6 @@ A search stays inside the open notebook or tag until you click the scope chip in
 - Note history: open a note, choose ⋯ ▸ Note history, then read or restore an earlier version.`,
 		},
 		{
-			title: "Attachments",
 			body: `# Attachments
 
 - Drag a file onto the open note to attach it.
@@ -288,7 +289,6 @@ A search stays inside the open notebook or tag until you click the scope chip in
 An attachment is a normal Joplin resource, so it travels with the note when you sync. A note shows its attachments as rows above the text.`,
 		},
 		{
-			title: "Sync and safety",
 			body: `# Sync and safety
 
 - The footer says “Local only” until you set a target. Settings: Ctrl+, / ⌘,.
