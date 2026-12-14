@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-0.7.2}"
+VERSION="${VERSION:-0.8.0}"
 APP="${APP:-$PWD/tmp/Joplin Lite.app}"
 BIN="${OUT:-../tmp/Joplin Lite.exe}"
 case "$BIN" in

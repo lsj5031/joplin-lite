@@ -4,9 +4,13 @@
 
 Joplin Lite is a small desktop app for your Joplin notes. It shows your notebooks, notes, tags and attachments in one window, and it keeps them in sync with the sync target you already use: a WebDAV or Nextcloud folder, Dropbox, S3, a Joplin Server, or a folder on this computer.
 
-**[Download v0.7.2](https://github.com/lsj5031/joplin-lite/releases/latest)** — Windows (portable) and macOS (Apple silicon).
+**[Download v0.8.0](https://github.com/lsj5031/joplin-lite/releases/latest)** — Windows (portable) and macOS (Apple silicon).
 
 **[Homepage](https://lsj5031.github.io/joplin-lite/)** — screenshots, the first-run steps and the honest list of what the app does not do.
+
+[![The note list scrolling, a note opened and typed into, and a Ctrl+K search](docs/demo/joplin-lite-demo.webp)](docs/demo/joplin-lite-demo.mp4)
+
+*Eighteen seconds: scroll the note list, open a note, type in it, and find it again with `Ctrl+K`.*
 
 ## What you need
 
@@ -15,8 +19,8 @@ Joplin Lite is a small desktop app for your Joplin notes. It shows your notebook
 
 | Platform | Download | Notes folder |
 | --- | --- | --- |
-| **Windows 10 or 11**, 64-bit | `Joplin-Lite-0.7.2-windows-amd64.zip`, 17 MB (about 42 MB unpacked) | `%USERPROFILE%\.local\share\gojoplin` |
-| **macOS 11 or later**, Apple silicon | `Joplin-Lite-0.7.2-macos-arm64.zip`, 16 MB | `~/.local/share/gojoplin` |
+| **Windows 10 or 11**, 64-bit | `Joplin-Lite-0.8.0-windows-amd64.zip`, 17 MB (about 42 MB unpacked) | `%USERPROFILE%\.local\share\gojoplin` |
+| **macOS 11 or later**, Apple silicon | `Joplin-Lite-0.8.0-macos-arm64.zip`, 16 MB | `~/.local/share/gojoplin` |
 | **Linux**, 64-bit | No released package; build it from source | `~/.local/share/gojoplin` |
 
 The release page has the Windows and macOS packages. Linux has no released package.
@@ -25,18 +29,18 @@ The sync target, the credentials and the theme you set in the app are stored in 
 
 ## First run
 
-On a new install the note list is empty and the footer says **Local only**. Two ways in: click **Set up sync** in the footer (or open **Settings** with `Ctrl+,`, `⌘,` on macOS) to connect a sync target, or press `Ctrl+N` to write a note on this computer first. **File ▸ Import JEX Archive…** reads a `.jex` file that **File ▸ Export All Notes (JEX)…** wrote.
+On a new install the window shows a welcome card with three ways in: **Connect a sync target**, **Import a folder of Markdown files**, and **Start with a sample notebook**. It appears only when the library is empty and no sync target is set, and only once; **Skip** closes it. Taking the sample notebook opens the **Quick Tour** once, and **Help ▸ Quick Tour** explains the three panes at any time. **File ▸ Remove Sample Notebook…** removes the sample notebook and its six notes.
 
 ### Windows
 
-1. Open the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)** and download `Joplin-Lite-0.7.2-windows-amd64.zip`.
+1. Open the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)** and download `Joplin-Lite-0.8.0-windows-amd64.zip`.
 2. Extract the whole folder and keep `Joplin Lite.exe` together with the files beside it.
 3. Start **Joplin Lite.exe**. Windows may show "Windows protected your PC" because the app is not publisher-signed: click **More info**, then **Run anyway**.
 4. The window opens with an empty note list, and the footer at the bottom left says **Local only**. Go on with [Connect a sync target](#connect-a-sync-target).
 
 ### macOS
 
-1. Download `Joplin-Lite-0.7.2-macos-arm64.zip` from the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)**, unzip it, and drag **Joplin Lite.app** to **Applications**.
+1. Download `Joplin-Lite-0.8.0-macos-arm64.zip` from the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)**, unzip it, and drag **Joplin Lite.app** to **Applications**.
 2. Open **Joplin Lite**. macOS does not know the developer, so it may refuse the first start: open **System Settings ▸ Privacy & Security**, click **Open Anyway**, and confirm.
 3. The window opens with an empty note list, and the footer says **Local only**. Go on with [Connect a sync target](#connect-a-sync-target).
 
@@ -79,6 +83,8 @@ The first sync of a large library can take a while. Leave the window open until 
 - **To-dos.** Press `Ctrl+Shift+D` to mark the open note as a to-do. Checkboxes in a note work in the preview.
 - **Sync conflicts.** When two devices change the same note, a **Conflicts** notebook appears in the sidebar. **Resolve conflict** shows both complete versions side by side, and you keep one.
 - **Backups.** **File ▸ Export All Notes (JEX)…** writes one `.jex` file with every note, notebook, attachment and tag. **File ▸ Import JEX Archive…** reads one back.
+- **Note history.** Open a note, then choose **⋯ ▸ Note history**, or run **Note History…** from the command palette with `Ctrl+P`. Each save, move, delete and sync keeps the version it replaced, up to 50 per note. **Restore this version** writes an old version back, and the version it replaced is kept too, so a restore can be undone. These versions stay on this computer; they are not part of sync.
+- **Import a folder of Markdown files.** **File ▸ Import Markdown Folder…** reads the `.md` and `.markdown` files directly inside the folder you pick. The folder becomes a notebook and each subfolder a child notebook, as deep as the tree goes. A leading `# heading` becomes the note's title and leaves the body; YAML front matter's `title`, `created`, `updated` and `tags` are read when they are there. Images and other files are skipped. Import the same folder again and a note whose title is already in its notebook is skipped.
 
 ## Sync settings
 
@@ -201,9 +207,9 @@ go test ./... && (cd shell && go test ./...)
 
 See [`shell/README.md`](shell/README.md) for Windows packaging, macOS bundling and the capture tools.
 
-## What changed since v0.7.2
+## What changed in 0.8.0
 
-These fixes are in the repository and will be in the next release. The v0.7.2 download does not have them yet.
+The 0.8.0 download has all of this. The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 - **The sample notebook can be removed.** **File ▸ Remove Sample Notebook…** deletes it and its notes. Before, a removed sample could come back, and a note you wrote in it could go with it.
 - **Restoring an old version is safe.** A restored note no longer loses newer text that arrived before the restore, and the version it replaces is kept.

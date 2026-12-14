@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-0.7.2}"
+VERSION="${VERSION:-0.8.0}"
 NAME="Joplin-Lite-$VERSION-macos-arm64"
 ZIP="tmp/$NAME.zip"
 

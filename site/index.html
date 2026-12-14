@@ -17,19 +17,28 @@
   <div class="downloads">
     <div class="download">
       <a class="button" href="https://github.com/lsj5031/joplin-lite/releases/latest">Download for macOS</a>
-      <span>Apple silicon · 16&nbsp;MB · <span data-version>v0.7.2</span></span>
+      <span>Apple silicon · 16&nbsp;MB · <span data-version>v0.8.0</span></span>
     </div>
     <div class="download">
       <a class="button" href="https://github.com/lsj5031/joplin-lite/releases/latest">Download for Windows</a>
-      <span>64-bit · 17&nbsp;MB · <span data-version>v0.7.2</span></span>
+      <span>64-bit · 17&nbsp;MB · <span data-version>v0.8.0</span></span>
     </div>
   </div>
   <p class="linux">Linux: no released package. Build it from source, as the <a href="https://github.com/lsj5031/joplin-lite#linux-from-source">README</a> describes.</p>
 </header>
 
 <figure>
-  <img src="img/workspace.webp" width="1600" height="943" alt="The Joplin Lite window: a notebooks and tags sidebar on the left, a list of notes in the middle, and a note open on the right.">
+  <img src="img/workspace.webp" width="1600" height="943" alt="The Joplin Lite window: a notebooks and tags sidebar on the left, a list of notes in the middle in the Getting started notebook, and the Welcome note open on the right.">
   <figcaption>Three panes: notebooks and tags, the note list, and the note itself.</figcaption>
+</figure>
+
+<figure class="demo">
+  <video controls muted playsinline preload="metadata" poster="img/demo-poster.webp" width="1280" height="800">
+    <source src="demo.mp4" type="video/mp4">
+    <source src="demo.webm" type="video/webm">
+    <p>This browser cannot play the clip. <a href="demo.mp4">Download it instead</a>.</p>
+  </video>
+  <figcaption>A note edited, an older version restored, a folder of Markdown imported, and the tour. No sound.</figcaption>
 </figure>
 
 <section id="start">
@@ -40,13 +49,18 @@
       <span class="limits">Windows may say “Windows protected your PC”: click More info, then Run anyway. On macOS, open System Settings ▸ Privacy &amp; Security and click Open Anyway.</span>
     </li>
     <li>
-      <strong>Set up sync.</strong> Open Settings and choose your target: WebDAV, Nextcloud, Dropbox, S3, Joplin Server or a folder. No sync? Choose Off: the notes stay on this computer.
+      <strong>Set up sync, or bring notes in.</strong> Open Settings and choose your target: WebDAV, Nextcloud, Dropbox, S3, Joplin Server or a folder. No sync? Use File ▸ Import Markdown Folder to read a folder of <code>.md</code> files.
     </li>
     <li>
       <strong>Write a note.</strong> Press <code>⌘N</code> on macOS or <code>Ctrl+N</code> on Windows and Linux, then type. The note saves about half a second after you stop typing.
     </li>
   </ol>
 </section>
+
+<figure>
+  <img src="img/getting-started.webp" width="1600" height="943" alt="The Getting started notebook selected in the sidebar, with its six notes — Welcome, Write and save, Find things, Organise, Attachments and Sync and safety — in the note list.">
+  <figcaption>The Getting started notebook: six notes that teach the app's own shortcuts.</figcaption>
+</figure>
 
 <section id="does">
   <h2>What it does and does not do</h2>
@@ -58,6 +72,8 @@
         <li>End-to-end encryption, with the master password kept on this device</li>
         <li>Tags, search, a command palette, attachments and to-dos</li>
         <li>Conflict resolution with both versions side by side</li>
+        <li>Local note history</li>
+        <li>Markdown folder import</li>
         <li>JEX export and import</li>
       </ul>
     </div>
@@ -73,6 +89,11 @@
     </div>
   </div>
 </section>
+
+<figure>
+  <img src="img/note-history.webp" width="1600" height="943" alt="The Note history dialog over the workspace, listing earlier versions of the note on the left and showing the chosen version read-only on the right, with a Restore this version button.">
+  <figcaption>Note history keeps earlier versions on this device, and any one can be restored.</figcaption>
+</figure>
 
 <section id="shortcuts">
   <h2>Keyboard shortcuts</h2>
@@ -109,7 +130,7 @@
 // release that is now. If the request fails, the page keeps the version it was
 // written with.
 (function () {
-  var fallback = "v0.7.2";
+  var fallback = "v0.8.0";
   var labels = document.querySelectorAll("[data-version]");
   function show(tag) {
     for (var i = 0; i < labels.length; i++) labels[i].textContent = tag;
