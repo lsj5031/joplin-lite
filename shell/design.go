@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"fmt"
 	"log/slog"
+	"math"
 	"sync"
 	"time"
 
@@ -735,51 +736,70 @@ func tokenMinSize() float32 {
 	return max(float32(9), sizeMono*0.75)
 }
 
-// tokenFontSize is the largest size in the readable range at which the whole
-// value fits one field, measured in the mono face the field paints in, with two
-// points to spare for glyph rounding. A value that fits there never scrolls,
-// and the same size says how wide its field is.
+// tokenMaxSize is the largest size the token is drawn at. A whole row leaves
+// room to fill, so it may go above the mono size; it stops where a bigger value
+// would start to read as a heading rather than a value.
+func tokenMaxSize() float32 {
+	return sizeMono * 1.6
+}
+
+// tokenFitSlack is the room kept at the end of the value, so that glyph
+// rounding never pushes its last character past the field's inset.
+const tokenFitSlack = float32(0.5)
+
+// tokenFontSize is the largest size in the readable range at which the value
+// fits the room inside one full-width field, measured in the mono face it
+// paints in. Because the field is as wide as every other field on the page, a
+// 48-character token grows to fill it and so starts and ends the same distance
+// from its edges; a value too long for the smallest readable size stays there
+// and is cut in the middle.
 func tokenFontSize(c *ui.Context, t *ui.Theme, value string) float32 {
-	limit := tokenInnerWidth(t) - 2
-	size := sizeMono
-	for ; size > tokenMinSize(); size -= 0.5 {
+	limit := tokenInnerWidth(t) - tokenFitSlack
+	ref, _ := c.MeasureText(0, ui.Span{Text: value, Font: fontMono, Size: sizeMono})
+	if ref <= 0 {
+		return sizeMono
+	}
+	// The mono face advances the same per character at every size, so one
+	// measurement says where the value reaches the limit; the steps below only
+	// absorb its rounding.
+	size := min(sizeMono*limit/ref, tokenMaxSize())
+	size = max(size, tokenMinSize())
+	size = float32(math.Floor(float64(size)*20)) / 20
+	for size > tokenMinSize() {
 		if w, _ := c.MeasureText(0, ui.Span{Text: value, Font: fontMono, Size: size}); w <= limit {
 			break
 		}
+		size -= 0.05
 	}
 	return size
 }
 
-// tokenFieldWidth is a field's width for a value at size: the value's advance
-// width plus the same inset on both sides, so neither end sits flush against an
-// edge, and a point for the rounding each glyph takes. It never exceeds one row.
-func tokenFieldWidth(c *ui.Context, t *ui.Theme, value string, size float32) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: value, Font: fontMono, Size: size})
-	return min(w+2*settingsFieldInset(t)+1, settingsCardContent)
-}
-
 // tokenShown is the text the field shows, and whether that is the whole value.
 // A value too long for even the smallest readable size is cut in the middle
-// with a visible ellipsis, so both of its ends show with the same inset instead
-// of one end scrolled flush against an edge; the whole value stays in the
-// settings, and the Copy button takes it.
+// with a visible ellipsis, keeping as many characters of both ends as the room
+// takes, so both ends show with the field's inset instead of one end scrolled
+// flush against an edge; the whole value stays in the settings, and Copy takes
+// it.
 func tokenShown(c *ui.Context, t *ui.Theme, value string) (string, bool) {
 	size := tokenFontSize(c, t, value)
 	fits := func(s string) bool {
 		w, _ := c.MeasureText(0, ui.Span{Text: s, Font: fontMono, Size: size})
-		return w <= tokenInnerWidth(t)-2
+		return w <= tokenInnerWidth(t)-tokenFitSlack
 	}
 	if fits(value) {
 		return value, true
 	}
 	runes := []rune(value)
-	for keep := len(runes)/2 - 1; keep >= 2; keep-- {
-		shown := string(runes[:keep]) + "…" + string(runes[len(runes)-keep:])
-		if fits(shown) {
-			return shown, false
+	shown := string(runes[0]) + "…" + string(runes[len(runes)-1])
+	for keep := 2; keep < len(runes); keep++ {
+		head := (keep + 1) / 2
+		next := string(runes[:head]) + "…" + string(runes[len(runes)-(keep-head):])
+		if !fits(next) {
+			break
 		}
+		shown = next
 	}
-	return string(runes[0]) + "…" + string(runes[len(runes)-1]), false
+	return shown, false
 }
 
 // label renders a quiet 12px sentence-case section heading (DESIGN.md).

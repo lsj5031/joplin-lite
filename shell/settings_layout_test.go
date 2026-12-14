@@ -95,19 +95,23 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 			}
 
 			// The value sits inside its field with the same room at both ends,
-			// and the field is sized to it: neither end is scrolled flush
-			// against an edge, and the glyphs start where the other fields'
-			// glyphs start.
+			// with the same width as every other field on the page: the value
+			// fills it, so neither end is scrolled flush against an edge, and the
+			// glyphs start where the other fields' glyphs start. The pixels come
+			// from a frame drawn after the scroll settled, so the rect and the
+			// picture agree.
+			settle(tt)
 			left, right, textW, okInk := fieldInk(tt, field.Bounds)
 			if !okInk {
 				t.Fatalf("%s %dx%d: no glyphs in the token field %v", tc.name, size[0], size[1], field.Bounds)
 			}
-			// A value cut in the middle ends in an ellipsis, whose ink stops a
-			// little short of its advance; the glyphs at the two ends of a
-			// whole value round the same, so they hold one point.
+			// A whole value holds one point at both ends. A value cut in the
+			// middle ends on a whole number of characters, so its last one can
+			// stop up to a character short of the inset: it keeps the inset, not
+			// the width.
 			slack := float32(1)
 			if len(tc.token) > 80 {
-				slack = 3
+				slack = 8
 			}
 			if right < 6 {
 				t.Errorf("%s %dx%d: the value ends %g DIP from the edge: it is scrolled or cut", tc.name, size[0], size[1], right)
@@ -126,12 +130,26 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 			if len(tc.token) > 80 && app.settings.APIToken != tc.token {
 				t.Errorf("%s %dx%d: the settings lost the full value", tc.name, size[0], size[1])
 			}
+			// One width for every field on the page, and one inset: the token
+			// fills the row it shares with them instead of hugging its value.
 			if ref, ok := tt.AccessByRole(ui.RoleTextField, "E2EE master password"); ok {
+				if d := field.Bounds.W - ref.Bounds.W; d > 0.5 || d < -0.5 {
+					t.Errorf("%s %dx%d: the token field is %g DIP wide, the master password field %g: one width for the page",
+						tc.name, size[0], size[1], field.Bounds.W, ref.Bounds.W)
+				}
 				if refLeft, _, _, okRef := fieldInk(tt, ref.Bounds); okRef {
 					if refLeft-left > 1 || left-refLeft > 1 {
 						t.Errorf("%s %dx%d: the token starts %g DIP in but the E2EE field %g DIP in: a field has its own inset",
 							tc.name, size[0], size[1], left, refLeft)
 					}
+				}
+			}
+			// A whole token of the length the app makes fills the field: it was
+			// not cut to an ellipsis to fit.
+			if len(tc.token) == 48 {
+				if inner := field.Bounds.W - 2*left; textW < inner-4 {
+					t.Errorf("%s %dx%d: the value is %g DIP wide in %g DIP of room, want it filling the row",
+						tc.name, size[0], size[1], textW, inner)
 				}
 			}
 
@@ -177,10 +195,14 @@ func fieldInk(tt *ui.Tester, r ui.Rect) (left, right, text float32, ok bool) {
 	if x0 < 1 || y0 < 1 || x1 >= img.Bounds().Dx()-1 || y1 >= img.Bounds().Dy()-1 {
 		return 0, 0, 0, false
 	}
-	bg := img.RGBAAt(x0+4, y0+4)
+	// The field's own background, taken where no glyph sits: inside its
+	// padding, left of where its text starts and clear of the rounded corner.
+	bg := img.RGBAAt(x0+6, y0+6)
 	first, last := -1, -1
-	for x := x0 + 2; x < x1-2; x++ {
-		for y := y0 + 3; y < y1-3; y++ {
+	// Six DIPs inside the edge clears the border and the focus ring, which
+	// runs at every column and would read as text.
+	for x := x0 + 4; x < x1-4; x++ {
+		for y := y0 + 6; y < y1-6; y++ {
 			c := img.RGBAAt(x, y)
 			d := absInt(int(c.R) - int(bg.R))
 			d += absInt(int(c.G) - int(bg.G))

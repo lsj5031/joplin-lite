@@ -2536,7 +2536,10 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 					settingsFieldRow(c, func() {
 						size := tokenFontSize(c, t, a.settings.APIToken)
 						shown, whole := tokenShown(c, t, a.settings.APIToken)
-						width := tokenFieldWidth(c, t, shown, size)
+						// One row, as wide as every other field on the page, with the
+						// value grown to fill its inset; Copy and Regenerate wrap under
+						// it.
+						width := settingsCardContent
 						var changed bool
 						if whole {
 							changed = ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
