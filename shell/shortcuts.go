@@ -178,7 +178,7 @@ func shortcutRow(c *ui.Context, entry shortcutEntry) {
 	ui.Row(c).MinHeight(26).AlignItems(ui.Center).Gap(12).Children(func() {
 		ui.Text(c, entry.action).FontSize(sizeUI).TextColor(inkNavy).
 			Grow(1).MinWidth(0)
-		ui.Row(c).Shrink(0).Radius(radiusSmall).Border(1, hairlineStrong).
+		ui.Row(c).Shrink(0).Radius(radiusSmall).Border(1, outlineControl).
 			Padding(1, 7).Children(func() {
 			ui.Text(c, entry.keys).Font(fontMono).FontFeatures("tnum").
 				FontSize(sizeMonoSm).TextColor(inkSoft)

@@ -372,8 +372,9 @@ func uiThemeTokens() uiTokens {
 		applyPalette(dark)
 		for _, c := range []ui.Color{
 			windowBase, paper, paperSunken, paperRaised, paperCard, inkNavy, inkSoft,
-			hairline, hairlineStrong, routeBlue, routeBlueDeep, routeBlueDown,
+			hairline, hairlineStrong, outlineControl, routeBlue, routeBlueDeep, routeBlueDown,
 			moss, signalRed, amberInk, violet, shadowPopover,
+			edgeRail, edgeList, edgeEditor, fieldFill, fieldEdge, tintHover, tintChosen,
 		} {
 			tk.Colours = append(tk.Colours, uiHex(c))
 		}

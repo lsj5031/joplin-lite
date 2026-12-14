@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..7791aed
 --- /dev/null
 +++ b/ui/uicheck_debug.go
-@@ -0,0 +1,267 @@
+@@ -0,0 +1,271 @@
 +//go:build uicheck
 +
 +package ui
@@ -122,7 +122,7 @@ index 0000000..7791aed
 +				TextAlign:    alignName(e.ts.align),
 +				Cursor:       cursorName(e.cursor),
 +				Disabled:     e.accessDisabled,
-+				Scroll:       e.track != nil,
++				Scroll:       e.track != nil || e.flags&(flagScrollX|flagScrollY) != 0,
 +				Modal:        e.role == RoleDialog,
 +				Hidden:       e.hidden,
 +				Focused:      rt.focusFrom == e.id,
@@ -216,6 +216,10 @@ index 0000000..7791aed
 +		return "nwse"
 +	case CursorResizeNESW:
 +		return "nesw"
++	case CursorResizeColumn:
++		return "ew"
++	case CursorResizeRow:
++		return "ns"
 +	case CursorNotAllowed:
 +		return "not-allowed"
 +	}

@@ -465,18 +465,13 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 	field.Selection = routeBlueSoft.Alpha(0.35)
 	field.Border = ui.Transparent
 
-	fill := paperRaised.Alpha(0.24)
-	stroke := ui.RGBA(15, 29, 20, 0.13)
-	if darkPalette {
-		fill = ui.RGBA(255, 255, 255, 0.06)
-		stroke = ui.RGBA(255, 255, 255, 0.14)
-	}
+	fill, stroke := fieldFill, fieldEdge
 	var focused bool
 	box := ui.Box(c).Height(34).Grow(2).MinWidth(240).MaxWidth(420).Background(fill).
 		Material(glass.Glass{Style: glass.Regular, Tint: fill}).Radius(12)
 	box.Children(func() {
 		ui.Row(c).Fill().AlignItems(ui.Center).Gap(8).Padding(0, 10).Children(func() {
-			ui.Icon(c, iconSearch).Size(14, 14).TextColor(navyText).Shrink(0)
+			iconOnCap(c, iconSearch, 14, navyText)
 			// The placeholder names the scope, so a scoped search cannot look
 			// like it covered the whole vault.
 			placeholder := "Search all notes…"
@@ -766,7 +761,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 			}
 		})
 		ui.Column(c.Key("rail-body")).Grow(1).MinHeight(0).Children(func() {
-			ui.Scroll(c.Key("rail-scroll")).TrackScroll(&a.railScroll).Grow(1).Scrollbars(false).Padding(4, 8, 6, 8).Children(func() {
+			ui.Scroll(c.Key("rail-scroll")).TrackScroll(&a.railScroll).Grow(1).Scrollbars(false).Padding(4, 8, 4, 8).Children(func() {
 				ui.Column(c).Gap(1).Children(func() {
 					a.notebookSection(c, t)
 					// Tags follow the notebook tree instead of being pinned to the
@@ -1053,7 +1048,7 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 		}
 	})
 	if !renaming {
-		row.Label(nb.Title).Focusable()
+		row.Label(nb.Title).Tooltip(nb.Title).Focusable()
 		// The row takes the click itself, as the hand-built rail's did: the
 		// outline's list still moves its choice with the keys and Enter.
 		if row.Clicked() {
@@ -1072,7 +1067,7 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 		if chosen {
 			iconColor = inkNavy
 		}
-		ui.Icon(c, iconFolder).Size(13, 13).TextColor(iconColor).Shrink(0)
+		iconOnCap(c, iconFolder, 13, iconColor)
 		if renaming {
 			in := ui.TextInput(c.Key("inline-rename:notebook:"+id), &a.inlineRenameTitle).
 				Label("Inline rename").
@@ -1245,7 +1240,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 			iconColor = inkNavy
 		}
 		if rowIcon != nil {
-			ui.Icon(c, rowIcon).Size(13, 13).TextColor(iconColor).Shrink(0)
+			iconOnCap(c, rowIcon, 13, iconColor)
 		}
 		if renaming {
 			in := ui.TextInput(c.Key("inline-rename:"+key), &a.inlineRenameTitle).
@@ -1435,7 +1430,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 			choiceMenu(c, options, &a.sortOpen, "list-options", "List options", 220, func(opening bool) { a.sortMenu(c, opening) })
 		})
 		if n := a.selection.Len(); n > 1 {
-			ui.Row(c).Key("bulk-bar").Padding(2, 12, 6, 12).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Key("bulk-bar").Padding(4, 12, 4, 12).Gap(4).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf("%d selected", n)).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).
 					TextColor(violet).Grow(1)
 				move := iconButton(c, "bulk-move-button", iconMove, "Move selected notes", "Move selected notes…")
@@ -1813,7 +1808,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		}
 	})
 	hovered := row.Hovered()
-	row.Radius(radiusControl).Padding(0, 10, 0, 12)
+	row.Radius(radiusControl).Padding(0, 12, 0, 12)
 	var loadFlash float32
 	if a.lastLoadedCount > 0 && i >= a.loadedFrom {
 		stagger := time.Duration(min(i-a.loadedFrom, 10)) * 20 * time.Millisecond
@@ -1869,7 +1864,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 				}
 				square.Background(square.AnimateColor("fill", fill, motionHover))
 				if !done {
-					square.Border(1, hairlineStrong)
+					square.Border(1, outlineControl)
 				}
 				square.Children(func() {
 					if done {
@@ -2791,8 +2786,8 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 		var reveal bool
 		ui.Column(c).Width(480).Gap(8).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(4, 8).
-				Background(paperSunken).Border(1, hairlineStrong).Radius(radiusControl).Children(func() {
-				ui.Icon(c, iconSearch).Size(15, 15).TextColor(inkSoft).Shrink(0)
+				Background(paperSunken).Border(1, outlineControl).Radius(radiusControl).Children(func() {
+				iconOnCap(c, iconSearch, 15, inkSoft)
 				input = ui.TextInput(c.Key("palette-input"), &a.paletteQuery).
 					Placeholder("Type a note title or command…").
 					Label("Command palette search").
@@ -2867,7 +2862,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 							item.run()
 						}
 						row.Children(func() {
-							ui.Icon(c, item.icon).Size(14, 14).TextColor(inkSoft).Shrink(0)
+							iconOnCap(c, item.icon, 14, inkSoft)
 							lbl := ui.Text(c, item.title).FontSize(sizeUI).TextColor(inkNavy).SingleLine().Grow(1).MinWidth(0)
 							if chosen {
 								lbl.Bold()

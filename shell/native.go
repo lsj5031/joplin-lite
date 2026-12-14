@@ -2365,7 +2365,7 @@ func (a *nativeApp) dropboxSignIn(c *ui.Context, t *ui.Theme) {
 		ui.Text(c, "Waiting for Dropbox…").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 	case a.settingsDropboxConnected:
 		settingsFieldRow(c, func() {
-			ui.Icon(c, iconCheck).Size(13, 13).TextColor(routeBlue).Shrink(0)
+			iconOnCap(c, iconCheck, 13, routeBlue)
 			name := a.settingsDropboxAccount
 			if name == "" {
 				name = "your account"
@@ -2435,14 +2435,14 @@ func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 	trigger := sel.Trigger.Height(32).Padding(4, 10).Gap(8).Width(454).
 		AlignItems(ui.Center).Label("Sync target").Background(paperRaised).Radius(radiusControl)
 	if sel.Open() || sel.Trigger.Focused() {
-		trigger.Border(1, hairlineStrong)
+		trigger.Border(1, outlineControl)
 	} else {
 		trigger.Border(1, hairline)
 	}
 	trigger.Children(func() {
 		ui.Text(c, targetChoiceLabel(a.settings.Target)).FontSize(scaledText(c, 13)).TextColor(inkNavy).
 			Grow(1).MinWidth(0).SingleLine()
-		ui.Icon(c, iconChevronDown).Size(12, 12).TextColor(inkSoft).Shrink(0)
+		iconOnCap(c, iconChevronDown, 12, inkSoft)
 	})
 	sel.Popup(func(panel ui.Element) {
 		panel.Padding(4).Gap(2).Width(454).Background(paperRaised).
@@ -2457,7 +2457,7 @@ func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 				ui.Text(c, targetChoiceLabel(target)).FontSize(scaledText(c, 13)).TextColor(inkNavy).
 					Grow(1).MinWidth(0).SingleLine()
 				if target == a.settings.Target {
-					ui.Icon(c, iconCheck).Size(13, 13).TextColor(routeBlue).Shrink(0)
+					iconOnCap(c, iconCheck, 13, routeBlue)
 				}
 			})
 		}
@@ -2499,7 +2499,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 	a.pollDropbox(c)
 	a.modal(c, "settings", &a.settingsOpen, func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconSettings).Size(16, 16).TextColor(routeBlue)
+			iconOnCap(c, iconSettings, 16, routeBlue)
 			ui.Text(c, "Settings").FontSize(scaledText(c, 17)).Bold()
 		})
 		// The body takes the height the panel has left after the title, the

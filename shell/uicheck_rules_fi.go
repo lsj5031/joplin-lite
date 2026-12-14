@@ -311,7 +311,7 @@ func layoutEdge(res *uiRuleResult, t uiTree) {
 // layoutEmptyState: every list and pane has a designed empty state with one
 // line and one action. A list or scroll area that paints no text anywhere
 // inside it is a blank area.
-func layoutEmptyState(res *uiRuleResult, t uiTree) {
+func layoutEmptyState(res *uiRuleResult, t uiTree, kids map[uint64][]int) {
 	var capW = newCapWriter(res, t, "layout/empty-state")
 	for _, n := range t.Nodes {
 		if n.Role != "list" && !n.Scroll {
@@ -322,11 +322,10 @@ func layoutEmptyState(res *uiRuleResult, t uiTree) {
 		}
 		blank := !uiText(n)
 		if blank {
-			for _, c := range uiChildren(t.Nodes, n.ID) {
-				if uiText(t.Nodes[c]) && uiShown(t.Nodes[c]) {
-					blank = false
-					break
-				}
+			// Text anywhere under the list counts: a row keeps its label one
+			// level deeper than the list itself.
+			if _, ok := uiDescText(t.Nodes, kids, n.ID); ok {
+				blank = false
 			}
 		}
 		if blank {
@@ -654,10 +653,11 @@ func copyVerbConsistent(res *uiRuleResult, trees []uiTree) {
 // runUIRulesFI runs the rules of groups F to I over every tree.
 func runUIRulesFI(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 	for _, t := range trees {
+		kids := uiKids(t.Nodes)
 		layoutOverlap(res, t)
 		layoutSpill(res, t)
 		layoutEdge(res, t)
-		layoutEmptyState(res, t)
+		layoutEmptyState(res, t, kids)
 		copySentenceCase(res, t)
 		copyNoTruncatedButton(res, t)
 		copyJargon(res, t)

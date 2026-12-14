@@ -316,7 +316,8 @@ func rulePaneInner(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uin
 }
 
 // space/row-height: rows of one list share one height. A child that carries
-// wrapped text is left out.
+// wrapped text is left out. Only the children of a list, or rows that share a
+// key prefix, are rows: a dialog's label, field and button are not.
 func ruleRowHeight(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	for _, parent := range t.Nodes {
@@ -324,7 +325,8 @@ func ruleRowHeight(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uin
 		if len(list) < 3 {
 			continue
 		}
-		var rows []uiNode
+		isList := parent.Role == "list" || parent.Role == "listbox"
+		groups := map[string][]uiNode{}
 		for _, i := range list {
 			n := t.Nodes[i]
 			if !uiShown(n) || uiText(n) || n.H <= 0 {
@@ -339,21 +341,40 @@ func ruleRowHeight(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uin
 					wrapped = true
 				}
 			}
-			if !wrapped {
-				rows = append(rows, n)
+			if wrapped {
+				continue
 			}
+			key := uiRowPrefix(n.Key)
+			if isList {
+				key = ""
+			}
+			if key == "" && !isList {
+				continue
+			}
+			groups[key] = append(groups[key], n)
 		}
-		if len(rows) < 3 {
-			continue
-		}
-		median := uiMedianHeight(rows)
-		for _, n := range rows {
-			if float32(math.Abs(float64(n.H-median))) >= 1 {
-				uiFail(res, t, "space/row-height", uiName(n),
-					fmt.Sprintf("row height %s, others %s", uiFmt(n.H), uiFmt(median)), "1px", &c)
+		for _, rows := range groups {
+			if len(rows) < 3 {
+				continue
+			}
+			median := uiMedianHeight(rows)
+			for _, n := range rows {
+				if float32(math.Abs(float64(n.H-median))) >= 1 {
+					uiFail(res, t, "space/row-height", uiName(n),
+						fmt.Sprintf("row height %s, others %s", uiFmt(n.H), uiFmt(median)), "1px", &c)
+				}
 			}
 		}
 	}
+}
+
+// uiRowPrefix is a key up to its last colon: "palette:note:5b4a" gives
+// "palette:note:". Rows of one list share it; a dialog's children do not.
+func uiRowPrefix(key string) string {
+	if i := strings.LastIndexByte(key, ':'); i > 0 {
+		return key[:i+1]
+	}
+	return ""
 }
 
 func uiMedianHeight(rows []uiNode) float32 {

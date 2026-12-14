@@ -39,6 +39,20 @@ var (
 	hairline       = ui.Hex("#DCE3D6")
 	hairlineStrong = ui.Hex("#A8B69F")
 
+	// outlineControl is the edge a control draws: at least 3:1 against the
+	// surface it sits on, in both palettes. Separators stay on the quiet
+	// hairline; a field or a button edge is not decoration.
+	outlineControl = ui.Hex("#748569")
+
+	// The card edges and the tints that used to be written inline.
+	edgeRail   = ui.RGBA(15, 29, 20, 0.06)    // rail card edge, light
+	edgeList   = ui.RGBA(15, 29, 20, 0.07)    // list card edge, light
+	edgeEditor = ui.RGBA(15, 29, 20, 0.08)    // editor card edge, light
+	fieldFill  = paperRaised.Alpha(0.24)      // search field fill, light
+	fieldEdge  = ui.RGBA(15, 29, 20, 0.13)    // search field edge, light
+	tintHover  = ui.RGBA(255, 255, 255, 0.07) // hover fill, dark
+	tintChosen = ui.RGBA(255, 255, 255, 0.05) // chosen fill, dark
+
 	navyDeep = paperRaised
 	navyLine = hairline
 	navyText = inkSoft
@@ -75,6 +89,9 @@ func applyPalette(dark bool) {
 		inkSoft = ui.Hex("#AFBAA5")
 		hairline = ui.Hex("#364130")
 		hairlineStrong = ui.Hex("#67765C")
+		outlineControl = ui.Hex("#71826A")
+		fieldFill = ui.RGBA(255, 255, 255, 0.06)
+		fieldEdge = ui.RGBA(255, 255, 255, 0.14)
 		navyDeep = paperRaised
 		navyLine = hairline
 		navyText = inkSoft
@@ -101,6 +118,9 @@ func applyPalette(dark bool) {
 	inkSoft = ui.Hex("#566450")
 	hairline = ui.Hex("#DCE3D6")
 	hairlineStrong = ui.Hex("#A8B69F")
+	outlineControl = ui.Hex("#748569")
+	fieldFill = paperRaised.Alpha(0.24)
+	fieldEdge = ui.RGBA(15, 29, 20, 0.13)
 	navyDeep = paperRaised
 	navyLine = hairline
 	navyText = inkSoft
@@ -154,6 +174,7 @@ func applyDesignPreferences(c *ui.Context) {
 		inkSoft = inkSoft.Mix(inkNavy, 0.4)
 		hairline = hairline.Mix(inkNavy, 0.45)
 		hairlineStrong = hairlineStrong.Mix(inkNavy, 0.45)
+		outlineControl = outlineControl.Mix(inkNavy, 0.45)
 		navyLine, navyText = hairline, inkSoft
 	}
 }
@@ -262,7 +283,7 @@ func designTheme() *ui.Theme {
 	t.Surface = paperRaised
 	t.SurfaceHover = paperSunken
 	t.SurfacePressed = hairline
-	t.Border = hairline
+	t.Border = outlineControl
 	t.Text = inkNavy
 	t.TextMuted = inkSoft
 	t.Accent = violet
@@ -411,6 +432,16 @@ func (a *nativeApp) confirmDialog(c *ui.Context, key string, theme func() *ui.Th
 	return chosen
 }
 
+// iconOnCap places an icon on the letters' middle rather than the box's: a
+// centred line box carries descender space, so its cap middle sits about 3px
+// above the box middle. The column holds the icon at its top, and the row's
+// own centring lifts it by that 3px.
+func iconOnCap(c *ui.Context, icon *ui.SVG, size float32, ink ui.Color) ui.Element {
+	return ui.Column(c).Height(size + 6).Shrink(0).Justify(ui.Start).Children(func() {
+		ui.Icon(c, icon).Size(size, size).TextColor(ink)
+	})
+}
+
 // iconButton uses the shared toolbar hover and pressed fills behind the icon.
 func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string) ui.Element {
 	return iconButtonInk(c, key, icon, inkNavy, label, tip)
@@ -421,14 +452,18 @@ func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string) ui.E
 // its shape at a quiet color instead of fading into the surface.
 func iconButtonInk(c *ui.Context, key string, icon *ui.SVG, ink ui.Color, label, tip string) ui.Element {
 	btn := chromeButton(c.Key(key), "").Size(28, 28).Padding(0).Label(label).Tooltip(tip)
-	btn.Children(func() { ui.Icon(c, icon).Size(15, 15).TextColor(ink) })
+	// The icon sits on the letters' middle, not the box's: a centred line box
+	// carries descender space, so its cap middle is about 3px above the box
+	// middle. A 21px column holds the 15px icon at its top, and the column's
+	// own centring lifts the icon by the 3px the cap sits high.
+	btn.Children(func() { iconOnCap(c, icon, 15, ink) })
 	return btn
 }
 
 func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
 	btn := chromeButton(c.Key(key), "").MinHeight(28).Padding(4, 9).Gap(5).Label(label).Tooltip(tip)
 	btn.Children(func() {
-		ui.Icon(c, icon).Size(13, 13).Shrink(0)
+		iconOnCap(c, icon, 13, inkNavy)
 		ui.Text(c, text).SingleLine().MinWidth(0).Shrink(1)
 	})
 	return btn
@@ -450,7 +485,7 @@ func railCard(p ui.Element) ui.Element {
 	if darkPalette {
 		return cardShell(p).Background(railSurface()).Border(1, hairline.Alpha(0.75))
 	}
-	return cardShell(p).Background(listSurface()).Border(1, ui.RGBA(15, 29, 20, 0.06))
+	return cardShell(p).Background(listSurface()).Border(1, edgeRail)
 }
 
 // listCard is the note list: paper, a fine edge and the soft shadow Kero gives
@@ -462,7 +497,7 @@ func listCard(p ui.Element) ui.Element {
 			Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.30)).
 			Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.22))
 	}
-	return p.Border(1, ui.RGBA(15, 29, 20, 0.07)).
+	return p.Border(1, edgeList).
 		Shadow(0, 1, 2, 0, ui.RGBA(15, 29, 20, 0.05)).
 		Shadow(0, 3, 10, 0, ui.RGBA(15, 29, 20, 0.06))
 }
@@ -482,7 +517,7 @@ func editorCard(p ui.Element) ui.Element {
 			Shadow(0, 2, 4, 0, ui.RGBA(0, 0, 0, 0.34)).
 			Shadow(0, 8, 22, 0, ui.RGBA(0, 0, 0, 0.24))
 	}
-	return p.Border(1, ui.RGBA(15, 29, 20, 0.08)).
+	return p.Border(1, edgeEditor).
 		Shadow(0, 1, 2, 0, ui.RGBA(15, 29, 20, 0.05)).
 		Shadow(0, 5, 18, 0, ui.RGBA(15, 29, 20, 0.08))
 }
@@ -575,7 +610,7 @@ func contextPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip strin
 	if btn.Hovered() || btn.Pressed() {
 		base = navigationTint().Alpha(0.55)
 		if darkPalette {
-			base = ui.RGBA(255, 255, 255, 0.07)
+			base = tintHover
 		}
 	}
 	btn.Background(btn.AnimateColor("bg", base, motionHover))
@@ -585,7 +620,7 @@ func contextPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip strin
 	}
 	ink = btn.AnimateColor("ink", ink, motionHover)
 	btn.Children(func() {
-		ui.Icon(c, icon).Size(12, 12).TextColor(ink).Shrink(0)
+		iconOnCap(c, icon, 12, ink)
 		ui.Text(c, text).FontSize(sizeSmall).TextColor(ink).SingleLine().MinWidth(0).Shrink(1)
 	})
 	return btn
@@ -596,7 +631,7 @@ func contextPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip strin
 func footerAction(c *ui.Context, text, tip string) ui.Element {
 	return actionButton(c, text).Label(text).Tooltip(tip).
 		Padding(3, 8).Radius(radiusControl).
-		Border(1, hairlineStrong)
+		Border(1, outlineControl)
 }
 
 // chosenPill styles a row that is chosen in its pane. strong is the pane the
@@ -619,7 +654,7 @@ func chosenPill(row ui.Element, chosen, strong, hovered bool) ui.Element {
 	} else if chosen {
 		base = inkNavy.Alpha(0.07)
 		if darkPalette {
-			base = ui.RGBA(255, 255, 255, 0.05)
+			base = tintChosen
 		}
 	} else if hovered {
 		if darkPalette {
