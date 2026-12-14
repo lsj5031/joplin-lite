@@ -2281,7 +2281,7 @@ func (a *nativeApp) dropboxSignIn(c *ui.Context, t *ui.Theme) {
 	case a.settingsDropboxBusy:
 		ui.Text(c, "Waiting for Dropbox…").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 	case a.settingsDropboxConnected:
-		ui.Row(c).Width(454).Gap(8).AlignItems(ui.Center).Children(func() {
+		settingsFieldRow(c, func() {
 			ui.Icon(c, iconCheck).Size(13, 13).TextColor(routeBlue).Shrink(0)
 			name := a.settingsDropboxAccount
 			if name == "" {
@@ -2289,14 +2289,16 @@ func (a *nativeApp) dropboxSignIn(c *ui.Context, t *ui.Theme) {
 			}
 			ui.Text(c, "Connected as "+name).FontSize(scaledText(c, 12)).TextColor(inkNavy).
 				Grow(1).MinWidth(0).SingleLine()
+		}, func() {
 			if actionButton(c, "Disconnect").Label("Disconnect Dropbox").Clicked() {
 				a.disconnectDropbox()
 			}
 		})
 	default:
-		ui.Row(c).Width(454).Gap(8).AlignItems(ui.Center).Children(func() {
+		settingsFieldRow(c, func() {
 			ui.Text(c, "Not connected").Grow(1).MinWidth(0).FontSize(scaledText(c, 12)).
 				TextColor(t.TextMuted)
+		}, func() {
 			if actionButton(c, "Connect").Label("Connect Dropbox").Clicked() {
 				a.connectDropbox()
 			}
@@ -2400,15 +2402,14 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 			ui.Icon(c, iconSettings).Size(16, 16).TextColor(routeBlue)
 			ui.Text(c, "Settings").FontSize(scaledText(c, 17)).Bold()
 		})
-		_, height := c.Size()
-		// The title, the error line and the actions take about 170 DIP; the
-		// fields get the rest and scroll past that, so a short window still
-		// ends on a whole field instead of slicing one at the fold.
-		ui.Scroll(c.Key("settings-fields")).Width(480).MaxHeight(max(120, height-170)).Children(func() {
-			ui.Column(c).Gap(8).Children(func() {
+		// The body takes the height the panel has left after the title, the
+		// error line and the actions: the dialog caps its own height, and this
+		// scroll gives up height first, so a short window scrolls its fields
+		// rather than squeezing a card's helper line past the card's edge.
+		ui.Scroll(c.Key("settings-fields")).Width(480).Shrink(1).Children(func() {
+			ui.Column(c).Gap(8).Shrink(0).Children(func() {
 				// Group 1: Appearance, with each track named above it.
-				ui.Column(c).Width(476).Padding(8, 10).Gap(6).
-					Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
+				settingsCard(c, 6, func() {
 					ui.Text(c, "Appearance").FontSize(scaledText(c, 12)).Bold()
 					label(c, "Theme")
 					appearancePick := 0
@@ -2424,8 +2425,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 
 				// Group 2: Synchronization on its own, so its target is not read
 				// as a third appearance choice.
-				ui.Column(c).Width(476).Padding(8, 10).Gap(6).
-					Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
+				settingsCard(c, 6, func() {
 					ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold()
 					label(c, "Sync target")
 
@@ -2516,8 +2516,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				// Encryption only matters once items leave this device; a local-only
 				// vault should not be asked for a master password.
 				if a.settings.Target != targetOff {
-					ui.Column(c).Width(476).Padding(8, 10).Gap(5).
-						Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
+					settingsCard(c, 5, func() {
 						ui.Text(c, "Master password (E2EE)").FontSize(scaledText(c, 12)).Bold()
 						master := ui.TextInput(c.Key("settings-e2ee"), &a.settings.MasterPassword).
 							Placeholder("Leave empty when E2EE is off").
@@ -2532,15 +2531,19 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				}
 
 				// Group 3: Web Clipper Token
-				ui.Column(c).Width(476).Padding(8, 10).Gap(5).
-					Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Children(func() {
+				settingsCard(c, 5, func() {
 					ui.Text(c, "Clipper token").FontSize(scaledText(c, 12)).Bold()
-					ui.Row(c).Width(454).Gap(6).AlignItems(ui.Center).Children(func() {
-						if ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
-							Label("Clipper API token").Grow(1).MinWidth(0).Changed() {
+					settingsFieldRow(c, func() {
+						field := ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
+							Label("Clipper API token").Font(fontMono).
+							FontSize(tokenFontSize(c, a.settings.APIToken)).
+							Grow(1).MinWidth(tokenFieldWidth(c, a.settings.APIToken))
+						if field.Changed() {
 							a.settingsCopied = false
 						}
-						copyToken := actionButton(c, "Copy").Label("Copy clipper token").Tooltip("Copy the token to the clipboard")
+					}, func() {
+						copyToken := actionButton(c, "Copy").Label("Copy clipper token").
+							Tooltip("Copy the token to the clipboard")
 						copyToken.Disabled(strings.TrimSpace(a.settings.APIToken) == "")
 						if copyToken.Clicked() && a.settings.APIToken != "" {
 							c.Services().WriteClipboard(a.settings.APIToken)

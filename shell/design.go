@@ -681,6 +681,71 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 	return track.Changed()
 }
 
+// The settings dialog's cards: 476 DIP wide with 10 DIP of horizontal padding,
+// and the 454 DIP their rows sit in.
+const (
+	settingsCardWidth   = float32(476)
+	settingsCardContent = float32(454)
+)
+
+// settingsCard is one card of the settings dialog. The card's height follows
+// its content and it never shrinks, so a helper line that wraps to a second or
+// third line stays inside the same bottom padding as every other card.
+func settingsCard(c *ui.Context, gap float32, fn func()) ui.Element {
+	card := ui.Column(c).Width(settingsCardWidth).Padding(8, 10).Gap(gap).
+		Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Shrink(0)
+	card.Children(fn)
+	return card
+}
+
+// settingsFieldRow is a settings row that can carry trailing buttons, and the
+// one place that decides how a field and its buttons share a row. The buttons
+// travel as one group: beside the field when both fit, under it together when
+// the field needs the whole line, so no button is squeezed and no value loses
+// room to them. With no actions, the field has the row.
+func settingsFieldRow(c *ui.Context, field, actions func()) ui.Element {
+	row := ui.Row(c).Width(settingsCardContent).Gap(8).GapY(6).Wrap().AlignItems(ui.Center)
+	row.Children(func() {
+		field()
+		if actions != nil {
+			buttons := ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center)
+			buttons.Children(actions)
+		}
+	})
+	return row
+}
+
+// tokenFieldPadding is the room the field's own padding and caret take inside
+// its box, so the value itself gets the rest.
+const tokenFieldPadding = float32(20)
+
+// tokenFontSize is the size the clipper token shows at: the mono size, stepped
+// down only as far as the field needs for the whole value to fit one row, so a
+// 64-character token ends in its last character instead of a cut. It stops at
+// three quarters of the mono size, where a longer value scrolls under the
+// caret again.
+func tokenFontSize(c *ui.Context, token string) float32 {
+	floor := max(float32(9), sizeMono*0.75)
+	size := sizeMono
+	for size > floor {
+		if w, _ := c.MeasureText(0, ui.Span{Text: token, Font: fontMono, Size: size}); w <= settingsCardContent-tokenFieldPadding {
+			break
+		}
+		size -= 0.5
+	}
+	return size
+}
+
+// tokenFieldWidth is the room the clipper token needs to show whole: its width
+// in the mono face plus the field's inner padding, kept between a readable
+// minimum and one whole row. A long token therefore takes its row and wraps
+// Copy and Regenerate under it; a short one shares the row with them.
+func tokenFieldWidth(c *ui.Context, token string) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: token, Font: fontMono, Size: tokenFontSize(c, token)})
+	w += tokenFieldPadding
+	return min(max(w, settingsCardContent/3), settingsCardContent)
+}
+
 // label renders a quiet 12px sentence-case section heading (DESIGN.md).
 func label(c *ui.Context, text string) ui.Element {
 	return labelOn(c, text, inkSoft)
