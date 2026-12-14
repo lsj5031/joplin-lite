@@ -1,0 +1,706 @@
+//go:build uicheck
+
+package main
+
+import (
+	"fmt"
+	"runtime"
+	"strings"
+)
+
+// The rules of groups F to I of uicheck-rules.md: layout robustness, states,
+// motion and copy. Each one reads the layout tree the harness captured and
+// adds a finding only where a number it can compute breaks the number in the
+// file. A rule that needs something the tree does not hold is marked
+// unmeasured with the reason, never guessed.
+
+// uiFiCap is how many findings one rule may print for one tree, so a
+// single noisy rule cannot drown the report.
+const uiFiCap = 40
+
+// uiCap collects one rule's findings for one tree and flushes at most
+// uiFiCap of them, saying in the last one how many were dropped.
+type uiCapWriter struct {
+	res   *uiRuleResult
+	tree  uiTree
+	rule  string
+	items []uiFinding
+}
+
+func (w *uiCapWriter) add(node, measured, threshold string) {
+	var tmp uiRuleResult
+	uiAdd(&tmp, w.tree, w.rule, node, measured, threshold)
+	w.items = append(w.items, tmp.Findings[0])
+}
+
+func (w *uiCapWriter) flush() {
+	if len(w.items) == 0 {
+		return
+	}
+	total := len(w.items)
+	if total > uiFiCap {
+		w.items = w.items[:uiFiCap]
+		w.items[uiFiCap-1].Measured += fmt.Sprintf(" (%d of %d shown)", uiFiCap, total)
+	}
+	w.res.Findings = append(w.res.Findings, w.items...)
+}
+
+func newCapWriter(res *uiRuleResult, t uiTree, rule string) *uiCapWriter {
+	return &uiCapWriter{res: res, tree: t, rule: rule}
+}
+
+// --- geometry ---------------------------------------------------------------
+
+func uiMax(a, b float32) float32 {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func uiMin(a, b float32) float32 {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+// uiContentBox is a node's content box: its rect less its border and padding.
+func uiContentBox(n uiNode) (x, y, w, h float32) {
+	x = n.X + n.Border[3] + n.Pad[3]
+	y = n.Y + n.Border[0] + n.Pad[0]
+	w = n.W - n.Border[1] - n.Border[3] - n.Pad[1] - n.Pad[3]
+	h = n.H - n.Border[0] - n.Border[2] - n.Pad[0] - n.Pad[2]
+	if w < 0 {
+		w = 0
+	}
+	if h < 0 {
+		h = 0
+	}
+	return x, y, w, h
+}
+
+// uiOverlapArea is how many square DIPs two boxes share.
+func uiOverlapArea(a, b uiNode) float32 {
+	x1 := uiMax(a.X, b.X)
+	y1 := uiMax(a.Y, b.Y)
+	x2 := uiMin(a.X+a.W, b.X+b.W)
+	y2 := uiMin(a.Y+a.H, b.Y+b.H)
+	if x2 <= x1 || y2 <= y1 {
+		return 0
+	}
+	return (x2 - x1) * (y2 - y1)
+}
+
+// uiAncestor reports whether one node sits inside another.
+func uiAncestor(nodes []uiNode, idx map[uint64]int, child, parent uint64) bool {
+	for n := nodes[idx[child]]; ; {
+		if n.Parent == parent {
+			return true
+		}
+		p, ok := idx[n.Parent]
+		if !ok || p == idx[n.ID] {
+			return false
+		}
+		n = nodes[p]
+	}
+}
+
+// uiInScroll reports whether a node or one of its ancestors scrolls.
+func uiInScroll(nodes []uiNode, idx map[uint64]int, i int) bool {
+	for n := nodes[i]; ; {
+		if n.Scroll {
+			return true
+		}
+		p, ok := idx[n.Parent]
+		if !ok || p == i {
+			return false
+		}
+		n, i = nodes[p], p
+	}
+}
+
+// uiSurface is the nearest surface a text paints on: its own opaque
+// background or the nearest ancestor's. Two texts on different surfaces sit on
+// different panels, one over the other, which is a panel on a pane, not text
+// on text. Two texts on one surface that share a box are the bug the rule is
+// about.
+func uiSurface(nodes []uiNode, idx map[uint64]int, i int) uint64 {
+	for n := nodes[i]; ; {
+		if n.Background != "" {
+			if _, _, _, alpha, ok := uiRGBA(n.Background); ok && alpha >= 250 {
+				return n.ID
+			}
+		}
+		p, ok := idx[n.Parent]
+		if !ok || p == i {
+			return 0
+		}
+		i = p
+		n = nodes[p]
+	}
+}
+
+// uiIsPopup reports whether a node lays itself out of the flow by design: a
+// menu, a dialog or a tooltip floats over the rest of the window.
+func uiIsPopup(n uiNode) bool {
+	switch n.Role {
+	case "dialog", "popup", "popuptooltip", "tooltip", "popupbutton":
+		return true
+	}
+	return false
+}
+
+// --- F. Layout robustness ---------------------------------------------------
+
+// uiTextOverlaps adds one finding for every pair of painted text boxes that
+// share ink. It is the body of layout/overlap, and part of layout/min-window,
+// layout/long-text and layout/text-scale.
+func uiTextOverlaps(res *uiRuleResult, t uiTree, rule string) {
+	idx := uiIndex(t.Nodes)
+	var capW = newCapWriter(res, t, rule)
+	var text []int
+	for i, n := range t.Nodes {
+		if uiText(n) && uiShown(n) && n.W > 0.5 && n.H > 0.5 {
+			text = append(text, i)
+		}
+	}
+	for a := 0; a < len(text); a++ {
+		for b := a + 1; b < len(text); b++ {
+			na, nb := t.Nodes[text[a]], t.Nodes[text[b]]
+			if uiAncestor(t.Nodes, idx, na.ID, nb.ID) || uiAncestor(t.Nodes, idx, nb.ID, na.ID) {
+				continue
+			}
+			// A dialog or popup covers what is under it: the text behind
+			// the panel is not text over text, so only compare within one
+			// layer.
+			if na.Overlay != nb.Overlay {
+				continue
+			}
+			area := uiOverlapArea(na, nb)
+			if area <= 1 {
+				continue
+			}
+			// Text on two surfaces is one panel over another, not text
+			// over text.
+			if uiSurface(t.Nodes, idx, text[a]) != uiSurface(t.Nodes, idx, text[b]) {
+				continue
+			}
+			capW.add(uiName(na),
+				fmt.Sprintf("overlaps %s over %s DIPs", uiName(nb), uiFmt(area)),
+				"any intersection")
+		}
+	}
+	capW.flush()
+}
+
+// uiClippedText adds one finding for every text cut with no ellipsis: the
+// silent clip the rules file calls data loss.
+func uiClippedText(res *uiRuleResult, t uiTree, rule string) {
+	var capW = newCapWriter(res, t, rule)
+	for _, n := range t.Nodes {
+		if !uiText(n) || !uiShown(n) {
+			continue
+		}
+		if n.Truncated && n.Ellipsis == "" {
+			capW.add(uiName(n), "cut with no ellipsis", "text is cut with no ellipsis")
+		}
+	}
+	capW.flush()
+}
+
+// uiSidewaysScroll adds one finding for a scroll container whose children run
+// past it on the x axis.
+func uiSidewaysScroll(res *uiRuleResult, t uiTree, rule string) {
+	var capW = newCapWriter(res, t, rule)
+	for _, n := range t.Nodes {
+		if !n.Scroll {
+			continue
+		}
+		for _, c := range uiChildren(t.Nodes, n.ID) {
+			child := t.Nodes[c]
+			if !uiShown(child) || uiIsPopup(child) {
+				continue
+			}
+			if over := child.X + child.W - (n.X + n.W); over > 1 {
+				capW.add(uiName(n), fmt.Sprintf("child %s runs %s DIPs past the box", uiName(child), uiFmt(over)), "scrolls sideways")
+			}
+		}
+	}
+	capW.flush()
+}
+
+// layoutOverlap: no two painted text boxes intersect.
+func layoutOverlap(res *uiRuleResult, t uiTree) {
+	uiTextOverlaps(res, t, "layout/overlap")
+}
+
+// layoutSpill: no child rect escapes its parent's content box, outside a
+// declared scroll area. A popup floats by design and is left out.
+func layoutSpill(res *uiRuleResult, t uiTree) {
+	idx := uiIndex(t.Nodes)
+	var capW = newCapWriter(res, t, "layout/spill")
+	for i, n := range t.Nodes {
+		p, ok := idx[n.Parent]
+		if !ok || p == i {
+			continue
+		}
+		if !uiShown(n) || uiIsPopup(n) || uiInScroll(t.Nodes, idx, i) {
+			continue
+		}
+		px, py, pw, ph := uiContentBox(t.Nodes[p])
+		right, bottom := px+pw, py+ph
+		var over string
+		switch {
+		case n.X < px-0.5:
+			over = fmt.Sprintf("left by %s", uiFmt(px-n.X))
+		case n.Y < py-0.5:
+			over = fmt.Sprintf("top by %s", uiFmt(py-n.Y))
+		case n.X+n.W > right+0.5:
+			over = fmt.Sprintf("right by %s", uiFmt(n.X+n.W-right))
+		case n.Y+n.H > bottom+0.5:
+			over = fmt.Sprintf("bottom by %s", uiFmt(n.Y+n.H-bottom))
+		}
+		if over != "" {
+			capW.add(uiName(n), "escapes "+uiName(t.Nodes[p])+" "+over, "one does")
+		}
+	}
+	capW.flush()
+}
+
+// layoutEdge: no surface stops 2-32px short of the window edge. Only the
+// outermost painted surfaces count; a card inside a card is not an edge.
+func layoutEdge(res *uiRuleResult, t uiTree) {
+	idx := uiIndex(t.Nodes)
+	var capW = newCapWriter(res, t, "layout/edge")
+	for i, n := range t.Nodes {
+		if n.Background == "" || !uiShown(n) || n.W <= 0 || n.H <= 0 {
+			continue
+		}
+		inner := false
+		for p, ok := idx[n.Parent]; ok && p != i; p, ok = idx[t.Nodes[p].Parent] {
+			if t.Nodes[p].Background != "" {
+				inner = true
+				break
+			}
+			if pp, ok2 := idx[t.Nodes[p].Parent]; !ok2 || pp == p {
+				break
+			}
+		}
+		if inner {
+			continue
+		}
+		edges := []struct {
+			name string
+			gap  float32
+		}{
+			{"left", n.X},
+			{"top", n.Y},
+			{"right", t.Width - (n.X + n.W)},
+			{"bottom", t.Height - (n.Y + n.H)},
+		}
+		for _, e := range edges {
+			if e.gap >= 2 && e.gap <= 32 {
+				capW.add(uiName(n), fmt.Sprintf("%s edge stops %s DIPs short", e.name, uiFmt(e.gap)), "a sliver of background shows")
+			}
+		}
+	}
+	capW.flush()
+}
+
+// layoutEmptyState: every list and pane has a designed empty state with one
+// line and one action. A list or scroll area that paints no text anywhere
+// inside it is a blank area.
+func layoutEmptyState(res *uiRuleResult, t uiTree) {
+	var capW = newCapWriter(res, t, "layout/empty-state")
+	for _, n := range t.Nodes {
+		if n.Role != "list" && !n.Scroll {
+			continue
+		}
+		if !uiShown(n) || n.W <= 0 || n.H <= 0 {
+			continue
+		}
+		blank := !uiText(n)
+		if blank {
+			for _, c := range uiChildren(t.Nodes, n.ID) {
+				if uiText(t.Nodes[c]) && uiShown(t.Nodes[c]) {
+					blank = false
+					break
+				}
+			}
+		}
+		if blank {
+			capW.add(uiName(n), fmt.Sprintf("%sx%s with no text", uiFmt(n.W), uiFmt(n.H)), "a blank area")
+		}
+	}
+	capW.flush()
+}
+
+// layoutMinWindow: at 900x600 nothing overlaps, clips or scrolls sideways.
+func layoutMinWindow(res *uiRuleResult, t uiTree) {
+	uiTextOverlaps(res, t, "layout/min-window")
+	uiClippedText(res, t, "layout/min-window")
+	uiSidewaysScroll(res, t, "layout/min-window")
+}
+
+// layoutLongText: with 200-character names, no rule above breaks. The word
+// "above" is the overlap, clip and sideways checks of groups A to F that a
+// tree can show; the spacing rules are measured on this view too, by the
+// rules that read every tree.
+func layoutLongText(res *uiRuleResult, t uiTree) {
+	uiTextOverlaps(res, t, "layout/long-text")
+	uiClippedText(res, t, "layout/long-text")
+	uiSidewaysScroll(res, t, "layout/long-text")
+}
+
+// layoutTextScale: at 125% text size, nothing clips or overlaps.
+func layoutTextScale(res *uiRuleResult, t uiTree) {
+	uiTextOverlaps(res, t, "layout/text-scale")
+	uiClippedText(res, t, "layout/text-scale")
+}
+
+// --- G. States and consistency ---------------------------------------------
+
+// stateErrorPlace: errors appear next to their cause, not only in the footer.
+// The harness reads the one view that carries an error: a message that shows
+// in the bottom band of the window alone is placed in the footer.
+func stateErrorPlace(res *uiRuleResult, t uiTree) {
+	var capW = newCapWriter(res, t, "state/error-place")
+	band := t.Height * 0.85
+	for _, n := range t.Nodes {
+		if !uiText(n) || !uiShown(n) {
+			continue
+		}
+		low := strings.ToLower(n.Text)
+		bad := strings.Contains(low, "fail") || strings.Contains(low, "error") ||
+			strings.Contains(low, "invalid") || strings.Contains(low, "refused") ||
+			strings.Contains(low, "unauthor")
+		if !bad {
+			continue
+		}
+		if n.Y >= band {
+			capW.add(uiName(n), fmt.Sprintf("only at y=%s of %s", uiFmt(n.Y), uiFmt(t.Height)), "footer only")
+		}
+	}
+	capW.flush()
+}
+
+// --- H. Motion and feedback -------------------------------------------------
+
+// motionFirstPaint: the first frame shows the three panes, no empty flash.
+// The check: three large surfaces, and text in each third of the window.
+func motionFirstPaint(res *uiRuleResult, t uiTree) {
+	var capW = newCapWriter(res, t, "motion/first-paint")
+	surfaces := 0
+	for _, n := range t.Nodes {
+		if n.Background != "" && n.W >= 180 && n.H >= 180 && uiShown(n) {
+			surfaces++
+		}
+	}
+	if surfaces < 3 {
+		capW.add("window", fmt.Sprintf("%d large surfaces", surfaces), "three panes")
+	}
+	thirds := [3]bool{}
+	for _, n := range t.Nodes {
+		if !uiText(n) || !uiShown(n) {
+			continue
+		}
+		switch {
+		case n.X < t.Width/3:
+			thirds[0] = true
+		case n.X < 2*t.Width/3:
+			thirds[1] = true
+		default:
+			thirds[2] = true
+		}
+	}
+	for i, has := range thirds {
+		if !has {
+			capW.add("window", fmt.Sprintf("no text in third %d", i+1), "three panes")
+		}
+	}
+	capW.flush()
+}
+
+// motionDuration: transitions stay between 80ms and 250ms.
+func motionDuration(res *uiRuleResult, tokens uiTokens) {
+	for _, ms := range tokens.Motion {
+		if ms < 80 || ms > 250 {
+			uiAdd(res, uiTree{View: "tokens", Size: "-", Theme: "-"}, "motion/duration",
+				"motion token", fmt.Sprintf("%.0fms", ms), "80-250ms")
+		}
+	}
+}
+
+// --- I. Copy ----------------------------------------------------------------
+
+// uiProperNouns is the copy that is allowed a capital inside a sentence: the
+// app's own name and the names of the things it syncs with.
+var uiProperNouns = map[string]bool{
+	"Joplin": true, "Lite": true, "Dropbox": true, "Nextcloud": true,
+	"WebDAV": true, "Markdown": true, "JEX": true, "S3": true, "API": true,
+	"Ada": true, "Lovelace": true,
+}
+
+// uiCapWords returns the words of s that start with a capital letter.
+func uiCapWords(s string) []string {
+	var out []string
+	for _, w := range strings.Fields(s) {
+		w = strings.Trim(w, "….,:/()[]\"'!?*`")
+		if w == "" {
+			continue
+		}
+		r := []rune(w)
+		if r[0] >= 'A' && r[0] <= 'Z' {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// uiTitleCase reports whether a label is Title Case: two or more words that
+// start with a capital, past the first word and the proper nouns, or every
+// word of a two-word label capitalised.
+func uiTitleCase(s string) bool {
+	words := strings.Fields(s)
+	caps, counted := 0, 0
+	for i, w := range words {
+		trimmed := strings.Trim(w, "….,:/()[]\"'!?*`")
+		if trimmed == "" || uiProperNouns[trimmed] {
+			continue
+		}
+		// A shortcut is not a word of the label: "(Ctrl+K)" never makes a
+		// label Title Case.
+		if strings.ContainsAny(trimmed, "+⌘") {
+			continue
+		}
+		if len([]rune(trimmed)) < 2 {
+			continue
+		}
+		counted++
+		if i == 0 {
+			continue
+		}
+		if r := []rune(trimmed); r[0] >= 'A' && r[0] <= 'Z' {
+			caps++
+		}
+	}
+	if caps >= 2 {
+		return true
+	}
+	return counted >= 2 && caps >= 1 && caps == counted-1
+}
+
+// uiAllCaps reports whether a label is shouted.
+func uiAllCaps(s string) bool {
+	letters, upper := 0, 0
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z':
+			letters++
+		case r >= 'A' && r <= 'Z':
+			letters++
+			upper++
+		}
+	}
+	return letters >= 4 && letters == upper
+}
+
+// uiCopyNodes are the nodes whose text is the app's own copy: the labels of
+// buttons and menus. A note's title is content, not copy, and is left out.
+func uiCopyNodes(t uiTree) []uiNode {
+	var out []uiNode
+	for _, n := range t.Nodes {
+		if !uiShown(n) {
+			continue
+		}
+		buttonish := n.Role == "button" || n.Role == "popupbutton" ||
+			strings.Contains(n.Key, "button") || strings.Contains(n.Key, "menu")
+		if !buttonish {
+			continue
+		}
+		text := strings.TrimSpace(n.Text)
+		if text == "" {
+			text = strings.TrimSpace(n.Label)
+		}
+		if text == "" {
+			continue
+		}
+		n.Text = text
+		out = append(out, n)
+	}
+	return out
+}
+
+// copySentenceCase: buttons, labels, menu items and headings are sentence
+// case.
+func copySentenceCase(res *uiRuleResult, t uiTree) {
+	var capW = newCapWriter(res, t, "copy/sentence-case")
+	seen := map[string]bool{}
+	for _, n := range uiCopyNodes(t) {
+		text := n.Text
+		if seen[text] {
+			continue
+		}
+		switch {
+		case uiAllCaps(text):
+			seen[text] = true
+			capW.add(uiName(n), fmt.Sprintf("%q is upper case", text), "Title Case or ALL CAPS")
+		case uiTitleCase(text):
+			seen[text] = true
+			capW.add(uiName(n), fmt.Sprintf("%q is title case", text), "Title Case or ALL CAPS")
+		}
+	}
+	capW.flush()
+}
+
+// copyNoTruncatedButton: buttons size to their label, never ellipsise.
+func copyNoTruncatedButton(res *uiRuleResult, t uiTree) {
+	var capW = newCapWriter(res, t, "copy/no-truncated-button")
+	for _, n := range t.Nodes {
+		if !n.Clickable || !uiShown(n) || !n.Truncated {
+			continue
+		}
+		capW.add(uiName(n), fmt.Sprintf("label cut in %s DIPs", uiFmt(n.W)), "a button label is cut")
+	}
+	capW.flush()
+}
+
+// uiJargon is the developer vocabulary a user should not have to meet.
+var uiJargon = []string{"API", "JSON", "SQLite", "HTTP", "URL", "null", "stdout", "payload", "endpoint", "TODO"}
+
+// copyJargon: no unexplained term in user-facing text.
+func copyJargon(res *uiRuleResult, t uiTree) {
+	var capW = newCapWriter(res, t, "copy/jargon")
+	for _, n := range uiCopyNodes(t) {
+		for _, word := range uiJargon {
+			if strings.Contains(n.Text, word) {
+				capW.add(uiName(n), fmt.Sprintf("%q holds %q", n.Text, word), "a developer word appears")
+				break
+			}
+		}
+	}
+	capW.flush()
+}
+
+// copyKeyHint: shortcuts show the platform modifier. The harness runs on the
+// machine it runs on, so the other modifier is a failure here.
+func copyKeyHint(res *uiRuleResult, t uiTree) {
+	var capW = newCapWriter(res, t, "copy/key-hint")
+	mac := runtime.GOOS == "darwin"
+	for _, n := range uiCopyNodes(t) {
+		text := n.Text
+		if mac && strings.Contains(text, "Ctrl+") {
+			capW.add(uiName(n), fmt.Sprintf("%q shows Ctrl on macOS", text), "the other one shows")
+		}
+		if !mac && (strings.Contains(text, "⌘") || strings.Contains(text, "Cmd+")) {
+			capW.add(uiName(n), fmt.Sprintf("%q shows Cmd off macOS", text), "the other one shows")
+		}
+	}
+	capW.flush()
+}
+
+// uiDestructiveVerbs are the verbs a destructive action may start with.
+var uiDestructiveVerbs = []string{"Delete", "Remove", "Trash", "Discard", "Clear"}
+
+// copyVerbConsistent: one verb per action everywhere. The check: the same
+// object named after two different destructive verbs.
+func copyVerbConsistent(res *uiRuleResult, trees []uiTree) {
+	type use struct {
+		verb string
+		t    uiTree
+		node string
+	}
+	objects := map[string][]use{}
+	for _, t := range trees {
+		for _, n := range uiCopyNodes(t) {
+			for _, verb := range uiDestructiveVerbs {
+				rest := strings.TrimSpace(strings.TrimPrefix(n.Text, verb))
+				if rest == n.Text || rest == "" {
+					continue
+				}
+				rest = strings.ToLower(strings.Trim(rest, "… ."))
+				rest = strings.TrimSuffix(rest, "…")
+				rest = strings.TrimSpace(rest)
+				if rest == "" {
+					continue
+				}
+				objects[rest] = append(objects[rest], use{verb: verb, t: t, node: uiName(n)})
+				break
+			}
+		}
+	}
+	for object, uses := range objects {
+		verbs := map[string]bool{}
+		for _, u := range uses {
+			verbs[u.verb] = true
+		}
+		if len(verbs) < 2 {
+			continue
+		}
+		var names []string
+		for v := range verbs {
+			names = append(names, v)
+		}
+		first := uses[0]
+		uiAdd(res, first.t, "copy/verb-consistent", first.node,
+			fmt.Sprintf("%q is called %s", object, strings.Join(names, " and ")),
+			"two verbs for one action")
+	}
+}
+
+// --- entry point ------------------------------------------------------------
+
+// runUIRulesFI runs the rules of groups F to I over every tree.
+func runUIRulesFI(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
+	for _, t := range trees {
+		layoutOverlap(res, t)
+		layoutSpill(res, t)
+		layoutEdge(res, t)
+		layoutEmptyState(res, t)
+		copySentenceCase(res, t)
+		copyNoTruncatedButton(res, t)
+		copyJargon(res, t)
+		copyKeyHint(res, t)
+
+		if t.Size == "900x600" {
+			layoutMinWindow(res, t)
+		}
+		switch t.View {
+		case "note-list-long-titles":
+			layoutLongText(res, t)
+		case "workspace-text-125":
+			layoutTextScale(res, t)
+		case "first-paint":
+			motionFirstPaint(res, t)
+		case "error-footer":
+			stateErrorPlace(res, t)
+		}
+	}
+	motionDuration(res, tokens)
+	copyVerbConsistent(res, trees)
+
+	// What one frame of a tree cannot show: a control's other states, a
+	// dialog's grip on the window behind it, and anything that needs a
+	// second frame after a person acts.
+	uiUnmeasured(res, "state/interactive-full",
+		"needs each control hovered, focused and pressed in turn; one frame per view shows the default state only")
+	uiUnmeasured(res, "state/focus-visible",
+		"needs the keyboard focus walked through every control; the harness frames each view without moving it")
+	uiUnmeasured(res, "state/dialog-modal",
+		"needs a press on the window behind an open dialog to see whether it lands; the tree holds no inert flag")
+	uiUnmeasured(res, "state/dialog-stack",
+		"needs a second dialog asked for while one is open")
+	uiUnmeasured(res, "state/confirm-destructive",
+		"needs each destructive action pressed to see what it asks first; the tree of one screen cannot pair the two")
+	uiUnmeasured(res, "state/busy",
+		"needs an action that takes over 300ms; the harness has no slow backend to watch")
+	uiUnmeasured(res, "state/persist",
+		"needs a restart with the saved settings read back")
+	uiUnmeasured(res, "motion/no-shift",
+		"needs two frames around a press; the harness frames each view once")
+	uiUnmeasured(res, "feedback/action-ack",
+		"needs a frame 100ms after a committed action")
+	uiUnmeasured(res, "layout/scrollbar",
+		"the tree says that an element scrolls, not whether a bar is painted for it")
+}

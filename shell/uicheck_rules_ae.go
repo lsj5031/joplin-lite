@@ -1,0 +1,1035 @@
+//go:build uicheck
+
+package main
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+)
+
+// The rules of groups A to E of uicheck-rules.md: grid and spacing,
+// alignment, type, colour and contrast, targets and pointer. Each rule is a
+// function over one laid-out tree, plus the app's tokens. The ids, the
+// severities and the numbers are the file's; uiAdd looks the severity up.
+
+// uiCapAE bounds how many findings one rule reports for one tree, so a noisy
+// rule cannot drown the report. The last finding says the list was cut.
+const uiCapAE = 40
+
+// uiCapCount counts the findings of one rule in one tree.
+type uiCapCount struct {
+	shown, total int
+}
+
+// uiFail records one failed check under the cap.
+func uiFail(res *uiRuleResult, t uiTree, rule, node, measured, threshold string, c *uiCapCount) {
+	c.total++
+	if c.shown >= uiCapAE {
+		return
+	}
+	c.shown++
+	if c.shown == uiCapAE && c.total > uiCapAE {
+		measured += fmt.Sprintf(" (capped at %d; more follow)", uiCapAE)
+	}
+	uiAdd(res, t, rule, node, measured, threshold)
+}
+
+// runUIRulesAE runs groups A to E over every tree.
+func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
+	for _, t := range trees {
+		if len(t.Nodes) == 0 {
+			continue
+		}
+		idx := uiIndex(t.Nodes)
+		kids := uiKids(t.Nodes)
+		ruleGrid4px(res, t, idx, kids)
+		ruleGridScale(res, t, idx, kids)
+		rulePaddingSymmetry(res, t, idx, kids)
+		ruleGutterEqual(res, t, idx, kids)
+		rulePaneInner(res, t, idx, kids)
+		ruleRowHeight(res, t, idx, kids)
+		ruleControlHeight(res, t, idx, kids)
+
+		ruleColumnEdge(res, t, idx, kids)
+		ruleBaseline(res, t, idx, kids)
+		ruleCenter(res, t, idx, kids)
+		ruleIconText(res, t, idx, kids)
+		ruleTrailing(res, t, idx, kids)
+		ruleHeadingBody(res, t, idx, kids)
+
+		ruleTokenSize(res, t, tokens, idx, kids)
+		ruleMinSize(res, t, idx, kids)
+		ruleLineHeight(res, t, idx, kids)
+		ruleTruncate(res, t, idx, kids)
+		ruleMeasure(res, t, idx, kids)
+		ruleWrapHeight(res, t, idx, kids)
+		ruleHeadingOrder(res, t, tokens, idx, kids)
+
+		ruleContrastText(res, t, idx, kids)
+		ruleContrastNonText(res, t, idx, kids)
+		ruleContrastDisabled(res, t, idx, kids)
+		ruleTokenOnly(res, t, tokens, idx, kids)
+		rulePureEnds(res, t, idx, kids)
+
+		ruleMacOSMin(res, t, idx, kids)
+		ruleTinyGap(res, t, idx, kids)
+		rulePaddingBezel(res, t, idx, kids)
+		ruleInvisibleHit(res, t, idx, kids)
+		ruleCursor(res, t, idx, kids)
+	}
+
+	// Two rules of this half cannot be measured from one frame of a tree.
+	// Both stay in the report, marked, rather than being dropped or faked.
+	uiUnmeasured(res, "space/section-rhythm",
+		"the tree does not mark a section heading: a 12pt soft label is not distinguishable from other metadata")
+	uiUnmeasured(res, "color/theme-parity",
+		"the token list carries both palettes as one list without their keys, so a missing key cannot be seen")
+	uiUnmeasured(res, "color/state-distinct",
+		"each tree holds one state per control; telling hover from chosen needs two frames of the same control")
+}
+
+// uiKids maps a parent's id to the places of its children.
+func uiKids(nodes []uiNode) map[uint64][]int {
+	m := make(map[uint64][]int, len(nodes))
+	for i, n := range nodes {
+		m[n.Parent] = append(m[n.Parent], i)
+	}
+	return m
+}
+
+// uiDesc reports whether any descendant of a node paints text, and the
+// descendant that does.
+func uiDescText(nodes []uiNode, kids map[uint64][]int, id uint64) (uiNode, bool) {
+	stack := append([]int(nil), kids[id]...)
+	for len(stack) > 0 {
+		i := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if uiText(nodes[i]) && uiShown(nodes[i]) {
+			return nodes[i], true
+		}
+		stack = append(stack, kids[nodes[i].ID]...)
+	}
+	return uiNode{}, false
+}
+
+// uiFramed reports whether a node paints a frame of its own: a fill, a
+// border or a rounded surface.
+func uiFramed(n uiNode) bool {
+	return n.Background != "" || n.BorderColour != "" || n.Border[0] > 0 || n.Border[1] > 0
+}
+
+// uiBordered reports whether a node paints a border.
+func uiBordered(n uiNode) bool {
+	return n.Border[0] > 0 || n.Border[1] > 0 || n.Border[2] > 0 || n.Border[3] > 0
+}
+
+// uiRowKids reports whether a parent's children sit side by side: they share
+// one y closely and differ in x.
+func uiRowKids(nodes []uiNode, list []int) bool {
+	if len(list) < 2 {
+		return false
+	}
+	first := nodes[list[0]]
+	spreadY, spreadX := float32(0), float32(0)
+	for _, i := range list[1:] {
+		d := nodes[i].Y - first.Y
+		spreadY = max(spreadY, float32(math.Abs(float64(d))))
+		e := nodes[i].X - first.X
+		spreadX = max(spreadX, float32(math.Abs(float64(e))))
+	}
+	return spreadY <= 4 && spreadX > 4
+}
+
+// uiColumnKids reports whether a parent's children stack: they share one x
+// closely and differ in y.
+func uiColumnKids(nodes []uiNode, list []int) bool {
+	if len(list) < 2 {
+		return false
+	}
+	first := nodes[list[0]]
+	spreadX, spreadY := float32(0), float32(0)
+	for _, i := range list[1:] {
+		d := nodes[i].X - first.X
+		spreadX = max(spreadX, float32(math.Abs(float64(d))))
+		e := nodes[i].Y - first.Y
+		spreadY = max(spreadY, float32(math.Abs(float64(e))))
+	}
+	return spreadX <= 4 && spreadY > 4
+}
+
+// --- A. Grid and spacing -----------------------------------------------------
+
+// grid/4px: every rect edge, padding, gap and line height sits on the 4px
+// grid. A 1 or 2px border is the only exception.
+func ruleGrid4px(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) {
+			continue
+		}
+		var bad []string
+		check := func(name string, v float32) {
+			if v != 0 && !uiMod4(v) {
+				bad = append(bad, name+" "+uiFmt(v))
+			}
+		}
+		check("x", n.X)
+		check("y", n.Y)
+		check("right", n.X+n.W)
+		check("bottom", n.Y+n.H)
+		check("pad top", n.Pad[0])
+		check("pad right", n.Pad[1])
+		check("pad bottom", n.Pad[2])
+		check("pad left", n.Pad[3])
+		check("gap x", n.GapX)
+		check("gap y", n.GapY)
+		if uiText(n) {
+			check("line height", n.LineHeight)
+		}
+		for _, b := range n.Border {
+			if b > 0 && b != 1 && b != 2 && !uiMod4(b) {
+				bad = append(bad, "border "+uiFmt(b))
+			}
+		}
+		if len(bad) > 0 {
+			uiFail(res, t, "grid/4px", uiName(n), strings.Join(bad, ", "), "mod 4 = 0, or a 1-2px border", &c)
+		}
+	}
+}
+
+// grid/scale: padding and gaps come from the token scale.
+func ruleGridScale(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	onScale := func(v float32) bool {
+		switch v {
+		case 0, 4, 8, 12, 16, 24, 32, 48:
+			return true
+		}
+		return false
+	}
+	for _, n := range t.Nodes {
+		if !uiShown(n) {
+			continue
+		}
+		var bad []string
+		for i, name := range []string{"pad top", "pad right", "pad bottom", "pad left"} {
+			if !onScale(n.Pad[i]) {
+				bad = append(bad, name+" "+uiFmt(n.Pad[i]))
+			}
+		}
+		if !onScale(n.GapX) {
+			bad = append(bad, "gap x "+uiFmt(n.GapX))
+		}
+		if !onScale(n.GapY) {
+			bad = append(bad, "gap y "+uiFmt(n.GapY))
+		}
+		if len(bad) > 0 {
+			uiFail(res, t, "grid/scale", uiName(n), strings.Join(bad, ", "), "one of 4, 8, 12, 16, 24, 32, 48", &c)
+		}
+	}
+}
+
+// space/padding-symmetry: a container's top and bottom padding agree, and so
+// do its left and right.
+func rulePaddingSymmetry(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) || len(kids[n.ID]) == 0 {
+			continue
+		}
+		if d := float32(math.Abs(float64(n.Pad[0] - n.Pad[2]))); d >= 1 {
+			uiFail(res, t, "space/padding-symmetry", uiName(n),
+				"pad top "+uiFmt(n.Pad[0])+", bottom "+uiFmt(n.Pad[2]), "1px", &c)
+			continue
+		}
+		if d := float32(math.Abs(float64(n.Pad[1] - n.Pad[3]))); d >= 1 {
+			uiFail(res, t, "space/padding-symmetry", uiName(n),
+				"pad left "+uiFmt(n.Pad[3])+", right "+uiFmt(n.Pad[1]), "1px", &c)
+		}
+	}
+}
+
+// space/gutter-equal: in a row, the space before a framed element equals the
+// space after it.
+func ruleGutterEqual(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		list := kids[n.ID]
+		if len(list) < 2 || !uiRowKids(t.Nodes, list) {
+			continue
+		}
+		order := append([]int(nil), list...)
+		sort.Slice(order, func(a, b int) bool { return t.Nodes[order[a]].X < t.Nodes[order[b]].X })
+		for k := 1; k < len(order)-1; k++ {
+			mid := t.Nodes[order[k]]
+			if !uiFramed(mid) || mid.W <= 0 {
+				continue
+			}
+			prev, next := t.Nodes[order[k-1]], t.Nodes[order[k+1]]
+			left := mid.X - (prev.X + prev.W)
+			right := next.X - (mid.X + mid.W)
+			if left < 0 || right < 0 {
+				continue
+			}
+			if float32(math.Abs(float64(left-right))) > 2 {
+				uiFail(res, t, "space/gutter-equal", uiName(mid),
+					fmt.Sprintf("gutter left %s, right %s", uiFmt(left), uiFmt(right)), "2px", &c)
+			}
+		}
+	}
+}
+
+// uiPaneKeys are the three panes' scroll and body containers, by key.
+var uiPaneKeys = map[string]bool{
+	"rail-scroll":  true,
+	"list-scroll":  true,
+	"writing":      true,
+	"preview-box":  true,
+	"empty-editor": true,
+}
+
+// space/pane-inner: the panes share one inner padding value per size.
+func rulePaneInner(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	type pane struct {
+		name string
+		pad  float32
+	}
+	var panes []pane
+	for _, n := range t.Nodes {
+		if uiPaneKeys[n.Key] && uiShown(n) {
+			panes = append(panes, pane{uiName(n), n.Pad[3]})
+		}
+	}
+	if len(panes) < 2 {
+		return
+	}
+	first := panes[0].pad
+	for _, p := range panes[1:] {
+		if !uiNear(p.pad, first, 0.5) {
+			uiFail(res, t, "space/pane-inner", p.name,
+				fmt.Sprintf("inner pad %s, %s has %s", uiFmt(p.pad), panes[0].name, uiFmt(first)), "0", &c)
+		}
+	}
+}
+
+// space/row-height: rows of one list share one height. A child that carries
+// wrapped text is left out.
+func ruleRowHeight(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, parent := range t.Nodes {
+		list := kids[parent.ID]
+		if len(list) < 3 {
+			continue
+		}
+		var rows []uiNode
+		for _, i := range list {
+			n := t.Nodes[i]
+			if !uiShown(n) || uiText(n) || n.H <= 0 {
+				continue
+			}
+			if _, ok := uiDescText(t.Nodes, kids, n.ID); !ok {
+				continue
+			}
+			wrapped := false
+			for _, d := range kids[n.ID] {
+				if t.Nodes[d].Truncated || (t.Nodes[d].LineHeight > 0 && t.Nodes[d].H > 2.2*t.Nodes[d].LineHeight) {
+					wrapped = true
+				}
+			}
+			if !wrapped {
+				rows = append(rows, n)
+			}
+		}
+		if len(rows) < 3 {
+			continue
+		}
+		median := uiMedianHeight(rows)
+		for _, n := range rows {
+			if float32(math.Abs(float64(n.H-median))) >= 1 {
+				uiFail(res, t, "space/row-height", uiName(n),
+					fmt.Sprintf("row height %s, others %s", uiFmt(n.H), uiFmt(median)), "1px", &c)
+			}
+		}
+	}
+}
+
+func uiMedianHeight(rows []uiNode) float32 {
+	hs := make([]float32, len(rows))
+	for i, r := range rows {
+		hs[i] = r.H
+	}
+	sort.Slice(hs, func(a, b int) bool { return hs[a] < hs[b] })
+	return hs[len(hs)/2]
+}
+
+// space/control-height: controls of one variant share a height.
+func ruleControlHeight(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	type group struct {
+		heights map[float32][]uiNode
+	}
+	groups := map[string]*group{}
+	for _, n := range t.Nodes {
+		if !n.Clickable || !uiShown(n) || n.H <= 0 {
+			continue
+		}
+		border := "flat"
+		if uiBordered(n) {
+			border = "bordered"
+		}
+		key := fmt.Sprintf("%s|%s|%s|%s", n.Role, uiFmt(n.FontSize), uiFmt(n.Radius), border)
+		g := groups[key]
+		if g == nil {
+			g = &group{heights: map[float32][]uiNode{}}
+			groups[key] = g
+		}
+		g.heights[n.H] = append(g.heights[n.H], n)
+	}
+	keys := make([]string, 0, len(groups))
+	for k := range groups {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		g := groups[k]
+		if len(g.heights) < 2 {
+			continue
+		}
+		// The variant's height is the one the most controls use; the
+		// others are the slip.
+		var majority float32
+		best := -1
+		for h, list := range g.heights {
+			if len(list) > best {
+				best, majority = len(list), h
+			}
+		}
+		hs := make([]float32, 0, len(g.heights))
+		for h := range g.heights {
+			hs = append(hs, h)
+		}
+		sort.Slice(hs, func(a, b int) bool { return hs[a] < hs[b] })
+		for _, h := range hs {
+			if h == majority {
+				continue
+			}
+			for _, n := range g.heights[h] {
+				uiFail(res, t, "space/control-height", uiName(n),
+					fmt.Sprintf("height %s, variant %s uses %s", uiFmt(h), strings.ReplaceAll(k, "|", " "), uiFmt(majority)), "1px", &c)
+			}
+		}
+	}
+}
+
+// --- B. Alignment ------------------------------------------------------------
+
+// align/column-edge: the left edges of the items of a column share one x.
+func ruleColumnEdge(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, parent := range t.Nodes {
+		list := kids[parent.ID]
+		if len(list) < 3 || !uiColumnKids(t.Nodes, list) {
+			continue
+		}
+		var xs []float32
+		var named uiNode
+		for _, i := range list {
+			n := t.Nodes[i]
+			if !uiShown(n) || n.TextAlign == "center" || n.TextAlign == "end" {
+				continue
+			}
+			if !uiText(n) && len(kids[n.ID]) == 0 {
+				continue
+			}
+			xs = append(xs, n.X)
+			if named.ID == 0 {
+				named = n
+			}
+		}
+		if len(xs) < 3 {
+			continue
+		}
+		lo, hi := xs[0], xs[0]
+		for _, x := range xs[1:] {
+			lo, hi = min(lo, x), max(hi, x)
+		}
+		if hi-lo >= 2 {
+			uiFail(res, t, "align/column-edge", uiName(parent),
+				fmt.Sprintf("left edges from %s to %s in %q", uiFmt(lo), uiFmt(hi), uiName(named)), "2px", &c)
+		}
+	}
+}
+
+// align/baseline: text in a row shares one baseline.
+func ruleBaseline(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, parent := range t.Nodes {
+		list := kids[parent.ID]
+		if len(list) < 2 || !uiRowKids(t.Nodes, list) {
+			continue
+		}
+		var bases []float32
+		var named uiNode
+		for _, i := range list {
+			n := t.Nodes[i]
+			if !uiText(n) || !uiShown(n) || n.FontSize <= 0 {
+				continue
+			}
+			// The baseline of a line box sits about 80% down it.
+			bases = append(bases, n.Y+0.8*n.LineHeight)
+			named = n
+		}
+		if len(bases) < 2 {
+			continue
+		}
+		lo, hi := bases[0], bases[0]
+		for _, b := range bases[1:] {
+			lo, hi = min(lo, b), max(hi, b)
+		}
+		if hi-lo >= 2 {
+			uiFail(res, t, "align/baseline", uiName(parent),
+				fmt.Sprintf("baselines from %s to %s near %q", uiFmt(lo), uiFmt(hi), uiName(named)), "2px", &c)
+		}
+	}
+}
+
+// align/center: the single line of a framed control sits in its middle.
+func ruleCenter(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !n.Clickable || !uiFramed(n) || !uiShown(n) || n.H <= 0 {
+			continue
+		}
+		list := kids[n.ID]
+		if len(list) != 1 || !uiText(t.Nodes[list[0]]) {
+			continue
+		}
+		txt := t.Nodes[list[0]]
+		if txt.LineHeight <= 0 {
+			continue
+		}
+		boxMid := n.Y + n.H/2
+		lineMid := txt.Y + txt.LineHeight/2
+		if d := float32(math.Abs(float64(boxMid - lineMid))); d > 1 {
+			uiFail(res, t, "align/center", uiName(n),
+				fmt.Sprintf("line middle %s, box middle %s", uiFmt(lineMid), uiFmt(boxMid)), "1px", &c)
+		}
+	}
+}
+
+// align/icon-text: an icon beside a label sits level with the cap height.
+func ruleIconText(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, parent := range t.Nodes {
+		list := kids[parent.ID]
+		if len(list) < 2 {
+			continue
+		}
+		var icon, label *uiNode
+		for _, i := range list {
+			n := t.Nodes[i]
+			if n.Icon && icon == nil {
+				icon = &n
+			}
+			if uiText(n) && label == nil {
+				label = &n
+			}
+		}
+		if icon == nil || label == nil || label.FontSize <= 0 {
+			continue
+		}
+		iconMid := icon.Y + icon.H/2
+		capMid := label.Y + 0.36*label.FontSize
+		if d := float32(math.Abs(float64(iconMid - capMid))); d > 2 {
+			uiFail(res, t, "align/icon-text", uiName(*icon),
+				fmt.Sprintf("icon middle %s, cap middle %s", uiFmt(iconMid), uiFmt(capMid)), "2px", &c)
+		}
+	}
+}
+
+// align/trailing: right-aligned numbers and hints share one right edge.
+func ruleTrailing(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, parent := range t.Nodes {
+		list := kids[parent.ID]
+		if len(list) < 2 {
+			continue
+		}
+		var rights []float32
+		var named uiNode
+		for _, i := range list {
+			n := t.Nodes[i]
+			if !uiShown(n) || !uiText(n) {
+				continue
+			}
+			trailing := n.TextAlign == "end" || strings.Contains(strings.ToLower(n.FontFamily), "mono")
+			if !trailing {
+				continue
+			}
+			rights = append(rights, n.X+n.W)
+			named = n
+		}
+		if len(rights) < 2 {
+			continue
+		}
+		lo, hi := rights[0], rights[0]
+		for _, r := range rights[1:] {
+			lo, hi = min(lo, r), max(hi, r)
+		}
+		if hi-lo >= 1 {
+			uiFail(res, t, "align/trailing", uiName(parent),
+				fmt.Sprintf("right edges from %s to %s near %q", uiFmt(lo), uiFmt(hi), uiName(named)), "1px", &c)
+		}
+	}
+}
+
+// align/heading-body: a heading's left edge equals its body's.
+func ruleHeadingBody(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, parent := range t.Nodes {
+		list := kids[parent.ID]
+		if len(list) < 2 {
+			continue
+		}
+		var heading, body *uiNode
+		for _, i := range list {
+			n := t.Nodes[i]
+			if !uiText(n) || !uiShown(n) || n.TextAlign == "center" {
+				continue
+			}
+			if n.FontSize >= 17 && heading == nil {
+				heading = &n
+			}
+			if n.FontSize <= 13 && body == nil {
+				body = &n
+			}
+		}
+		if heading == nil || body == nil {
+			continue
+		}
+		if d := float32(math.Abs(float64(heading.X - body.X))); d > 0.5 {
+			uiFail(res, t, "align/heading-body", uiName(*heading),
+				fmt.Sprintf("heading left %s, body left %s", uiFmt(heading.X), uiFmt(body.X)), "0", &c)
+		}
+	}
+}
+
+// --- C. Type -----------------------------------------------------------------
+
+// type/token-size: every font size is one of the theme's sizes.
+func ruleTokenSize(res *uiRuleResult, t uiTree, tokens uiTokens, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	if len(tokens.Sizes) == 0 {
+		return
+	}
+	for _, n := range t.Nodes {
+		if !uiText(n) || !uiShown(n) || n.FontSize <= 0 {
+			continue
+		}
+		// A size is the token at the text scale the tree was laid out at:
+		// 100%, 125% or 150%.
+		found := false
+		for _, s := range tokens.Sizes {
+			for _, scale := range []float32{1, 1.25, 1.5} {
+				if float32(math.Abs(float64(n.FontSize-s*scale))) <= 0.6 {
+					found = true
+				}
+			}
+			if found {
+				break
+			}
+		}
+		if !found {
+			uiFail(res, t, "type/token-size", uiName(n), uiFmt(n.FontSize)+"pt", "one of the theme's type sizes", &c)
+		}
+	}
+}
+
+// type/min-size: no text below 11pt.
+func ruleMinSize(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiText(n) || !uiShown(n) || n.FontSize <= 0 {
+			continue
+		}
+		if n.FontSize < 11 {
+			uiFail(res, t, "type/min-size", uiName(n), uiFmt(n.FontSize)+"pt", "11pt", &c)
+		}
+	}
+}
+
+// type/line-height: a line is a multiple of 4 and at least 1.3 times its size.
+func ruleLineHeight(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiText(n) || !uiShown(n) || n.LineHeight <= 0 || n.FontSize <= 0 {
+			continue
+		}
+		var bad []string
+		if !uiMod4(n.LineHeight) {
+			bad = append(bad, "line height "+uiFmt(n.LineHeight)+" is not a multiple of 4")
+		}
+		if n.LineHeight < 1.3*n.FontSize {
+			bad = append(bad, fmt.Sprintf("line height %s is under 1.3 x %s", uiFmt(n.LineHeight), uiFmt(n.FontSize)))
+		}
+		if len(bad) > 0 {
+			uiFail(res, t, "type/line-height", uiName(n), strings.Join(bad, ", "), "multiple of 4 and >= 1.3 x size", &c)
+		}
+	}
+}
+
+// type/truncate-not-clip: cut text carries an ellipsis and a full-text
+// affordance.
+func ruleTruncate(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	affordance := func(n uiNode) bool {
+		if n.Tooltip != "" || n.Label != "" {
+			return true
+		}
+		for p, ok := idx[n.Parent]; ok; p, ok = idx[t.Nodes[p].Parent] {
+			if t.Nodes[p].Tooltip != "" || t.Nodes[p].Label != "" {
+				return true
+			}
+			if t.Nodes[p].Parent == 0 {
+				break
+			}
+		}
+		return false
+	}
+	for _, n := range t.Nodes {
+		if !uiText(n) || !uiShown(n) || !n.Truncated {
+			continue
+		}
+		if n.Ellipsis == "" {
+			uiFail(res, t, "type/truncate-not-clip", uiName(n),
+				fmt.Sprintf("%q is cut with no ellipsis", uiName(n)), "an ellipsis", &c)
+			continue
+		}
+		if !affordance(n) {
+			uiFail(res, t, "type/truncate-not-clip", uiName(n),
+				fmt.Sprintf("%q is cut with %q and no tooltip or label", uiName(n), n.Ellipsis), "a tooltip or label", &c)
+		}
+	}
+}
+
+// type/measure: body lines stay under about 90 characters.
+func ruleMeasure(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiText(n) || !uiShown(n) || n.FontSize < 16 || n.W <= 0 {
+			continue
+		}
+		// An average glyph is about half the size wide; a line that
+		// holds more than 90 of them is too long to read.
+		perLine := n.W / (0.5 * n.FontSize)
+		if perLine > 90 {
+			uiFail(res, t, "type/measure", uiName(n),
+				fmt.Sprintf("about %.0f characters per line", perLine), "90", &c)
+		}
+	}
+}
+
+// type/wrap-height: a fixed one-line row that holds wrapped text grows
+// instead of hiding the lines. Text that carries an ellipsis truncates on
+// purpose and is the truncate rule's business.
+func ruleWrapHeight(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiText(n) || !uiShown(n) || n.W <= 0 || n.LineHeight <= 0 || n.FontSize <= 0 || n.Ellipsis != "" {
+			continue
+		}
+		if n.H > 1.6*n.LineHeight {
+			continue
+		}
+		runes := len([]rune(n.Text))
+		perLine := max(1.0, float64(n.W/(0.5*n.FontSize)))
+		lines := math.Ceil(float64(runes) / perLine)
+		if lines >= 3 {
+			uiFail(res, t, "type/wrap-height", uiName(n),
+				fmt.Sprintf("about %.0f lines in a %s box, one line is %s", lines, uiFmt(n.H), uiFmt(n.LineHeight)), "1px", &c)
+		}
+	}
+}
+
+// type/heading-order: heading sizes never skip a step inside one view.
+func ruleHeadingOrder(res *uiRuleResult, t uiTree, tokens uiTokens, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	if len(tokens.Sizes) < 2 {
+		return
+	}
+	present := map[float32]bool{}
+	for _, n := range t.Nodes {
+		if !uiText(n) || !uiShown(n) || n.FontSize < 17 {
+			continue
+		}
+		present[n.FontSize] = true
+	}
+	var used []float32
+	for s := range present {
+		used = append(used, s)
+	}
+	if len(used) < 2 {
+		return
+	}
+	sort.Slice(used, func(a, b int) bool { return used[a] > used[b] })
+	// Every token size between the largest and smallest heading used must
+	// appear too, or the view skips a step.
+	for _, s := range tokens.Sizes {
+		if s < used[len(used)-1] || s > used[0] {
+			continue
+		}
+		hit := false
+		for _, u := range used {
+			if float32(math.Abs(float64(u-s))) <= 0.51 {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			uiFail(res, t, "type/heading-order", "headings", fmt.Sprintf("no %spt step between %s and %s", uiFmt(s), uiFmt(used[len(used)-1]), uiFmt(used[0])), "no skipped step", &c)
+		}
+	}
+}
+
+// --- D. Colour and contrast ---------------------------------------------------
+
+// ruleContrastText: text on its background meets 4.5:1, or 3:1 when large.
+func ruleContrastText(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for i, n := range t.Nodes {
+		if !uiText(n) || !uiShown(n) || n.Disabled || n.Colour == "" {
+			continue
+		}
+		bg := uiBackground(t.Nodes, idx, i)
+		if bg == "" {
+			continue
+		}
+		ratio, ok := uiContrast(n.Colour, bg)
+		if !ok {
+			continue
+		}
+		need := 4.5
+		if n.FontSize >= 24 || (n.FontSize >= 18.66 && n.FontWeight >= 700) {
+			need = 3
+		}
+		if ratio < need {
+			uiFail(res, t, "contrast/text", uiName(n),
+				fmt.Sprintf("%.2f:1 %s on %s", ratio, n.Colour, bg), fmt.Sprintf("%.1f:1", need), &c)
+		}
+	}
+}
+
+// ruleContrastNonText: borders and icons meet 3:1 against what is next to
+// them.
+func ruleContrastNonText(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for i, n := range t.Nodes {
+		if !uiShown(n) {
+			continue
+		}
+		bg := uiBackground(t.Nodes, idx, i)
+		if bg == "" || n.BorderColour == "" {
+			continue
+		}
+		bordered := uiBordered(n)
+		if !bordered && !n.Icon {
+			continue
+		}
+		ink := n.BorderColour
+		if n.Icon && n.Colour != "" {
+			// An icon paints with its ink, not with a border colour.
+			ink = n.Colour
+		}
+		ratio, ok := uiContrast(ink, bg)
+		if !ok {
+			continue
+		}
+		if ratio < 3 {
+			kind := "border"
+			if n.Icon {
+				kind = "icon"
+			}
+			uiFail(res, t, "contrast/nontext", uiName(n),
+				fmt.Sprintf("%s %.2f:1 %s on %s", kind, ratio, ink, bg), "3:1", &c)
+		}
+	}
+}
+
+// ruleContrastDisabled: disabled text still reads at 2.5:1.
+func ruleContrastDisabled(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for i, n := range t.Nodes {
+		if !uiText(n) || !uiShown(n) || !n.Disabled || n.Colour == "" {
+			continue
+		}
+		bg := uiBackground(t.Nodes, idx, i)
+		if bg == "" {
+			continue
+		}
+		ratio, ok := uiContrast(n.Colour, bg)
+		if !ok {
+			continue
+		}
+		if ratio < 2.5 {
+			uiFail(res, t, "contrast/disabled-exempt", uiName(n),
+				fmt.Sprintf("%.2f:1 %s on %s", ratio, n.Colour, bg), "2.5:1", &c)
+		}
+	}
+}
+
+// ruleTokenOnly: every colour is a theme token, none written inline. A
+// translucent token is still the token's colour, so the RGB triple decides.
+func ruleTokenOnly(res *uiRuleResult, t uiTree, tokens uiTokens, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	if len(tokens.Colours) == 0 {
+		return
+	}
+	known := map[string]bool{}
+	for _, s := range tokens.Colours {
+		if r, g, b, _, ok := uiRGBA(s); ok {
+			known[fmt.Sprintf("#%02X%02X%02X", r, g, b)] = true
+		}
+	}
+	check := func(n uiNode, kind, value string) {
+		r, g, b, _, ok := uiRGBA(value)
+		if !ok {
+			return
+		}
+		if !known[fmt.Sprintf("#%02X%02X%02X", r, g, b)] {
+			uiFail(res, t, "color/token-only", uiName(n), kind+" "+value+" is not a token", "a theme token", &c)
+		}
+	}
+	for _, n := range t.Nodes {
+		if !uiShown(n) {
+			continue
+		}
+		check(n, "text", n.Colour)
+		check(n, "background", n.Background)
+		check(n, "border", n.BorderColour)
+	}
+}
+
+// rulePureEnds: no #000000 or #FFFFFF as a surface or ink colour.
+func rulePureEnds(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) {
+			continue
+		}
+		for _, p := range []struct{ kind, value string }{
+			{"text", n.Colour}, {"background", n.Background}, {"border", n.BorderColour},
+		} {
+			if !strings.HasPrefix(p.value, "#") || len(p.value) < 7 {
+				continue
+			}
+			rgb := strings.ToUpper(p.value[1:7])
+			if rgb == "000000" || rgb == "FFFFFF" {
+				uiFail(res, t, "color/pure-black-white", uiName(n), p.kind+" "+p.value, "a tinted colour", &c)
+			}
+		}
+	}
+}
+
+// --- E. Targets and pointer ---------------------------------------------------
+
+// target/macos-min: every clickable node is at least 20x20.
+func ruleMacOSMin(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !n.Clickable || !uiShown(n) || n.W <= 0 || n.H <= 0 {
+			continue
+		}
+		if n.W < 20 || n.H < 20 {
+			uiFail(res, t, "target/macos-min", uiName(n),
+				fmt.Sprintf("%s x %s", uiFmt(n.W), uiFmt(n.H)), "20 x 20", &c)
+		}
+	}
+}
+
+// target/tiny-gap: a control under 24x24 keeps 24px of room, so its circles
+// do not overlap.
+func ruleTinyGap(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, parent := range t.Nodes {
+		list := kids[parent.ID]
+		if len(list) < 2 {
+			continue
+		}
+		for a := 0; a < len(list)-1; a++ {
+			na := t.Nodes[list[a]]
+			if !na.Clickable || !uiShown(na) || (na.W >= 24 && na.H >= 24) {
+				continue
+			}
+			for b := a + 1; b < len(list); b++ {
+				nb := t.Nodes[list[b]]
+				if !nb.Clickable || !uiShown(nb) || (nb.W >= 24 && nb.H >= 24) {
+					continue
+				}
+				dx := (na.X + na.W/2) - (nb.X + nb.W/2)
+				dy := (na.Y + na.H/2) - (nb.Y + nb.H/2)
+				d := float32(math.Hypot(float64(dx), float64(dy)))
+				if d < 24 {
+					uiFail(res, t, "target/tiny-gap", uiName(na),
+						fmt.Sprintf("%s from %q", uiFmt(d), uiName(nb)), "24", &c)
+				}
+			}
+		}
+	}
+}
+
+// target/padding-bezel: a control keeps at least 8px inside its own edge.
+func rulePaddingBezel(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !n.Clickable || !uiShown(n) || len(kids[n.ID]) == 0 {
+			continue
+		}
+		inset := min(min(n.Pad[0], n.Pad[2]), min(n.Pad[1], n.Pad[3]))
+		if inset < 8 {
+			kind := "borderless"
+			if uiBordered(n) {
+				kind = "bordered"
+			}
+			uiFail(res, t, "target/padding-bezel", uiName(n),
+				fmt.Sprintf("%s control, smallest inset %s", kind, uiFmt(inset)), "8", &c)
+		}
+	}
+}
+
+// target/invisible-hit: a small icon's hit region is larger than its drawing.
+func ruleInvisibleHit(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !n.Clickable || !uiShown(n) || n.W <= 0 || n.H <= 0 {
+			continue
+		}
+		for _, i := range kids[n.ID] {
+			icon := t.Nodes[i]
+			if !icon.Icon || !uiShown(icon) || icon.W <= 0 || icon.H <= 0 {
+				continue
+			}
+			if uiNear(n.W, icon.W, 1) && uiNear(n.H, icon.H, 1) {
+				uiFail(res, t, "target/invisible-hit", uiName(n),
+					fmt.Sprintf("hit %s x %s equals the icon %s x %s", uiFmt(n.W), uiFmt(n.H), uiFmt(icon.W), uiFmt(icon.H)), "hit region larger than the drawing", &c)
+			}
+		}
+	}
+}
+
+// target/cursor: a clickable node shows a pointer or an I-beam.
+func ruleCursor(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !n.Clickable || !uiShown(n) {
+			continue
+		}
+		switch n.Cursor {
+		case "pointer", "text", "move", "ew", "ns", "nwse", "nesw":
+			continue
+		}
+		uiFail(res, t, "target/cursor", uiName(n), "cursor "+n.Cursor, "pointer or text", &c)
+	}
+}

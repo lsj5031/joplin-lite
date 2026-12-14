@@ -1,0 +1,273 @@
+diff --git a/ui/uicheck_debug.go b/ui/uicheck_debug.go
+new file mode 100644
+index 0000000..7791aed
+--- /dev/null
++++ b/ui/uicheck_debug.go
+@@ -0,0 +1,267 @@
++//go:build uicheck
++
++package ui
++
++import "fmt"
++
++// DebugNode is one element of the last frame's layout tree, as the UI check
++// harness reads it: the box, the spacing, the type, the colours and the
++// state a rule needs, and nothing a rule does not. The uicheck build tag
++// keeps it out of the app and out of its ordinary tests.
++type DebugNode struct {
++	ID     uint64
++	Parent uint64
++	Depth  int
++
++	Key   string
++	Role  string
++	Label string
++	Text  string
++
++	X, Y, W, H float32
++
++	// Pad and Border are top, right, bottom, left, in DIPs.
++	Pad    [4]float32
++	Border [4]float32
++	GapX   float32
++	GapY   float32
++
++	FontSize   float32
++	FontWeight int
++	FontFamily string
++	LineHeight float32
++
++	Colour       string
++	Background   string
++	BorderColour string
++	Radius       float32
++
++	Clipped   bool
++	Truncated bool
++	Invisible bool
++	Hidden    bool
++	Ellipsis  string
++
++	Clickable bool
++	Icon      bool
++	Tooltip   string
++	TextAlign string
++	Cursor    string
++	Disabled  bool
++	Scroll    bool
++	Modal     bool
++
++	Focused bool
++	Hovered bool
++	Pressed bool
++
++	// Overlay tells that the element belongs to the window's overlay layer:
++	// a dialog, a popup or the scrim behind one, drawn over the content.
++	Overlay bool
++
++	// Siblings is how many elements share this one's parent.
++	Siblings int
++}
++
++// DebugTree returns the last frame's layout tree, parents before children.
++func (t *Tester) DebugTree() []DebugNode {
++	if t == nil || t.rt == nil {
++		return nil
++	}
++	rt := t.rt
++	hover := make(map[uint64]bool, len(rt.hover))
++	for _, id := range rt.hover {
++		hover[id] = true
++	}
++	var pressed uint64
++	if rt.pressed != nil && rt.pressed.node != nil {
++		pressed = rt.pressed.node.id
++	}
++	var out []DebugNode
++	var walk func(e *node, parent uint64, depth int, overlay bool)
++	walk = func(e *node, parent uint64, depth int, overlay bool) {
++		for ; e != nil; e = e.next {
++			siblings := 0
++			for s := e.parent.firstOrSelf(); s != nil; s = s.next {
++				siblings++
++			}
++			n := DebugNode{
++				ID:           e.id,
++				Parent:       parent,
++				Depth:        depth,
++				Key:          keyString(e.key),
++				Role:         uicheckRoleName(e.role),
++				Label:        e.label,
++				Text:         e.text,
++				X:            e.x,
++				Y:            e.y,
++				W:            e.w,
++				H:            e.h,
++				Pad:          e.pad,
++				Border:       e.border,
++				GapX:         e.gapX,
++				GapY:         e.gapY,
++				FontSize:     e.ts.size,
++				FontWeight:   e.ts.weight,
++				FontFamily:   e.ts.family,
++				LineHeight:   lineHeightDIPs(e),
++				Colour:       colorHex(e.ts.color),
++				Background:   colorHex(e.bg),
++				BorderColour: colorHex(e.borderC),
++				Radius:       e.radius[0],
++				Ellipsis:     e.ellipsis,
++				Clickable:    e.inputFn != nil || e.cursor != 0 || e.role == RoleButton || e.role == RoleLink,
++				Icon:         e.svg != nil,
++				Tooltip:      e.description,
++				TextAlign:    alignName(e.ts.align),
++				Cursor:       cursorName(e.cursor),
++				Disabled:     e.accessDisabled,
++				Scroll:       e.track != nil,
++				Modal:        e.role == RoleDialog,
++				Hidden:       e.hidden,
++				Focused:      rt.focusFrom == e.id,
++				Hovered:      hover[e.id],
++				Pressed:      pressed == e.id,
++				Siblings:     siblings,
++				Overlay:      overlay,
++			}
++			if e.st != nil {
++				n.Clipped = e.st.clips
++				n.Truncated = e.st.truncated
++				n.Invisible = e.st.invisible
++			}
++			out = append(out, n)
++			walk(e.first, e.id, depth+1, overlay)
++		}
++	}
++	if rt.c.root != nil {
++		walk(rt.c.root, 0, 0, false)
++	}
++	if rt.c.overlay != nil {
++		walk(rt.c.overlay, 0, 0, true)
++	}
++	return out
++}
++
++func (e *node) firstOrSelf() *node {
++	if e == nil || e.parent == nil {
++		return nil
++	}
++	return e.parent.first
++}
++
++func lineHeightDIPs(e *node) float32 {
++	if e.ts.lineHeight <= 0 {
++		return 0
++	}
++	if e.ts.fixedLine {
++		return e.ts.lineHeight
++	}
++	return e.ts.size * e.ts.lineHeight
++}
++
++func keyString(k any) string {
++	if k == nil {
++		return ""
++	}
++	if s, ok := k.(string); ok {
++		return s
++	}
++	return fmt.Sprint(k)
++}
++
++func colorHex(c Color) string {
++	if c.A == 0 {
++		return ""
++	}
++	if c.A == 255 {
++		return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
++	}
++	return fmt.Sprintf("#%02X%02X%02X%02X", c.R, c.G, c.B, c.A)
++}
++
++func alignName(a Align) string {
++	switch a {
++	case Start:
++		return "start"
++	case Center:
++		return "center"
++	case End:
++		return "end"
++	}
++	return "auto"
++}
++
++func cursorName(c Cursor) string {
++	switch c {
++	case CursorDefault:
++		return "default"
++	case CursorPointer:
++		return "pointer"
++	case CursorText:
++		return "text"
++	case CursorMove:
++		return "move"
++	case CursorResizeEW:
++		return "ew"
++	case CursorResizeNS:
++		return "ns"
++	case CursorResizeNWSE:
++		return "nwse"
++	case CursorResizeNESW:
++		return "nesw"
++	case CursorNotAllowed:
++		return "not-allowed"
++	}
++	return "default"
++}
++
++func uicheckRoleName(r Role) string {
++	switch r {
++	case RoleNone:
++		return "none"
++	case RoleGroup:
++		return "group"
++	case RoleText:
++		return "text"
++	case RoleButton:
++		return "button"
++	case RoleLink:
++		return "link"
++	case RoleCheckBox:
++		return "checkbox"
++	case RoleRadio:
++		return "radio"
++	case RoleSwitch:
++		return "switch"
++	case RoleSlider:
++		return "slider"
++	case RoleProgress:
++		return "progress"
++	case RoleTextField:
++		return "textfield"
++	case RoleImage:
++		return "image"
++	case RoleList:
++		return "list"
++	case RoleScroll:
++		return "scroll"
++	case RoleDialog:
++		return "dialog"
++	case RolePopup:
++		return "popup"
++	case RoleTooltip:
++		return "tooltip"
++	case RolePopUpButton:
++		return "popupbutton"
++	case RoleTabList:
++		return "tablist"
++	case RoleTab:
++		return "tab"
++	case RoleSplitter:
++		return "splitter"
++	case RoleStatus:
++		return "status"
++	}
++	return "auto"
++}

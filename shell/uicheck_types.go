@@ -1,0 +1,198 @@
+//go:build uicheck
+
+package main
+
+// The UI check harness reads the app's own layout tree, runs the rules of
+// uicheck-rules.md over it and writes a report. This file holds the data the
+// harness and the rules share: one tree per view, size and theme, the theme
+// tokens a rule compares against, and one finding per failed check.
+
+// uiNode is one element of a laid-out frame, as the harness reads it. It
+// mirrors ui.DebugNode, which the uicheck build tag adds to MyGO.
+type uiNode struct {
+	ID     uint64 `json:"ID"`
+	Parent uint64 `json:"Parent"`
+	Depth  int    `json:"Depth"`
+
+	Key   string `json:"Key"`
+	Role  string `json:"Role"`
+	Label string `json:"Label"`
+	Text  string `json:"Text"`
+
+	X float32 `json:"X"`
+	Y float32 `json:"Y"`
+	W float32 `json:"W"`
+	H float32 `json:"H"`
+
+	Pad    [4]float32 `json:"Pad"`
+	Border [4]float32 `json:"Border"`
+	GapX   float32    `json:"GapX"`
+	GapY   float32    `json:"GapY"`
+
+	FontSize   float32 `json:"FontSize"`
+	FontWeight int     `json:"FontWeight"`
+	FontFamily string  `json:"FontFamily"`
+	LineHeight float32 `json:"LineHeight"`
+
+	Colour       string  `json:"Colour"`
+	Background   string  `json:"Background"`
+	BorderColour string  `json:"BorderColour"`
+	Radius       float32 `json:"Radius"`
+
+	Clipped   bool   `json:"Clipped"`
+	Truncated bool   `json:"Truncated"`
+	Invisible bool   `json:"Invisible"`
+	Hidden    bool   `json:"Hidden"`
+	Ellipsis  string `json:"Ellipsis"`
+
+	Clickable bool   `json:"Clickable"`
+	Icon      bool   `json:"Icon"`
+	Tooltip   string `json:"Tooltip"`
+	TextAlign string `json:"TextAlign"`
+	Cursor    string `json:"Cursor"`
+	Disabled  bool   `json:"Disabled"`
+	Scroll    bool   `json:"Scroll"`
+	Modal     bool   `json:"Modal"`
+
+	Focused bool `json:"Focused"`
+	Hovered bool `json:"Hovered"`
+	Pressed bool `json:"Pressed"`
+
+	// Overlay marks a dialog or popup drawn over the window's content.
+	Overlay bool `json:"Overlay"`
+
+	Siblings int `json:"Siblings"`
+}
+
+// uiTree is one frame: a named view at one window size in one theme.
+type uiTree struct {
+	View   string
+	Size   string
+	Theme  string
+	Width  float32
+	Height float32
+	Nodes  []uiNode
+}
+
+// uiTokens is what a rule compares a tree against: the app's own tokens.
+type uiTokens struct {
+	// Sizes are the type sizes the theme allows, in DIPs.
+	Sizes []float32
+	// Colours are every colour the theme defines, light and dark, as
+	// #RRGGBB or #RRGGBBAA.
+	Colours []string
+	// Motion is every transition duration the app uses, in milliseconds.
+	Motion []float64
+	// Scale is the text scale the trees were laid out at.
+	Scale float64
+}
+
+// uiFinding is one failed check, in the report's shape:
+// id . view . size . theme . node . measured value . threshold.
+type uiFinding struct {
+	Rule      string
+	Severity  string
+	View      string
+	Size      string
+	Theme     string
+	Node      string
+	Measured  string
+	Threshold string
+}
+
+// uiRuleResult is what one run of the rules found.
+type uiRuleResult struct {
+	Findings []uiFinding
+	// Unmeasured maps a rule id to the one line that says what is missing.
+	Unmeasured map[string]string
+}
+
+// uiRule is one rule of uicheck-rules.md: its id, its severity and the
+// number it fails on, in the file's own words.
+type uiRule struct {
+	ID       string
+	Severity string
+	Fails    string
+}
+
+// uiRules is every rule of uicheck-rules.md, in the file's order. The ids and
+// severities are the file's; none is renamed or softened.
+var uiRules = []uiRule{
+	{"grid/4px", "E", "any value mod 4 != 0 and not a 1-2px border"},
+	{"grid/scale", "W", "a gap or padding outside the scale"},
+	{"space/padding-symmetry", "E", "1px or more difference"},
+	{"space/gutter-equal", "W", "more than 2px apart"},
+	{"space/pane-inner", "E", "any pane differs from the others"},
+	{"space/section-rhythm", "W", "two different values in one view"},
+	{"space/row-height", "E", "any row differs by 1px or more, ignoring wrapped text"},
+	{"space/control-height", "E", "a variant has two heights"},
+
+	{"align/column-edge", "E", "2px or more spread"},
+	{"align/baseline", "W", "2px or more spread"},
+	{"align/center", "E", "more than 1px off centre"},
+	{"align/icon-text", "W", "more than 2px off"},
+	{"align/trailing", "E", "1px or more spread"},
+	{"align/heading-body", "W", "any difference"},
+
+	{"type/token-size", "E", "an ad-hoc size"},
+	{"type/min-size", "E", "under 11"},
+	{"type/line-height", "W", "either untrue"},
+	{"type/truncate-not-clip", "E", "text is cut with no ellipsis, or ellipsis with no tooltip/label"},
+	{"type/measure", "W", "any line longer"},
+	{"type/wrap-height", "E", "text overflows the row"},
+	{"type/heading-order", "W", "h1 to h3 with no h2"},
+
+	{"contrast/text", "E", "below threshold"},
+	{"contrast/nontext", "E", "below threshold"},
+	{"contrast/disabled-exempt", "I", "below 2.5:1"},
+	{"color/token-only", "E", "a literal colour outside the theme file"},
+	{"color/pure-black-white", "W", "found in a view"},
+	{"color/theme-parity", "E", "a missing key"},
+	{"color/state-distinct", "W", "two states paint the same pixels"},
+
+	{"target/macos-min", "E", "smaller"},
+	{"target/tiny-gap", "W", "circles would overlap"},
+	{"target/padding-bezel", "I", "less than 8px"},
+	{"target/invisible-hit", "W", "hit region equals the drawing"},
+	{"target/cursor", "E", "a dead-looking control is clickable"},
+
+	{"layout/min-window", "E", "any of those"},
+	{"layout/overlap", "E", "any intersection"},
+	{"layout/spill", "E", "one does"},
+	{"layout/edge", "W", "a sliver of background shows"},
+	{"layout/scrollbar", "W", "it appears with nothing to scroll"},
+	{"layout/empty-state", "W", "a blank area"},
+	{"layout/long-text", "E", "any break"},
+	{"layout/text-scale", "W", "it does"},
+
+	{"state/interactive-full", "E", "any missing"},
+	{"state/focus-visible", "E", "focus paints nothing"},
+	{"state/dialog-modal", "E", "any leaks through"},
+	{"state/dialog-stack", "W", "one can"},
+	{"state/confirm-destructive", "E", "it does not"},
+	{"state/busy", "W", "nothing changes"},
+	{"state/error-place", "W", "footer only"},
+	{"state/persist", "E", "it resets"},
+
+	{"motion/no-shift", "W", "layout jumps"},
+	{"motion/first-paint", "W", "blank frame"},
+	{"motion/duration", "I", "outside"},
+	{"feedback/action-ack", "W", "nothing changes"},
+
+	{"copy/sentence-case", "W", "Title Case or ALL CAPS"},
+	{"copy/verb-consistent", "E", "two verbs for one action"},
+	{"copy/no-truncated-button", "E", "a button label is cut"},
+	{"copy/jargon", "I", "a developer word appears"},
+	{"copy/key-hint", "W", "the other one shows"},
+}
+
+// uiSeverityRank sorts the report: E first, then W, then I.
+func uiSeverityRank(sev string) int {
+	switch sev {
+	case "E":
+		return 0
+	case "W":
+		return 1
+	}
+	return 2
+}

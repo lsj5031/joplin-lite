@@ -1,0 +1,417 @@
+//go:build uicheck
+
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/lsj5031/joplin-lite/internal/config"
+	"github.com/lsj5031/joplin-lite/internal/models"
+	jsync "github.com/lsj5031/joplin-lite/internal/sync"
+	"github.com/lsj5031/joplin-lite/service"
+)
+
+// TestUICheck is the UI check harness: it lays out the app's own views at
+// every size and theme, reads the layout tree MyGO exports under the uicheck
+// build tag, runs the rules of uicheck-rules.md over it and writes
+// tmp/uicheck/report.md, one image per state, a contact sheet per size and
+// the pixel differences against the last accepted baseline.
+//
+//	bash shell/uicheck.sh            # full sweep
+//	bash shell/uicheck.sh --fast     # layout tree only, no images
+//	bash shell/uicheck.sh --update   # accept the images as the baseline
+func TestUICheck(t *testing.T) {
+	dir := os.Getenv("UICHECK_DIR")
+	if dir == "" {
+		t.Skip("set UICHECK_DIR to run the UI check")
+	}
+	fast := os.Getenv("UICHECK_FAST") == "1"
+	update := os.Getenv("UICHECK_UPDATE") == "1"
+	registerFonts()
+
+	sizes := []struct {
+		name string
+		w, h int
+	}{{"900x600", 900, 600}, {"1280x800", 1280, 800}, {"1600x1000", 1600, 1000}}
+	themes := []string{"light", "dark"}
+
+	var trees []uiTree
+	for _, st := range uiStates {
+		st := st
+		t.Run(st.name, func(t *testing.T) {
+			app, db := openNativeTestApp(t)
+			defer func() { _ = db.Close() }()
+			svc := service.New(db)
+			// A fixed clock keeps two runs of the same screen identical:
+			// the note list and the footer print times.
+			tt := ui.NewTesterWith(app.view, 1280, 800, ui.TesterOptions{
+				Now: time.Date(2026, 12, 14, 10, 30, 0, 0, time.Local),
+			})
+			st.build(t, app, svc, tt)
+			for _, size := range sizes {
+				for _, theme := range themes {
+					tt.SetSize(size.w, size.h)
+					app.dark = theme == "dark"
+					applyPalette(app.dark)
+					tt.Frame()
+					// Dialogs and panels fade and rise in; settle them so the
+					// tree and the image are the screen a person sees.
+					tt.Advance(240 * time.Millisecond)
+					tt.Frame()
+					tree := uiTree{
+						View: st.name, Size: size.name, Theme: theme,
+						Width: float32(size.w), Height: float32(size.h),
+						Nodes: uiNodes(t, tt),
+					}
+					trees = append(trees, tree)
+					if fast {
+						continue
+					}
+					img := tt.Image()
+					path := filepath.Join(dir, size.name, theme, st.name+".png")
+					if err := writePNG(path, img); err != nil {
+						t.Fatalf("write %s: %v", path, err)
+					}
+					if err := uiDiff(dir, size.name, theme, st.name, img, update); err != nil {
+						t.Fatalf("diff %s: %v", path, err)
+					}
+				}
+			}
+			app.dark = false
+			applyPalette(false)
+		})
+	}
+
+	tokens := uiThemeTokens()
+	result := runUIRules(trees, tokens)
+	if err := writeUIReport(dir, trees, tokens, result, fast); err != nil {
+		t.Fatalf("write report: %v", err)
+	}
+	if !fast {
+		if err := writeSheets(dir, uiStateNames(), sizes, themes); err != nil {
+			t.Fatalf("write contact sheets: %v", err)
+		}
+	}
+	counts := map[string]int{}
+	for _, f := range result.Findings {
+		counts[f.Severity]++
+	}
+	t.Logf("uicheck: %d trees, E=%d W=%d I=%d unmeasured=%d",
+		len(trees), counts["E"], counts["W"], counts["I"], len(result.Unmeasured))
+}
+
+// uiNodes reads the last frame's layout tree as the harness's own shape.
+func uiNodes(t *testing.T, tt *ui.Tester) []uiNode {
+	t.Helper()
+	raw, err := json.Marshal(tt.DebugTree())
+	if err != nil {
+		t.Fatalf("marshal tree: %v", err)
+	}
+	var nodes []uiNode
+	if err := json.Unmarshal(raw, &nodes); err != nil {
+		t.Fatalf("unmarshal tree: %v", err)
+	}
+	return nodes
+}
+
+// uiState is one screen the sweep lays out: its name and the app state it
+// puts the view in, reached the way the app's own tests reach it.
+type uiState struct {
+	name  string
+	build func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester)
+}
+
+var uiStates = []uiState{
+	{name: "empty-library", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		app.welcomeCheck()
+		tt.Frame()
+	}},
+	{name: "welcome-card", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		app.welcomeOpen = true
+		tt.Frame()
+	}},
+	{name: "sample-notebook", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		app.welcomeOpen = true
+		app.startSampleNotebook()
+		app.tourOpen = false
+		tt.Frame()
+	}},
+	{name: "note-list-long-titles", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, _ := seedCaptures(t, svc)
+		for i := 0; i < 6; i++ {
+			addTestNote(t, svc, work.ID, strings.Repeat("A long notebook title that keeps going ", 5)+fmt.Sprint(i), "Body.\n")
+		}
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		tt.Frame()
+	}},
+	{name: "editor-code-image-table", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, long := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(long.ID)
+		app.editing = false
+		tt.Frame()
+	}},
+	{name: "tag-panel", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadTags()
+		if len(app.tags) > 0 {
+			app.selectedTag = app.tags[0].ID
+			app.selectedNotebook = ""
+			app.reloadNotes()
+		}
+		tt.Frame()
+	}},
+	{name: "note-history", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, long := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(long.ID)
+		app.snapshotNote(long.ID, long.ParentID, long.Title, "An earlier version of the note.\n", "edit")
+		app.openHistory()
+		tt.Frame()
+	}},
+	{name: "history-selected", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, long := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(long.ID)
+		app.snapshotNote(long.ID, long.ParentID, long.Title, "An earlier version of the note.\n", "edit")
+		app.openHistory()
+		if len(app.historyItems) > 0 {
+			app.pickHistory(app.historyItems[0])
+		}
+		tt.Frame()
+	}},
+	{name: "markdown-import", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "one.md"), []byte("# One\n\nBody.\n"), 0o644); err != nil {
+			t.Fatalf("write markdown: %v", err)
+		}
+		res, err := svc.ImportMarkdownFolder(root, nil)
+		if err != nil {
+			t.Fatalf("ImportMarkdownFolder: %v", err)
+		}
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.mdImportResult = res
+		app.mdImportOpen = true
+		tt.Frame()
+	}},
+	{name: "settings-sync", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.openSettings()
+		tt.Advance(220 * time.Millisecond)
+	}},
+	{name: "sync-target-form", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.loadSettings = func() desktopSettings {
+			return desktopSettings{
+				Target: targetWebDAV, APIToken: "synthetic-clipper-token",
+				WebDAVURL:      "https://dav.example.com/Joplin",
+				WebDAVUsername: "alice@example.invalid",
+				WebDAVPassword: "synthetic-webdav-secret",
+			}
+		}
+		app.openSettings()
+		tt.Advance(220 * time.Millisecond)
+	}},
+	{name: "dropbox-connected", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.loadSettings = func() desktopSettings {
+			return desktopSettings{Target: targetDropbox, APIToken: "synthetic-clipper-token", DropboxAppKey: "synthetic-app-key"}
+		}
+		app.dropbox = &fakeDropbox{
+			token:   &jsync.DropboxToken{AccessToken: "synthetic-access"},
+			account: "Ada Lovelace",
+		}
+		app.openSettings()
+		tt.Advance(220 * time.Millisecond)
+	}},
+	{name: "search-results", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.query = "reading"
+		app.reloadNotes()
+		tt.Frame()
+	}},
+	{name: "empty-search", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.query = "no such note anywhere"
+		app.reloadNotes()
+		tt.Frame()
+	}},
+	{name: "command-palette", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, long := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(long.ID)
+		app.openPalette()
+		tt.Frame()
+	}},
+	{name: "quick-tour-1", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		app.welcomeOpen = true
+		app.startSampleNotebook()
+		app.tourOpen = false
+		app.openTour()
+		tt.Frame()
+	}},
+	{name: "quick-tour-2", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		app.welcomeOpen = true
+		app.startSampleNotebook()
+		app.tourOpen = false
+		app.openTour()
+		tt.Frame()
+		click(t, tt, "Next")
+	}},
+	{name: "quick-tour-3", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		app.welcomeOpen = true
+		app.startSampleNotebook()
+		app.tourOpen = false
+		app.openTour()
+		tt.Frame()
+		click(t, tt, "Next")
+		click(t, tt, "Next")
+	}},
+	{name: "quick-tour-4", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		app.welcomeOpen = true
+		app.startSampleNotebook()
+		app.tourOpen = false
+		app.openTour()
+		tt.Frame()
+		click(t, tt, "Next")
+		click(t, tt, "Next")
+		click(t, tt, "Next")
+	}},
+	{name: "conflict-notebook", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.selectedNotebook = conflictsRail
+		app.reloadNotes()
+		tt.Frame()
+	}},
+	{name: "delete-confirm", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, long := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(long.ID)
+		app.confirmDelete = true
+		tt.Frame()
+	}},
+	{name: "error-footer", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		st := &syncStatus{last: time.Date(2026, 10, 19, 15, 4, 0, 0, time.Local)}
+		app.be = &backend{status: st, cfg: &config.Config{SyncTarget: 7}}
+		st.finish(fmt.Errorf("push: invalid credentials"))
+		tt.Frame()
+	}},
+	{name: "workspace-text-125", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, long := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(long.ID)
+		app.editing = false
+		tt.SetPreferences(ui.Preferences{TextScale: 1.25})
+		tt.Frame()
+	}},
+	{name: "first-paint", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, long := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(long.ID)
+		tt.Frame()
+	}},
+}
+
+// uiThemeTokens collects the app's own tokens: the type sizes, every colour
+// the palette and the widget theme define in both modes, and the motion
+// durations.
+func uiThemeTokens() uiTokens {
+	var tk uiTokens
+	tk.Sizes = []float32{sizeDisplay, sizeTitle, sizeBody, sizeUI, sizeSmall, sizeLabel, sizeMono, sizeMonoSm}
+	tk.Scale = 1
+	for _, dark := range []bool{false, true} {
+		applyPalette(dark)
+		for _, c := range []ui.Color{
+			windowBase, paper, paperSunken, paperRaised, paperCard, inkNavy, inkSoft,
+			hairline, hairlineStrong, routeBlue, routeBlueDeep, routeBlueDown,
+			moss, signalRed, amberInk, violet, shadowPopover,
+		} {
+			tk.Colours = append(tk.Colours, uiHex(c))
+		}
+		th := designTheme()
+		for _, c := range []ui.Color{
+			th.Background, th.Surface, th.SurfaceHover, th.SurfacePressed, th.Border,
+			th.Text, th.TextMuted, th.Accent, th.AccentHover, th.AccentPressed,
+			th.AccentText, th.Danger, th.Warning, th.Success, th.Focus, th.Inverse,
+			th.InverseText, th.Scrollbar,
+		} {
+			tk.Colours = append(tk.Colours, uiHex(c))
+		}
+	}
+	applyPalette(false)
+	tk.Motion = []float64{
+		float64(motionFade.Duration.Milliseconds()),
+		float64(motionHover.Duration.Milliseconds()),
+	}
+	return tk
+}
+
+func uiHex(c ui.Color) string {
+	if c.A == 0 {
+		return ""
+	}
+	if c.A == 255 {
+		return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
+	}
+	return fmt.Sprintf("#%02X%02X%02X%02X", c.R, c.G, c.B, c.A)
+}
+
+// uiStateNames lists the states of one sweep, for the contact sheets.
+func uiStateNames() []string {
+	out := make([]string, 0, len(uiStates))
+	for _, st := range uiStates {
+		out = append(out, st.name)
+	}
+	return out
+}
+
+var _ = models.Note{}

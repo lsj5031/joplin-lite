@@ -42,6 +42,31 @@ This wraps the same binary with an `Info.plist` (`com.joplinlite.desktop`),
 The bundle is the package and supplies the icon; the Go code no longer calls
 `Dock.SetIcon`.
 
+### UI check
+
+The UI check runs the rules of `uicheck-rules.md` over the app's own layout
+tree, not over guesses from pixels. It lays out every screen the harness can
+reach at three sizes and two themes, reads each frame as a tree of boxes,
+padding, type, colours and clipping, and reports every failure with the rule
+id, the screen, the size, the theme, the node, the measured value and the
+threshold.
+
+```sh
+bash shell/uicheck.sh            # report, one image per state, sheets, diffs
+bash shell/uicheck.sh --fast     # the layout tree only, no images, under 10s
+bash shell/uicheck.sh --update   # accept the current images as the baseline
+```
+
+Output goes to `tmp/uicheck/`: `report.md` with a count per rule, one image per
+state at `<size>/<theme>/<state>.png`, a contact sheet per size, and `diff/`
+with the pixel differences against the accepted baseline. A rule of severity
+E stops the build: the script exits 1 when one fails.
+
+MyGO exports the tree only under the `uicheck` build tag, through
+`shell/patches/mygo-uicheck-debug.patch`, so the app is unchanged. The report's
+`unmeasured` rows are rules this first version cannot check from one frame;
+each says in one line what is missing.
+
 ### Windows packaging
 
 ```sh
