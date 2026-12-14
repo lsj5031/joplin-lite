@@ -45,7 +45,7 @@ The bundle is the package and supplies the icon; the Go code no longer calls
 ### Windows packaging
 
 ```sh
-bash shell/package-windows.sh   # -> tmp/Joplin-Lite-0.1.0-windows-amd64.zip
+bash shell/package-windows.sh   # -> tmp/Joplin-Lite-0.7.1-windows-amd64.zip
 ```
 
 The zip holds `Joplin Lite.exe` (GUI subsystem: double-clicking opens no
@@ -54,7 +54,7 @@ and version block come from `shell/rsrc_windows_amd64.syso`, which `go build`
 embeds automatically; the icon is the same 512 px artwork the macOS bundle
 uses, and it is resource `#1` because MyGO loads that for the
 window class (title bar and taskbar). `bash shell/winres.sh` (go-winres
-v0.3.3, `VERSION` defaults to `0.1.0`) rebuilds it in two steps:
+v0.3.3, `VERSION` defaults to `0.7.1`) rebuilds it in two steps:
 `go run ./tools/icongen` writes `assets/icons/app-icon.ico` with a 16, 32, 48
 and 256 pixel entry from the 512 px PNG — one image per size Windows asks for,
 rather than letting Windows scale a single 256 px image — and go-winres packs
