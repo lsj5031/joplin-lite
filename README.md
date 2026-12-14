@@ -12,19 +12,58 @@ Joplin Lite is a small desktop app for your Joplin notes. It shows your notebook
 
 ## What you need
 
-- **Windows 10 or 11, 64-bit.** The download is 17 MB and the unpacked app is about 42 MB. There is also a macOS build for Apple silicon.
 - **One sync target:** WebDAV, Nextcloud, Dropbox, S3 (or an S3-compatible store), Joplin Server, or a folder on this computer. "Local only" works too, if you do not want to sync.
 - **The login details for that target.** For Nextcloud, make an app password (Nextcloud ▸ Settings ▸ Security ▸ App passwords); your account password does not work here.
 
+| Platform | Download | Notes folder |
+| --- | --- | --- |
+| **Windows 10 or 11**, 64-bit | `Joplin-Lite-0.7.2-windows-amd64.zip`, 17 MB (about 42 MB unpacked) | `%USERPROFILE%\.local\share\gojoplin` |
+| **macOS 11 or later**, Apple silicon | `Joplin-Lite-0.7.2-macos-arm64.zip`, 16 MB | `~/.local/share/gojoplin` |
+| **Linux**, 64-bit | No released package; build it from source | `~/.local/share/gojoplin` |
+
+The release page has the Windows and macOS packages. Linux has no released package.
+
+The sync target, the credentials and the theme you set in the app are stored in `gojoplin.sqlite` in this folder on every platform.
+
 ## First run
+
+### Windows
 
 1. Open the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)** and download `Joplin-Lite-0.7.2-windows-amd64.zip`.
 2. Extract the whole folder and keep `Joplin Lite.exe` together with the files beside it.
 3. Start **Joplin Lite.exe**. Windows may show "Windows protected your PC" because the app is not publisher-signed: click **More info**, then **Run anyway**.
-4. The window opens with an empty note list, and the footer at the bottom left says **Local only**.
-5. Click **Set up sync** in the footer, or press `Ctrl+,` to open Settings.
-6. Under **Synchronization**, choose your **Sync target** and fill in the fields it shows. For WebDAV or Nextcloud, paste the folder URL, then the username and the password.
-7. Click **Save**. The first sync starts at once: the footer shows **Checking items — 0 of 1…**, then a count as your notes arrive, and finally **Synced 15:04**. The notes appear in the list, and each notebook shows its count in the sidebar.
+4. The window opens with an empty note list, and the footer at the bottom left says **Local only**. Go on with [Connect a sync target](#connect-a-sync-target).
+
+### macOS
+
+1. Download `Joplin-Lite-0.7.2-macos-arm64.zip` from the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)**, unzip it, and drag **Joplin Lite.app** to **Applications**.
+2. Open **Joplin Lite**. macOS does not know the developer, so it may refuse the first start: open **System Settings ▸ Privacy & Security**, click **Open Anyway**, and confirm.
+3. The window opens with an empty note list, and the footer says **Local only**. Go on with [Connect a sync target](#connect-a-sync-target).
+
+### Linux, from source
+
+1. Install **Go 1.27** and `git`.
+2. Clone the repository and build the app:
+
+   ```sh
+   git clone https://github.com/lsj5031/joplin-lite.git
+   cd joplin-lite
+   bash shell/build.sh
+   ```
+
+3. Start the app from the repository folder. The build writes the binary with the same name on every platform:
+
+   ```sh
+   "./tmp/Joplin Lite.exe"
+   ```
+
+4. The window opens with an empty note list, and the footer says **Local only**. Go on with [Connect a sync target](#connect-a-sync-target).
+
+### Connect a sync target
+
+1. Click **Set up sync** in the footer, or open **Settings** with `Ctrl+,` on Windows and Linux, or `⌘,` on macOS.
+2. Under **Synchronization**, choose your **Sync target** and fill in the fields it shows. For WebDAV or Nextcloud, paste the folder URL, then the username and the password.
+3. Click **Save**. The first sync starts at once: the footer shows **Checking items — 0 of 1…**, then a count as your notes arrive, and finally **Synced 15:04**. The notes appear in the list, and each notebook shows its count in the sidebar.
 
 The first sync of a large library can take a while. Leave the window open until the footer says **Synced**.
 
@@ -122,15 +161,14 @@ Two devices changed the same note. Open it from **Conflicts** and click **Resolv
 
 ## How to update, and where your notes live
 
-There is no auto-updater. To update, quit Joplin Lite, replace the app folder with the new download, and start it again. Your notes and settings stay where they are.
+There is no auto-updater. To update, quit Joplin Lite, replace the app folder with the new download, and start it again. On macOS, replace **Joplin Lite.app** in **Applications**. Your notes and settings stay where they are.
 
-Notes, attachments and settings live in your user folder:
+Notes, attachments and settings live in one folder. On Windows it is `%USERPROFILE%\.local\share\gojoplin`; on macOS and Linux it is `~/.local/share/gojoplin`. The folder holds:
 
 ```
-%USERPROFILE%\.local\share\gojoplin
-├── gojoplin.sqlite   your notes, notebooks, tags and settings
-├── resources\        your attachments
-└── desktop.log       the log of the last runs and syncs
+gojoplin.sqlite   your notes, notebooks, tags and settings
+resources/        your attachments
+desktop.log       the log of the last runs and syncs
 ```
 
 `desktop.log` rotates to `desktop.log.1` at the next start once it passes 1 MiB. It is the first place to look when sync fails.
@@ -138,7 +176,14 @@ Notes, attachments and settings live in your user folder:
 To keep the notes on another disk, start the app with a folder of your choice:
 
 ```powershell
+# Windows
 & ".\Joplin Lite.exe" -data-dir "D:\Joplin"
+```
+
+```sh
+# macOS and Linux
+"/Applications/Joplin Lite.app/Contents/MacOS/Joplin Lite" -data-dir "$HOME/Joplin"   # macOS
+"./tmp/Joplin Lite.exe" -data-dir "$HOME/Joplin"                                        # Linux
 ```
 
 The sync target, the credentials and the theme are stored in this folder too, so they move with it. Delete the folder only when you no longer want the local copy of your notes: it holds the only copy that is not on the sync server.
