@@ -29,6 +29,9 @@ type dropboxLink interface {
 	Account(ctx context.Context, token *jsync.DropboxToken) (string, error)
 	// Disconnect forgets the stored authorization.
 	Disconnect(ctx context.Context) error
+	// Restore puts back an authorization the dialog held, or removes the
+	// stored one when token is nil.
+	Restore(ctx context.Context, token *jsync.DropboxToken) error
 }
 
 // vaultDropbox keeps the authorization in the vault's data dir, where the sync
@@ -89,6 +92,17 @@ func (d vaultDropbox) Account(ctx context.Context, token *jsync.DropboxToken) (s
 		return account.Name, nil
 	}
 	return account.Email, nil
+}
+
+func (d vaultDropbox) Restore(_ context.Context, token *jsync.DropboxToken) error {
+	dir := d.dataDir()
+	if dir == "" {
+		return nil
+	}
+	if token == nil {
+		return d.Disconnect(context.Background())
+	}
+	return jsync.SaveDropboxToken(dir, token)
 }
 
 func (d vaultDropbox) Disconnect(context.Context) error {

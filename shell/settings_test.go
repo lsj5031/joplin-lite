@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/lsj5031/joplin-lite/internal/config"
@@ -85,12 +86,17 @@ func TestDesktopSettingsValidate(t *testing.T) {
 		})
 	}
 
+	for _, key := range []string{"AWS_ACCESS_KEY_ID", "ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "SECRET_ACCESS_KEY"} {
+		t.Setenv(key, "")
+	}
 	for _, tc := range []struct {
 		name string
 		s    desktopSettings
 		ok   bool
 	}{
-		{"s3 without endpoint", desktopSettings{Target: 8, APIToken: "token", S3Bucket: "b", S3AccessKey: "a", S3SecretKey: "s"}, false},
+		// An empty endpoint means AWS's own, so only the bucket and the key
+		// pair are needed.
+		{"s3 without endpoint", desktopSettings{Target: 8, APIToken: "token", S3Bucket: "b", S3AccessKey: "a", S3SecretKey: "s"}, true},
 		{"s3 without bucket", desktopSettings{Target: 8, APIToken: "token", S3URL: "https://x", S3AccessKey: "a", S3SecretKey: "s"}, false},
 		{"s3 without keys", desktopSettings{Target: 8, APIToken: "token", S3URL: "https://x", S3Bucket: "b"}, false},
 		{"s3", desktopSettings{Target: 8, APIToken: "token", S3URL: "https://x", S3Bucket: "b", S3AccessKey: "a", S3SecretKey: "s"}, true},
@@ -123,5 +129,47 @@ func TestDesktopSettingsApplyToConfig(t *testing.T) {
 	// settingsFromConfig reports a -no-sync run as local only.
 	if got := settingsFromConfig(cfg); got.Target != targetOff {
 		t.Fatalf("settingsFromConfig(-no-sync) target = %d", got.Target)
+	}
+}
+
+// TestS3SettingsAcceptEnvCredentialsAndDefaultEndpoint covers a profile that
+// takes its key pair from the environment and leaves the endpoint to AWS. The
+// driver supports both, and the dialog used to refuse them.
+func TestS3SettingsAcceptEnvCredentialsAndDefaultEndpoint(t *testing.T) {
+	for _, key := range []string{"AWS_ACCESS_KEY_ID", "ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "SECRET_ACCESS_KEY"} {
+		t.Setenv(key, "")
+	}
+	s := desktopSettings{Target: targetS3, S3Bucket: "notes", APIToken: "token-1"}
+	if err := s.validate(); err == nil {
+		t.Fatal("an S3 profile with no key pair and no environment credentials saved")
+	}
+	t.Setenv("AWS_ACCESS_KEY_ID", "fixture-access")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "fixture-secret")
+	if err := s.validate(); err != nil {
+		t.Fatalf("environment credentials were refused: %v", err)
+	}
+	if strings.TrimSpace(s.S3URL) != "" {
+		t.Fatalf("the test profile has an endpoint: %q", s.S3URL)
+	}
+}
+
+// TestIncompleteStoredSettingsKeepTheConfigTarget covers an upgrade: an older
+// version stored a target before its fields existed, and applying that over a
+// working config file used to stop the app from starting.
+func TestIncompleteStoredSettingsKeepTheConfigTarget(t *testing.T) {
+	cfg := &config.Config{SyncTarget: 6, WebDAVURL: "https://dav.example.com/x", APIToken: "from-config"}
+	overlayStoredSettings(cfg, desktopSettings{Target: 6, APIToken: "from-dialog"})
+	if cfg.SyncTarget != 6 || cfg.WebDAVURL != "https://dav.example.com/x" {
+		t.Fatalf("the incomplete overlay blanked the config: target=%d url=%q", cfg.SyncTarget, cfg.WebDAVURL)
+	}
+	if cfg.APIToken != "from-dialog" {
+		t.Fatalf("the overlay's token was dropped: %q", cfg.APIToken)
+	}
+
+	// A complete overlay still wins, so clearing a field in the dialog clears it.
+	cfg = &config.Config{SyncTarget: 6, WebDAVURL: "https://old.example.com/x"}
+	overlayStoredSettings(cfg, desktopSettings{Target: targetFolder, LocalDir: "/tmp/notes"})
+	if cfg.SyncTarget != targetFolder || cfg.LocalDir != "/tmp/notes" || cfg.WebDAVURL != "" {
+		t.Fatalf("a complete overlay did not apply: %+v", cfg)
 	}
 }

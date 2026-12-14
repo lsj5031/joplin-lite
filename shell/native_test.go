@@ -1068,6 +1068,11 @@ func (f *fakeDropbox) Disconnect(context.Context) error {
 	return nil
 }
 
+func (f *fakeDropbox) Restore(_ context.Context, token *jsync.DropboxToken) error {
+	f.token = token
+	return nil
+}
+
 // waitForText draws frames until text appears: the sign-in reports on channels
 // that one frame drains.
 func waitForText(t *testing.T, tt *ui.Tester, text string) {
@@ -1194,11 +1199,16 @@ func TestNativeSettingsS3(t *testing.T) {
 		}
 	}
 
+	// The endpoint is optional (AWS's own is the default) and the key pair may
+	// come from the environment, so the bucket is the first thing refused.
+	for _, key := range []string{"AWS_ACCESS_KEY_ID", "ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "SECRET_ACCESS_KEY"} {
+		t.Setenv(key, "")
+	}
 	for _, step := range []struct{ label, value, refusal string }{
-		{"", "", "enter the S3 endpoint"},
-		{"S3 endpoint", "https://s3.example.invalid", "enter the S3 bucket"},
+		{"", "", "enter the S3 bucket"},
 		{"S3 bucket", "joplin", "enter the S3 access key and secret key"},
 		{"S3 access key", "fixture-access", "enter the S3 access key and secret key"},
+		{"S3 endpoint", "https://s3.example.invalid", "enter the S3 access key and secret key"},
 	} {
 		if step.label != "" {
 			click(t, tt, step.label)
@@ -2911,5 +2921,23 @@ func TestNewNoteChosenRow(t *testing.T) {
 	}
 	if got := app.notes[app.selectedNote].ID; got != app.note.ID {
 		t.Fatalf("chosen row shows note %s, editor shows %s", got, app.note.ID)
+	}
+}
+
+// TestNativeSettingsS3WithoutEndpoint covers a profile that leaves the endpoint
+// to AWS. The driver supports it, and the dialog used to refuse it.
+func TestNativeSettingsS3WithoutEndpoint(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	draft := desktopSettings{Target: targetS3, S3Bucket: "notes", S3AccessKey: "a", S3SecretKey: "s", APIToken: "token-1"}
+	app.loadSettings = func() desktopSettings { return draft }
+	app.applySettings = func(s desktopSettings) error {
+		draft = s
+		return nil
+	}
+	tt := ui.NewTester(app.view, 1280, 800)
+	click(t, tt, "Settings")
+	click(t, tt, "Save")
+	if app.settingsOpen {
+		t.Fatalf("an S3 profile with no endpoint did not save: %q", app.settingsErr)
 	}
 }

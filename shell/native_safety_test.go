@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image"
 	"image/png"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/lsj5031/joplin-lite/internal/config"
 	"github.com/lsj5031/joplin-lite/internal/models"
 	jsync "github.com/lsj5031/joplin-lite/internal/sync"
 )
@@ -639,5 +641,145 @@ func TestNativeBulkMoveRefreshesCounts(t *testing.T) {
 	click(t, tt, "Move to Target")
 	if app.notebookByID(inbox.ID).NoteCount != 1 || app.notebookByID(target.ID).NoteCount != 2 || len(app.notes) != 1 || app.notes[0].Title != "Gamma" {
 		t.Fatalf("bulk move left stale notebook counts or rows: Inbox %#v, Target %#v, rows %#v", app.notebookByID(inbox.ID), app.notebookByID(target.ID), app.notes)
+	}
+}
+
+// TestDisconnectStopsTheSyncEngine covers the disconnect: the running engine
+// holds the old authorization and would write a refreshed token back.
+func TestDisconnectStopsTheSyncEngine(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	link := &fakeDropbox{token: &jsync.DropboxToken{AccessToken: "a", RefreshToken: "r"}}
+	app.dropbox = link
+
+	folder := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	b := &backend{
+		db:     db,
+		cncl:   ctx,
+		status: &syncStatus{metrics: newUIMetrics()},
+		cfg:    &config.Config{SyncTarget: targetFolder, LocalDir: folder},
+	}
+	if err := b.startSyncLocked(jsync.NewLocalFolderBackend(folder)); err != nil {
+		t.Fatalf("startSyncLocked: %v", err)
+	}
+	if b.engine == nil {
+		t.Fatal("no engine to stop")
+	}
+	app.be = b
+
+	app.disconnectDropbox()
+	if b.engine != nil || b.syncCancel != nil {
+		t.Fatal("the engine kept running after Disconnect")
+	}
+	if link.token != nil {
+		t.Fatal("the token was not removed")
+	}
+}
+
+// TestStartupWithoutADropboxTokenStartsLocal covers a vault that was
+// disconnected: the app must open, say what to do, and keep the notes local.
+func TestStartupWithoutADropboxTokenStartsLocal(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "settings.json")
+	body := `{"sync.target":7,"sync.7.appKey":"fixture-key","api.token":"t"}`
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dataDir := filepath.Join(dir, "vault")
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b, err := startBackend(cfgPath, dataDir, false, "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("a disconnected Dropbox vault did not start: %v", err)
+	}
+	defer b.Close()
+	if b.engine != nil {
+		t.Fatal("sync started without a token")
+	}
+	if got := b.SyncState(); got.Kind != syncFailureAuth {
+		t.Fatalf("footer kind = %v, want the reauthorization notice", got.Kind)
+	}
+}
+
+// TestCancelAfterSignInKeepsTheOldAccount covers Cancel: the sign-in already
+// stored the new token, so the dialog must put the old one back.
+func TestCancelAfterSignInKeepsTheOldAccount(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	draft := desktopSettings{Target: targetDropbox, DropboxAppKey: "fixture-key", APIToken: "token-1"}
+	app.loadSettings = func() desktopSettings { return draft }
+	app.applySettings = func(s desktopSettings) error {
+		draft = s
+		return nil
+	}
+	old := &jsync.DropboxToken{AccessToken: "old-access", RefreshToken: "old-refresh"}
+	link := &fakeDropbox{token: old, account: "Ada Lovelace"}
+	app.dropbox = link
+	app.openURL = func(*ui.Context, string) {}
+
+	tt := ui.NewTester(app.view, 1280, 800)
+	click(t, tt, "Settings")
+	waitForText(t, tt, "Connected as Ada Lovelace")
+
+	// Disconnect, then sign in as someone else, then cancel: the account the
+	// dialog opened with must come back.
+	click(t, tt, "Disconnect Dropbox")
+	tt.Frame()
+	link.account = "Grace Hopper"
+	click(t, tt, "Connect Dropbox")
+	waitForText(t, tt, "Connected as Grace Hopper")
+	if link.token == nil || link.token.AccessToken != "fixture-access" {
+		t.Fatalf("the sign-in did not store its token: %+v", link.token)
+	}
+
+	click(t, tt, "Cancel")
+	tt.Frame()
+	if link.token == nil || link.token.AccessToken != "old-access" {
+		t.Fatalf("Cancel left the new account connected: %+v", link.token)
+	}
+}
+
+// slowDropbox holds the account lookup until the test releases it.
+type slowDropbox struct {
+	fakeDropbox
+	release chan struct{}
+}
+
+func (s *slowDropbox) Account(ctx context.Context, token *jsync.DropboxToken) (string, error) {
+	<-s.release
+	return s.fakeDropbox.Account(ctx, token)
+}
+
+// TestLateAccountLookupDoesNotReconnect covers a slow lookup: its answer must
+// not flip the card back to connected after Disconnect.
+func TestLateAccountLookupDoesNotReconnect(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	draft := desktopSettings{Target: targetDropbox, DropboxAppKey: "fixture-key", APIToken: "token-1"}
+	app.loadSettings = func() desktopSettings { return draft }
+	app.applySettings = func(s desktopSettings) error {
+		draft = s
+		return nil
+	}
+	link := &slowDropbox{
+		fakeDropbox: fakeDropbox{token: &jsync.DropboxToken{AccessToken: "a"}, account: "Ada Lovelace"},
+		release:     make(chan struct{}),
+	}
+	app.dropbox = link
+
+	tt := ui.NewTester(app.view, 1280, 800)
+	click(t, tt, "Settings")
+	click(t, tt, "Disconnect Dropbox")
+	tt.Frame()
+	close(link.release)
+	for i := 0; i < 100; i++ {
+		tt.Frame()
+		time.Sleep(2 * time.Millisecond)
+	}
+	if app.settingsDropboxConnected {
+		t.Fatal("a late lookup reconnected the card")
+	}
+	if got, _ := db.GetSetting(settingDropboxAccount); got != "" {
+		t.Fatalf("a late lookup wrote the account back: %q", got)
 	}
 }

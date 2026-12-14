@@ -207,6 +207,14 @@ type nativeApp struct {
 	settingsDropboxCancel    context.CancelFunc
 	settingsDropboxOpen      chan string
 	settingsDropboxDone      chan dropboxDone
+	// settingsDropboxName carries the account name a delayed lookup found. It
+	// has its own channel so a late answer never looks like a finished sign-in.
+	settingsDropboxName chan string
+	// settingsDropboxHeld is the authorization the dialog opened with, put back
+	// when the dialog is cancelled after a sign-in.
+	settingsDropboxHeld *jsync.DropboxToken
+	settingsHeldKnown   bool
+	settingsSaved       bool
 	// dropbox is the vault's token store and the OAuth flow; tests replace it.
 	dropbox dropboxLink
 	// openURL opens the sign-in page; tests replace it so a headless run never
@@ -2204,8 +2212,11 @@ func (a *nativeApp) openSettings() {
 	a.settingsDropboxErr, a.settingsDropboxBusy, a.settingsDropboxCancel = "", false, nil
 	a.settingsDropboxOpen = make(chan string, 1)
 	a.settingsDropboxDone = make(chan dropboxDone, 1)
+	a.settingsDropboxName = make(chan string, 1)
+	a.settingsDropboxHeld, a.settingsHeldKnown, a.settingsSaved = nil, false, false
 	if a.dropbox != nil {
 		if token, err := a.dropbox.Token(context.Background()); err == nil && token != nil {
+			a.settingsDropboxHeld, a.settingsHeldKnown = token, true
 			a.settingsDropboxConnected = true
 			a.settingsDropboxAccount = a.storedDropboxAccount()
 			if a.settingsDropboxAccount == "" {
@@ -2220,14 +2231,14 @@ func (a *nativeApp) openSettings() {
 // a profile that connected before the dialog kept the name. A failure leaves
 // the card connected without a name rather than showing an error.
 func (a *nativeApp) nameDropboxAccount(token *jsync.DropboxToken) {
-	done, link := a.settingsDropboxDone, a.dropbox
+	done, link := a.settingsDropboxName, a.dropbox
 	go func() {
 		name, err := link.Account(context.Background(), token)
 		if err != nil || name == "" {
 			return
 		}
 		select {
-		case done <- dropboxDone{account: name}:
+		case done <- name:
 			if a.invalidate != nil {
 				a.invalidate()
 			}
@@ -2308,6 +2319,16 @@ func (a *nativeApp) pollDropbox(c *ui.Context) {
 		default:
 		}
 	}
+	if a.settingsDropboxName != nil {
+		select {
+		case name := <-a.settingsDropboxName:
+			// Only a card that is still connected takes the name.
+			if a.settingsDropboxConnected && name != "" {
+				a.settingsDropboxAccount = name
+			}
+		default:
+		}
+	}
 	if a.settingsDropboxDone == nil {
 		return
 	}
@@ -2372,6 +2393,11 @@ func (a *nativeApp) disconnectDropbox() {
 		return
 	}
 	a.cancelDropbox()
+	// The running engine still holds the old authorization and writes a
+	// refreshed token back to the vault, so stop it before the token goes.
+	if a.be != nil {
+		a.be.StopSync()
+	}
 	if err := a.dropbox.Disconnect(context.Background()); err != nil {
 		a.settingsDropboxErr = err.Error()
 		return
@@ -2441,6 +2467,7 @@ func (a *nativeApp) submitSettings() {
 	a.dark = a.settings.Dark
 	a.savedDark = a.dark
 	_ = saveDarkSetting(a.db, a.dark)
+	a.settingsSaved, a.settingsHeldKnown = true, false
 	a.settingsOpen = false
 	a.settingsErr = ""
 	// Even when the new target is off, one poll refreshes rows after the
@@ -2663,6 +2690,22 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		a.cancelDropbox()
 		a.dark = a.savedDark
 		a.settings.Dark = a.savedDark
+		if !a.settingsSaved {
+			a.restoreDropboxToken()
+		}
+	}
+}
+
+// restoreDropboxToken puts back the authorization the dialog opened with, so a
+// cancelled dialog does not leave another account connected.
+func (a *nativeApp) restoreDropboxToken() {
+	if a.dropbox == nil || !a.settingsHeldKnown {
+		return
+	}
+	held := a.settingsDropboxHeld
+	a.settingsHeldKnown = false
+	if err := a.dropbox.Restore(context.Background(), held); err != nil {
+		a.settingsDropboxErr = err.Error()
 	}
 }
 

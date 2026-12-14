@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -280,15 +281,13 @@ func (s desktopSettings) validate() error {
 			return fmt.Errorf("enter the Dropbox app key")
 		}
 	case targetS3:
-		// The driver sends every request with a static key pair; it has no
-		// anonymous mode, so all five are required.
-		if strings.TrimSpace(s.S3URL) == "" {
-			return fmt.Errorf("enter the S3 endpoint")
-		}
+		// The driver takes the key pair from the environment when the fields
+		// are empty, and an empty endpoint means AWS's own, so the bucket is
+		// the only field that is always needed.
 		if strings.TrimSpace(s.S3Bucket) == "" {
 			return fmt.Errorf("enter the S3 bucket")
 		}
-		if strings.TrimSpace(s.S3AccessKey) == "" || s.S3SecretKey == "" {
+		if (strings.TrimSpace(s.S3AccessKey) == "" || s.S3SecretKey == "") && !s3EnvCredentials() {
 			return fmt.Errorf("enter the S3 access key and secret key")
 		}
 	default:
@@ -298,6 +297,35 @@ func (s desktopSettings) validate() error {
 		return fmt.Errorf("the clipper token cannot be empty")
 	}
 	return nil
+}
+
+// s3EnvCredentials reports whether the environment holds the S3 key pair the
+// driver prefers over the dialog's fields.
+func s3EnvCredentials() bool {
+	key := os.Getenv("AWS_ACCESS_KEY_ID") != "" || os.Getenv("ACCESS_KEY_ID") != ""
+	secret := os.Getenv("AWS_SECRET_ACCESS_KEY") != "" || os.Getenv("SECRET_ACCESS_KEY") != ""
+	return key && secret
+}
+
+// complete reports whether a stored overlay holds what its own target needs.
+// An older version could save a target before its fields existed, and applying
+// that over a working config file would leave the app unable to start.
+func (s desktopSettings) complete() bool {
+	switch s.Target {
+	case targetOff:
+		return true
+	case targetFolder:
+		return strings.TrimSpace(s.LocalDir) != ""
+	case targetServer:
+		return strings.TrimSpace(s.ServerURL) != ""
+	case targetWebDAV, targetNextcloud:
+		return strings.TrimSpace(s.WebDAVURL) != ""
+	case targetDropbox:
+		return strings.TrimSpace(s.DropboxAppKey) != ""
+	case targetS3:
+		return strings.TrimSpace(s.S3Bucket) != ""
+	}
+	return false
 }
 
 // targetChoiceLabel names a target in the Sync target list. The footer says

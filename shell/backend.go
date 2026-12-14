@@ -333,11 +333,18 @@ func startBackend(cfgPath, dataDir string, noSync bool, addrOverride string, lau
 	// Build the remote before anything is started so a bad target is a startup
 	// error (and a settings-save error), not a loop that fails later.
 	var remote jsync.SyncBackend
+	var authErr error
 	if !cfg.NoSync && cfg.SyncTarget != 0 {
 		remote, err = newSyncBackend(cfg, launch.ReuseOfficialKeychain)
 		if err != nil {
-			db.Close()
-			return nil, err
+			if !errors.Is(err, jsync.ErrDropboxReauthorize) {
+				db.Close()
+				return nil, err
+			}
+			// A disconnected or revoked Dropbox account must not keep the app
+			// from opening. Start local, and let the footer say what to do.
+			slog.Warn("Dropbox needs reauthorization; starting without sync", "error", err)
+			authErr, remote = err, nil
 		}
 	}
 
@@ -393,6 +400,9 @@ func startBackend(cfgPath, dataDir string, noSync bool, addrOverride string, lau
 		db.Close()
 		return nil, startErr
 	}
+	if authErr != nil {
+		b.status.finish(authErr)
+	}
 
 	return b, nil
 }
@@ -401,9 +411,16 @@ func startBackend(cfgPath, dataDir string, noSync bool, addrOverride string, lau
 // A -no-sync run stays local, but the token and master password still apply so
 // they survive it.
 func overlayStoredSettings(cfg *config.Config, s desktopSettings) {
-	if !cfg.NoSync {
+	if !cfg.NoSync && s.complete() {
 		s.applyTo(cfg)
 		return
+	}
+	if !cfg.NoSync {
+		// An older version saved a target before its fields existed. Applying
+		// it would blank the config file's values and stop the app from
+		// starting, so keep the config's target and say so.
+		slog.Warn("stored sync settings are incomplete; using the config file's target",
+			"stored_target", s.Target)
 	}
 	cfg.MasterPassword = s.MasterPassword
 	if s.APIToken != "" {
@@ -444,6 +461,29 @@ func (b *backend) startSyncLocked(remote jsync.SyncBackend) error {
 		syncLoop(ctx, engine, status)
 	}()
 	return nil
+}
+
+// StopSync stops the running sync loop and keeps the target. A credential that
+// is about to be removed needs this first: a pass in flight can write a
+// refreshed token back to the vault.
+func (b *backend) StopSync() {
+	if b == nil {
+		return
+	}
+	b.syncMu.Lock()
+	cancel, done := b.syncCancel, b.syncDone
+	b.engine, b.syncCancel, b.syncDone = nil, nil, nil
+	b.syncGen++
+	b.syncMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		<-done
+	}
+	if b.status != nil {
+		b.status.reset()
+	}
 }
 
 // Settings returns the settings in effect, for the native dialog.
