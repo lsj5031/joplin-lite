@@ -192,7 +192,7 @@ func (db *DB) schemaVersion() int {
 // otherwise never get it. Names that could collide with a real Joplin table
 // are prefixed (`jl_revisions`; Joplin's own `revisions` holds note history).
 func (db *DB) ensureSidecarSchema() error {
-	for _, stmt := range []string{createItemRawSQL, createRevisionsSQL, `CREATE TABLE IF NOT EXISTS jl_sync_downloads (
+	for _, stmt := range []string{createItemRawSQL, createRevisionsSQL, createHistorySQL, createHistoryIndexSQL, `CREATE TABLE IF NOT EXISTS jl_sync_downloads (
 		scope TEXT NOT NULL,
 		item_name TEXT NOT NULL,
 		revision TEXT NOT NULL,
@@ -300,6 +300,21 @@ const (
 		raw BLOB NOT NULL,
 		updated_time INT NOT NULL DEFAULT 0
 	)`
+
+	// createHistorySQL is the local note history: title and body snapshots
+	// taken before a change replaces them. It is this device's safety net, not
+	// a Joplin item — no row is ever serialized or pushed.
+	createHistorySQL = `CREATE TABLE IF NOT EXISTS jl_note_history (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		note_id TEXT NOT NULL,
+		title TEXT NOT NULL DEFAULT '',
+		body TEXT NOT NULL DEFAULT '',
+		reason TEXT NOT NULL DEFAULT '',
+		created_time INT NOT NULL DEFAULT 0
+	)`
+
+	createHistoryIndexSQL = `CREATE INDEX IF NOT EXISTS idx_jl_note_history_note
+		ON jl_note_history(note_id, id DESC)`
 
 	// createRevisionsSQL is the note-history index: the full serialized item
 	// — including the diff fields — stays in item_raw (raw passthrough);

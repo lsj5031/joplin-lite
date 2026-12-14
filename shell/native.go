@@ -236,6 +236,13 @@ type nativeApp struct {
 	histPos   int
 	restoring bool
 
+	// noteHistory is the local snapshot dialog: the rows, the version open in
+	// it, and the last load error.
+	historyOpen  bool
+	historyItems []*models.NoteHistory
+	historyPick  *models.NoteHistory
+	historyErr   string
+
 	// be is the in-process backend; nil in headless tests. Polling stays alive
 	// while configured, including between automatic passes.
 	be *backend
@@ -1183,6 +1190,10 @@ func (a *nativeApp) flush() {
 	n := *a.note
 	n.Title = a.title
 	n.Body = a.body
+	// Keep the text this save replaces, before it is gone.
+	if n.Title != a.note.Title || n.Body != a.note.Body {
+		a.snapshotNote(n.ID, a.note.Title, a.note.Body, "edit")
+	}
 	if err := a.svc.UpdateNote(&n); err != nil {
 		a.saveErr = err.Error()
 		return
@@ -1265,6 +1276,7 @@ func (a *nativeApp) moveTo(folderID string) {
 	}
 	n := *a.note
 	n.ParentID = folderID
+	a.snapshotNote(n.ID, n.Title, n.Body, "move")
 	if err := a.svc.UpdateNote(&n); err != nil {
 		a.saveErr = err.Error()
 		return
@@ -1919,6 +1931,7 @@ func (a *nativeApp) deleteNote() {
 
 // Discard the draft only once its own deletion succeeds, even in a partial batch.
 func (a *nativeApp) deleteNoteByID(id string) error {
+	a.snapshotBeforeDelete(id)
 	if err := a.svc.DeleteNote(id); err != nil {
 		return err
 	}
@@ -1933,6 +1946,24 @@ func (a *nativeApp) deleteNoteByID(id string) error {
 	a.todo = false
 	a.noteTags = nil
 	return nil
+}
+
+// snapshotBeforeDelete keeps a note's last text before it leaves this device.
+// It reads the stored note when the note is not the open one, so a bulk delete
+// keeps each note's text too.
+func (a *nativeApp) snapshotBeforeDelete(id string) {
+	if a.db == nil {
+		return
+	}
+	if a.note != nil && a.note.ID == id {
+		a.snapshotNote(id, a.note.Title, a.note.Body, "delete")
+		return
+	}
+	n, err := a.db.GetNote(id)
+	if err != nil || n == nil {
+		return
+	}
+	a.snapshotNote(id, n.Title, n.Body, "delete")
 }
 
 // toggleEdit switches between editing and preview, saving first when leaving
@@ -2114,6 +2145,7 @@ func (a *nativeApp) refreshAfterSync() {
 		a.note = fresh
 		return
 	}
+	a.snapshotNote(a.note.ID, a.note.Title, a.note.Body, "sync")
 	a.note = fresh
 	a.title, a.body = fresh.Title, fresh.Body
 	a.todo = fresh.IsTodo != 0
@@ -2661,6 +2693,7 @@ func (a *nativeApp) moveNotes(ids []string, folderID string) {
 		}
 		undo = append(undo, movedNote{id: id, parent: n.ParentID})
 		n.ParentID = folderID
+		a.snapshotNote(n.ID, n.Title, n.Body, "move")
 		if err = a.svc.UpdateNote(n); err != nil {
 			break
 		}

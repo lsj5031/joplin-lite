@@ -214,6 +214,7 @@ func (a *nativeApp) view(c *ui.Context) {
 	})
 	a.savedSearchDialog(c, t)
 	a.conflictDialog(c, t)
+	a.historyDialog(c, t)
 	a.backupDialogs(c, t)
 	a.commandPalette(c, t)
 	a.shortcutsDialog(c, t)
@@ -2357,6 +2358,10 @@ func (a *nativeApp) noteActionsMenu(c *ui.Context, t *ui.Theme) {
 		a.noteMenuOpen = false
 		a.promptAttachFiles()
 	}
+	if menuItem(c, "note-action:history", "Note history…", false) {
+		a.noteMenuOpen = false
+		a.openHistory()
+	}
 	ui.Divider(c)
 	if menuItem(c, "note-action:delete", "Delete note…", false) {
 		a.noteMenuOpen = false
@@ -2747,6 +2752,13 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 			if match(cmd.title + " " + cmd.subtitle) {
 				entries = append(entries, cmd)
 			}
+		}
+		// History belongs to one note, so it is offered only when one is open.
+		if a.note != nil && match("Note History") {
+			entries = append(entries, paletteEntry{
+				key: "cmd:note-history", title: "Note History…", subtitle: "This note", icon: iconArchive,
+				run: func() { a.paletteOpen = false; a.openHistory() },
+			})
 		}
 		a.metrics.observeAttrs(spanUICommandPalette, start,
 			slog.Int("query_len", len(q)),
