@@ -2,244 +2,205 @@
 
 # Joplin Lite
 
-**A quiet, native desktop home for your Joplin notes.**
+Joplin Lite is a small desktop app for your Joplin notes. It shows your notebooks, notes, tags and attachments in one window, and it keeps them in sync with the sync target you already use: a WebDAV or Nextcloud folder, Dropbox, S3, a Joplin Server, or a folder on this computer.
 
-Built in Go with [MyGO](https://github.com/egoist/mygo), Joplin Lite runs as a single lightweight native app (~120 MB RAM, no Electron or embedded browser) with warm Field Notes paper tones, Liquid Glass surfaces, and a fast, distraction-free Markdown editor.
+**[Download v0.7.2](https://github.com/lsj5031/joplin-lite/releases/latest)** — Windows (portable) and macOS (Apple silicon).
 
-**[Download v0.7.1](https://github.com/lsj5031/joplin-lite/releases/tag/v0.7.1)** ·
-**[Watch the 84s UI walkthrough](docs/promo/joplin-lite-ui-walkthrough.mp4)** ·
-**[Technical & desktop guide](shell/README.md)**
+[![The note list scrolling, a note opened and typed into, and a Ctrl+K search](docs/demo/joplin-lite-demo.webp)](docs/demo/joplin-lite-demo.mp4)
 
-[![Watch the 84-second native UI walkthrough](docs/promo/joplin-lite-ui-walkthrough-poster.png)](docs/promo/joplin-lite-ui-walkthrough.mp4)
+*Eighteen seconds: scroll the note list, open a note, type in it, and find it again with `Ctrl+K`.*
 
-> **Before you connect a library:** Joplin Lite is an independent client used daily on macOS and Windows with encrypted Dropbox libraries. It does not cover every official Joplin feature, so **always back up your notes** before connecting an existing library.
+## What you need
 
----
+- **One sync target:** WebDAV, Nextcloud, Dropbox, S3 (or an S3-compatible store), Joplin Server, or a folder on this computer. "Local only" works too, if you do not want to sync.
+- **The login details for that target.** For Nextcloud, make an app password (Nextcloud ▸ Settings ▸ Security ▸ App passwords); your account password does not work here.
 
-## Quick start
-
-### 1. Download and open
-
-Grab the latest package for your computer from the **[Releases page](https://github.com/lsj5031/joplin-lite/releases/latest)**:
-
-| Platform | Package | How to run |
+| Platform | Download | Notes folder |
 | --- | --- | --- |
-| **macOS** (Apple silicon) | `Joplin-Lite-0.7.1-macos-arm64.zip` | Unzip and drag **Joplin Lite.app** to **Applications** |
-| **Windows** (64-bit, portable) | `Joplin-Lite-0.7.1-windows-amd64.zip` | Extract the whole folder and run **Joplin Lite.exe** |
+| **Windows 10 or 11**, 64-bit | `Joplin-Lite-0.7.2-windows-amd64.zip`, 17 MB (about 42 MB unpacked) | `%USERPROFILE%\.local\share\gojoplin` |
+| **macOS 11 or later**, Apple silicon | `Joplin-Lite-0.7.2-macos-arm64.zip`, 16 MB | `~/.local/share/gojoplin` |
+| **Linux**, 64-bit | No released package; build it from source | `~/.local/share/gojoplin` |
 
-Verify your download against the `SHA256SUMS.txt` file on the release page.
+The release page has the Windows and macOS packages. Linux has no released package.
 
-* **First launch:** The macOS app is ad-hoc signed (not notarized) and the Windows executable is not publisher-signed, so your OS may ask you to confirm opening it the first time. If Gatekeeper says the macOS app is damaged, run `xattr -cr "/Applications/Joplin Lite.app"` in Terminal and open it again.
-* **Default profile:** On Windows, without an explicit config, remembered launch selection, `GOJOPLIN_CONFIG_PATH`, or an existing `~/.config/go-joplin/config.yaml`, the app creates its own empty `{}` config at `%AppData%\joplin-lite\config.json`. Select official Joplin's `settings.json` explicitly with `-config` when needed. macOS retains its existing defaults: go-joplin YAML first, then official Joplin settings. Notes still default to `~/.local/share/gojoplin`; existing explicit, environment and remembered selections still apply.
-* **Updating:** There is no background auto-updater. To update, quit Joplin Lite and replace the app or folder—your notes and settings live separately in your user profile directory.
+The sync target, the credentials and the theme you set in the app are stored in `gojoplin.sqlite` in this folder on every platform.
 
-### 2. Try it safely in a local sandbox (no sync required)
+## First run
 
-Want to explore the interface before connecting your real notes? Launch Joplin Lite with a separate local trial folder that never touches a sync server:
+### Windows
 
-**macOS (Terminal):**
+1. Open the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)** and download `Joplin-Lite-0.7.2-windows-amd64.zip`.
+2. Extract the whole folder and keep `Joplin Lite.exe` together with the files beside it.
+3. Start **Joplin Lite.exe**. Windows may show "Windows protected your PC" because the app is not publisher-signed: click **More info**, then **Run anyway**.
+4. The window opens with an empty note list, and the footer at the bottom left says **Local only**. Go on with [Connect a sync target](#connect-a-sync-target).
 
-```sh
-"/Applications/Joplin Lite.app/Contents/MacOS/Joplin Lite" -no-sync -data-dir "$HOME/Library/Application Support/joplin-lite/try-notes"
+### macOS
+
+1. Download `Joplin-Lite-0.7.2-macos-arm64.zip` from the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)**, unzip it, and drag **Joplin Lite.app** to **Applications**.
+2. Open **Joplin Lite**. macOS does not know the developer, so it may refuse the first start: open **System Settings ▸ Privacy & Security**, click **Open Anyway**, and confirm.
+3. The window opens with an empty note list, and the footer says **Local only**. Go on with [Connect a sync target](#connect-a-sync-target).
+
+### Linux, from source
+
+1. Install **Go 1.27** and `git`.
+2. Clone the repository and build the app:
+
+   ```sh
+   git clone https://github.com/lsj5031/joplin-lite.git
+   cd joplin-lite
+   bash shell/build.sh
+   ```
+
+3. Start the app from the repository folder. The build writes the binary with the same name on every platform:
+
+   ```sh
+   "./tmp/Joplin Lite.exe"
+   ```
+
+4. The window opens with an empty note list, and the footer says **Local only**. Go on with [Connect a sync target](#connect-a-sync-target).
+
+### Connect a sync target
+
+1. Click **Set up sync** in the footer, or open **Settings** with `Ctrl+,` on Windows and Linux, or `⌘,` on macOS.
+2. Under **Synchronization**, choose your **Sync target** and fill in the fields it shows. For WebDAV or Nextcloud, paste the folder URL, then the username and the password.
+3. Click **Save**. The first sync starts at once: the footer shows **Checking items — 0 of 1…**, then a count as your notes arrive, and finally **Synced 15:04**. The notes appear in the list, and each notebook shows its count in the sidebar.
+
+The first sync of a large library can take a while. Leave the window open until the footer says **Synced**.
+
+## Everyday use
+
+- **Write a note.** Click **+** in the header or press `Ctrl+N`. Type Markdown, and the note saves on its own about half a second after you stop typing. `Ctrl+S` saves at once. `Ctrl+E` switches between the editor and the preview.
+- **Notebooks.** Click **+** beside **Notebooks** or press `Ctrl+Shift+N`. Right-click a notebook to make a sub-notebook, rename it, or delete it. Drag a note onto a notebook to move it.
+- **Several notes at once.** `Ctrl+Click` or `Shift+Click` to select notes, then move or delete them together.
+- **Tags.** Click **+** beside **Tags** or press `Ctrl+Shift+T`. Click the tag icon above a note to add or remove its tags. Click a tag in the sidebar to list its notes.
+- **Search.** Press `Ctrl+K` and type. Use `"quotes"` for a phrase, `-word` to leave a word out, and `title:` to match titles only. Click the bookmark in the search field to save the search and run it again later.
+- **Command palette.** Press `Ctrl+P` to jump to a note by title, or to run a command such as sync, sort, or a theme change.
+- **Attachments.** Use **File ▸ Attach Files…**, drag files into the editor, or paste a file or a screenshot from the clipboard. Images open in the preview, and a PDF attachment has Previous and Next buttons for its pages.
+- **To-dos.** Press `Ctrl+Shift+D` to mark the open note as a to-do. Checkboxes in a note work in the preview.
+- **Sync conflicts.** When two devices change the same note, a **Conflicts** notebook appears in the sidebar. **Resolve conflict** shows both complete versions side by side, and you keep one.
+- **Backups.** **File ▸ Export All Notes (JEX)…** writes one `.jex` file with every note, notebook, attachment and tag. **File ▸ Import JEX Archive…** reads one back.
+
+## Sync settings
+
+Open Settings with `Ctrl+,`. Each target asks for these fields:
+
+| Sync target | Fields |
+| --- | --- |
+| **Off** | None. The notes stay on this computer. |
+| **File system** | **Sync folder**: the folder to sync with, for example `D:\Joplin`. |
+| **Joplin Server** | **Server URL**, **Email**, **Password**. |
+| **WebDAV** | **Folder URL**, **Username**, **Password**. Leave the username and password empty only if the server allows anonymous access. |
+| **Nextcloud** | **Folder URL** such as `https://cloud.example.com/remote.php/dav/files/you/Joplin`, **Username**, and an **app password**. |
+| **Dropbox** | **App key** and **App secret** of your own Dropbox app, then **Connect** to sign in. |
+| **S3** | **Endpoint**, **Region**, **Bucket**, **Access key**, **Secret key**, and **Path-style addressing** for stores that need it. |
+
+Below the target fields there is **Master password (E2EE)**. Type the password your library is encrypted with. Leave it empty when encryption is off. The app keeps it on this device only.
+
+**Save** starts a sync at once, and the app then syncs every 10 minutes. Press `Ctrl+R` or click the sync button in the footer to sync at any time.
+
+The footer says what sync is doing:
+
+| Footer text | Meaning |
+| --- | --- |
+| **Local only** | No sync target is set. |
+| **Checking remote**, **Checking items — 12 of 340…** | A sync is running. |
+| **Synced 15:04** | The last sync finished, at that time. |
+| **Offline · sync paused** | The network or the server cannot be reached. Your changes wait here and go out on a later try. |
+| **Sync paused · another device is syncing** | Another device holds the lock. The app tries again in 45 seconds. |
+| **Sync failed** | The pass stopped. Click **Details…** for the reason. The app tries again in 30 seconds when the cause looks temporary. |
+| **Dropbox needs reauthorization** | The Dropbox sign-in has expired. Sign in again with **Connect**. |
+| **Sync stopped · target needs a newer Joplin** | The sync target was written by a newer format. Update Joplin Lite, or use the other app to sync. |
+
+## Keyboard shortcuts
+
+| Action | macOS | Windows |
+| --- | --- | --- |
+| New note | `⌘N` | `Ctrl+N` |
+| Save now | `⌘S` | `Ctrl+S` |
+| Edit / preview | `⌘E` | `Ctrl+E` |
+| Mark as to-do | `⇧⌘D` | `Ctrl+Shift+D` |
+| Delete note | `⇧⌘⌫` | `Ctrl+Shift+Backspace` |
+| Search notes | `⌘K` | `Ctrl+K` |
+| Find in the open note | `⌘F` | `Ctrl+F` |
+| Command palette | `⌘P` | `Ctrl+P` |
+| Back / forward | `⌘[` / `⌘]` | `Alt+←` / `Alt+→` |
+| Note list navigation | `↑` / `↓` | `↑` / `↓` |
+| New notebook | `⇧⌘N` | `Ctrl+Shift+N` |
+| New tag | `⇧⌘T` | `Ctrl+Shift+T` |
+| Notebooks sidebar | `⌘\` | `Ctrl+\` |
+| Rename notebook or tag | `F2` or `↩` | `F2` |
+| Sync now | `⌘R` | `Ctrl+R` |
+| Settings | `⌘,` | `Ctrl+,` |
+| Export all notes (JEX) | `⇧⌘E` | `Ctrl+Shift+E` |
+| Keyboard shortcuts | `?` or `⌘/` or `F1` | `Ctrl+/` or `F1` |
+
+Press `?` or `F1` in the app for the same list. Delete asks first, and while you type it edits text instead.
+
+## Troubleshooting
+
+**"WebDAV folder does not exist (status 404); check the folder path"**
+The folder URL points to a folder that is not there, and the app writes nothing. Check the URL, including the folder name at the end. If the folder does exist but is the wrong one, the app copies your notes into it, so keep a backup of the library.
+
+**"WebDAV rejected the credentials (status 401 or 403)"**
+The username or password is wrong. For Nextcloud, use an app password, and check that the URL ends with the folder you want, for example `.../files/you/Joplin`.
+
+**"Sync failed" with a certificate, proxy or connection message**
+Click **Details…** for the full reason. A proxy that blocks WebDAV shows here as a connection error. The same reason is in `desktop.log` (see [how to update, and where your notes live](#how-to-update-and-where-your-notes-live)). Fix the cause and press `Ctrl+R` to try again. `https://` is the safe choice for any server that is not on this computer.
+
+**The footer says Offline**
+The app cannot reach the server. Your edits are kept on this computer and sync when the connection is back. Files changed on the server wait until then too.
+
+**An older build says "Unsupported sync target"**
+WebDAV and Nextcloud arrived in 0.7.2. Update to 0.7.2 (or later) and set the target again.
+
+**A first sync seems stuck**
+A large library takes time, and the footer counts items as they arrive. A second device that holds the lock makes the app wait, and the footer says so.
+
+**A note appears twice, or in a Conflicts notebook**
+Two devices changed the same note. Open it from **Conflicts** and click **Resolve conflict** to keep one version.
+
+## How to update, and where your notes live
+
+There is no auto-updater. To update, quit Joplin Lite, replace the app folder with the new download, and start it again. On macOS, replace **Joplin Lite.app** in **Applications**. Your notes and settings stay where they are.
+
+Notes, attachments and settings live in one folder. On Windows it is `%USERPROFILE%\.local\share\gojoplin`; on macOS and Linux it is `~/.local/share/gojoplin`. The folder holds:
+
+```
+gojoplin.sqlite   your notes, notebooks, tags and settings
+resources/        your attachments
+desktop.log       the log of the last runs and syncs
 ```
 
-**Windows (PowerShell, current source build):**
+`desktop.log` rotates to `desktop.log.1` at the next start once it passes 1 MiB. It is the first place to look when sync fails.
+
+To keep the notes on another disk, start the app with a folder of your choice:
 
 ```powershell
-& ".\Joplin Lite.exe" -no-sync -data-dir "$env:LOCALAPPDATA\JoplinLite\try-notes"
+# Windows
+& ".\Joplin Lite.exe" -data-dir "D:\Joplin"
 ```
-
-Keep those same flags whenever you want to reopen your trial notebook collection. *(If the local Clipper API port is already taken by another app, pass `-addr 127.0.0.1:41185` — the Web Clipper only scans ports 41184–41193.)*
-
----
-
-## Made for everyday reading and writing
-
-- **Read first, write when ready.** Existing notes open in a clean, typeset Preview with interactive checklists. Press `Cmd/Ctrl+E` (or click the pencil icon) to edit in Markdown—new notes start ready to type, and your changes save automatically after 500 ms.
-- **Jump anywhere from the keyboard.** Press `Cmd/Ctrl+P` (or click `⌘K` in the search bar) to open the **Command & Note Palette**, switch notes instantaneously, toggle appearances, or trigger sync.
-- **Stay organized without clutter.** Keep the sidebar focused on your note titles, or open the translucent **Notebooks & Tags** rail (`Cmd/Ctrl+\`) when you want to browse folders, filter by tag, rename inline (`F2` / `Return`), or drag notes into another notebook. Select multiple notes (`Cmd/Ctrl+Click` or `Shift+Click`) to move or delete them in bulk.
-- **Attach files & images effortlessly.** Click the paperclip button, drag files straight into the editor, or paste images from your clipboard.
-- **Read attachments where they sit.** An image a web page wrote as plain HTML (`<img width="…" src=":/…">`) shows in the Preview, and a PDF attachment has Previous and Next controls for reading its pages. Click the page to open the file in your PDF viewer.
-- **Read diagrams, not their source.** A Mermaid fence draws as its chart—flowcharts, sequence diagrams and every other type the bundled pure-Go renderer knows—in both appearances, while a chart it cannot parse keeps its code.
-- **Follow `joplin://` links.** Paste an external link such as `joplin://x-callback-url/openNote?id=…` into another app and clicking it brings Joplin Lite forward with that note selected.
-- **Resolve sync conflicts safely.** When two devices edit the same note, Joplin Lite shows a side-by-side comparison of both complete versions so you never lose work blindly.
-- **Keep portable backups.** Export the whole library to a `.jex` file that Joplin itself can read, or import one back—notes, notebooks, attachments and tags included. See [Backups: JEX export and import](#backups-jex-export-and-import).
-- **Make the space yours.** Open **Settings** (`Cmd/Ctrl+,`) to switch between **Light** and **Dark** appearances.
-
-![Writing with Markdown and autosave](docs/screenshots/native-writing.png)
-
-### Keyboard shortcuts
-
-| Action | macOS | Windows / Linux |
-| --- | --- | --- |
-| New note | `Cmd+N` | `Ctrl+N` |
-| New notebook | `Cmd+Shift+N` | `Ctrl+Shift+N` |
-| New tag | `Cmd+Shift+T` | `Ctrl+Shift+T` |
-| Search notes | `Cmd+K` | `Ctrl+K` |
-| Find in the open note | `Cmd+F` | `Ctrl+F` |
-| Command & note palette | `Cmd+P` | `Ctrl+P` |
-| Toggle Edit / Preview | `Cmd+E` | `Ctrl+E` |
-| Toggle Notebooks rail | `Cmd+\` | `Ctrl+\` |
-| Save immediately | `Cmd+S` | `Ctrl+S` |
-| Mark as to-do | `Cmd+Shift+D` | `Ctrl+Shift+D` |
-| Delete note* | `Cmd+Shift+Backspace` | `Ctrl+Shift+Backspace` |
-| Sync now | `Cmd+R` | `Ctrl+R` |
-| Back / Forward in history | `Cmd+[` / `Cmd+]` | `Alt+Left` / `Alt+Right` |
-| Inline rename selected item | `Return` or `F2` | `F2` |
-| Settings | `Cmd+,` | `Ctrl+,` |
-| Keyboard shortcuts | `Cmd+/` or `F1` | `Ctrl+/` or `F1` |
-
-\* Delete always asks first, and yields the key to the editor while you are typing. Press `Cmd/Ctrl+/` or `F1` in the app for the full, platform-labeled reference.
-
-![Dark appearance](docs/screenshots/native-dark.png)
-
-![Responsive layout in a narrower window](docs/screenshots/native-narrow.png)
-
-*All screenshots and demo videos are rendered directly from the native UI using synthetic sample notes.*
-
----
-
-## Connect your existing Joplin library
-
-Joplin Lite can open an official Joplin Desktop profile directly (`database.sqlite` and its `resources/` folder) or sync from scratch into its own profile.
-
-### Opening an existing profile in place
-
-> **Important:** Opening a profile directly edits that SQLite database and adds local history and saved-search tables. **Never run official Joplin and Joplin Lite against the same profile folder at the same time.**
-
-1. **Quit official Joplin** completely and make a full backup copy of your profile folder (including `resources/`).
-2. **Start in local-only mode first** so you can inspect your notes and attachments before any sync runs:
-   - Point `-data-dir` to your profile directory and include `-no-sync`.
-3. **Enable sync when you are satisfied.** Configure your target in Settings (`Cmd/Ctrl+,`) or your config file.
-
-On **macOS**, you can also configure a remembered Finder launch file (`~/Library/Application Support/joplin-lite/launch.json`) that reopens your chosen profile automatically and reads your existing official Dropbox token and E2EE master password directly from **macOS Keychain**—keeping recovered secrets in memory only. See **[Remembered native startup & Keychain reuse](shell/README.md#remembered-native-startup)** for setup details. *(Outside Keychain reuse mode, passwords saved in Joplin Lite's Settings dialog are stored unencrypted in its local SQLite table.)*
-
----
-
-## Sync options
-
-| Sync target | Where to configure | Status & test coverage |
-| --- | --- | --- |
-| **Dropbox** (target 7) | In-app Settings (`Cmd/Ctrl+,`) with **Connect**, or config file (`sync.7.*`) | Used daily on macOS & Windows with encrypted libraries; interoperates with official Joplin mobile & desktop. The in-app sign-in needs your own Dropbox OAuth app key. |
-| **Joplin Server** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and end-to-end encrypted (E2EE) integration tests |
-| **WebDAV** (target 6) | In-app Settings (`Cmd/Ctrl+,`) or config file (`sync.6.*`) | Fake-server tests plus an end-to-end run against a local WebDAV server (rclone); see the [rehearsal guide](docs/webdav-test.md) |
-| **Nextcloud** (target 5) | In-app Settings (`Cmd/Ctrl+,`) or config file (`sync.5.*`) | Encrypted note and attachment round trip on a local Go WebDAV server. A real Nextcloud server is still untested. |
-| **Local folder** | In-app Settings (`Cmd/Ctrl+,`) | Plaintext and E2EE round-trip integration tests |
-| **Amazon S3 / S3-compatible** (target 8) | In-app Settings (`Cmd/Ctrl+,`): endpoint, region, bucket, access key and secret key, and path-style addressing for stores that need it; or config file (`sync.8.*`) | Integration-tested against a real S3-compatible store with plaintext and E2EE vaults; in every build and every prebuilt download |
-
-*OneDrive and Joplin Cloud are not currently supported. Authorizing a brand-new Dropbox connection uses your own Dropbox OAuth app key—see [`config.yaml.example`](config.yaml.example) and the [desktop guide](shell/README.md).*
-
-### WebDAV and Nextcloud folders
-
-Joplin Lite can use the same WebDAV or Nextcloud folder that official Joplin already syncs with. Point it at the folder and it reads and writes the same files, so both apps can share one library (keep a backup first, and do not sync both at the same instant).
-
-1. **Open Settings** with `Cmd/Ctrl+,` or the gear at the top right of the note list, then choose **WebDAV** or **Nextcloud** under **Synchronization ▸ Sync target**. No config file is needed.
-2. **Paste the folder URL.** In Nextcloud, create a folder such as `Joplin`. Its address is the folder URL, for example `https://cloud.example.com/remote.php/dav/files/alice/Joplin`. For a plain WebDAV server, use the address your server gives for that folder.
-3. **Enter the username and password**, then **Save**. Nextcloud needs an **app password** (Nextcloud ▸ Settings ▸ Security ▸ App passwords), not the account password. Plain `http://` works, but use `https://` for anything that leaves your machine.
-4. **Type the folder path exactly.** The app only looks inside the folder you name. A folder that is not there stops the sync with `does not exist (status 404)` and writes nothing. A folder you name by mistake that does exist gets a copy of your notes, so the library shows up in the wrong place. If a folder you already synced loses its files, the next sync takes the remote as emptied and removes those notes locally (`pruned stale local items` in the log), so keep a backup.
-5. **Connect on a copy first.** Open a backup profile with `-no-sync`, confirm the notes you expect are there, then let one sync run with the WebDAV target and check the folder on the server.
-
-**Advanced: the config file.** A config file still works, and is the way to set this up without the app or to hand it to someone else. Use the number the profile already has (`6` for WebDAV, `5` for Nextcloud):
-
-```yaml
-sync:
-  target: 6
-  webdav:
-    url: "https://cloud.example.com/remote.php/dav/files/alice/Joplin"
-    username: "${GOJOPLIN_WEBDAV_USERNAME}"
-    password: "${GOJOPLIN_WEBDAV_PASSWORD}"
-```
-
-An existing Joplin `settings.json` also works as it is: `sync.6.url` (or the `sync.6.path` key Joplin writes), `sync.6.username` and `sync.6.password` are read, and `sync.5.*` for target 5. A target chosen in Settings is stored in the vault and wins over the file after the first save.
-
-Use the direct WebDAV folder URL. If the server redirects to a login page, check the URL and credentials.
-
-### Smart, safe Dropbox sync
-
-- **Incremental delta sync:** Joplin Lite saves its Dropbox cursor across restarts, so subsequent syncs only fetch changed items instead of scanning your whole vault.
-- **Content-hash reuse:** Existing local metadata and attachments are verified against Dropbox's content hash and reused without re-downloading.
-- **Clear status in the sidebar footer:** Always see whether you are **Local only**, **Checking items**, **Synced**, **Offline**, or waiting on another device's sync lock, alongside the last successful sync time.
-- **Optional deletion guard:** Setting `sync.dropbox.block_deletes: true` in YAML prevents outgoing remote deletions while you test. Turn it off when you want local note deletions to sync to Dropbox.
-
-If official Joplin reports `NOT NULL constraint failed: notes.user_created_time`
-after encrypted Lite sync, see the [encrypted-envelope repair guide](docs/encrypted-envelope-repair.md).
-Upgrading prevents new malformed envelopes but does not correct existing target files.
-`repair-envelopes` operates only on offline copies. The separate
-`repair-dropbox-envelopes` operator prepares protected backups without remote
-writes; an explicit `--apply` uploads only reviewed, revision-conditional repairs.
-
----
-
-## Backups: JEX export and import
-
-JEX is Joplin's own lossless export format, so archives move in either direction between Joplin Lite and official Joplin. In the app, use **File ▸ Export All Notes (JEX)…** and **File ▸ Import JEX Archive…**; the same work is available from the command line:
 
 ```sh
-# every note, notebook, attachment, tag and tag link
-./gojoplin export jex ~/JoplinBackup/all-2026-10-22.jex --data-dir ~/.config/joplin-desktop
-
-# see what an archive holds without writing anything
-./gojoplin import jex ~/JoplinBackup/all-2026-10-22.jex --dry-run --data-dir /tmp/try-notes
-
-# import it (optionally into one existing notebook instead of its own tree)
-./gojoplin import jex ~/JoplinBackup/all-2026-10-22.jex --data-dir /tmp/try-notes [--notebook <id>]
+# macOS and Linux
+"/Applications/Joplin Lite.app/Contents/MacOS/Joplin Lite" -data-dir "$HOME/Joplin"   # macOS
+"./tmp/Joplin Lite.exe" -data-dir "$HOME/Joplin"                                        # Linux
 ```
 
-Build the command-line binary with `go build -o gojoplin .` from the repository root. `--force` overwrites an existing export target, and `--data-dir` chooses the profile, so an import can be rehearsed in a throwaway directory first.
+The sync target, the credentials and the theme are stored in this folder too, so they move with it. Delete the folder only when you no longer want the local copy of your notes: it holds the only copy that is not on the sync server.
 
-What to expect:
+## For developers
 
-- **Exports are atomic.** The archive is built beside the target and renamed only when complete, so an interrupted run never leaves a truncated file that looks like a backup.
-- **Imports read before they write.** The archive is parsed and its note, notebook and attachment counts are reported before anything changes; a failure leaves the library untouched. In the app this is the confirmation dialog—nothing is written until you approve it.
-- **Imported items get new ids.** Notebook parents, attachment references in note bodies, and tag links are remapped to them, but importing the same archive twice adds a second copy instead of merging. Created and updated times come from the archive, so date-sorted lists keep their original order.
-- **Archives are plain text.** JEX is an uncompressed tar of `<id>.md` items plus `resources/<id>.<extension>` blobs, so note bodies and attachment bytes are readable without a password—exactly as in official Joplin. Treat a backup file like the notes it contains.
-- **A few Joplin-only fields are not carried.** `is_locked`, `extracted_resource_ids`, and resource OCR metadata are omitted on export and fall back to Joplin's defaults on import. Attachments whose blobs are still end-to-end encrypted are exported as metadata only, since their ciphertext cannot be restored as usable plaintext.
-
----
-
-## Good to know
-
-- **Keep regular backups** as Joplin Lite evolves. Fresh-account onboarding, OAuth token renewal, screen-reader accessibility, and live browser-extension pairing for the built-in Clipper API still need broader testing.
-- **No browser anywhere.** The native window is the only UI. `gojoplin serve` runs the Clipper/Data API alone, and the former browser preview's `--web-dir` and `--web-addr` flags and `GOJOPLIN_WEB_DIR` variable no longer exist, so drop them from any script that passed them.
-- **Updating from a build with the Ask panel:** The Ask panel is gone, and nothing breaks. Your existing `assistant.sqlite` file stays in your data directory, and the Ask key stays in your OS keychain. The app no longer reads them and does not delete them.
-- **First sync on large vaults:** An initial sync or full cursor reset on a large library can take time; see the [Dropbox sync performance notes](docs/dropbox-sync-review.md).
-- **Troubleshooting & logs:** Diagnostic logs are written to `desktop.log` inside your active data directory (automatically rotated at 1 MiB). When [opening an issue](https://github.com/lsj5031/joplin-lite/issues), include the app version and relevant error lines with personal note titles, paths, and tokens removed.
-
----
-
-## Build from source
-
-Requires **Go 1.27+** (`go1.27.3` is pinned and fetched automatically via `GOTOOLCHAIN=auto`). No Node.js or frontend build step is needed for the native desktop app.
+The app builds with **Go 1.27+**, and needs no Node.js or frontend build step.
 
 ```sh
 git clone https://github.com/lsj5031/joplin-lite.git
 cd joplin-lite
 bash shell/build.sh          # builds tmp/Joplin Lite.exe
-bash shell/bundle.sh         # macOS: packages tmp/Joplin Lite.app
-go test ./...
-(cd shell && go test ./...)
+go test ./... && (cd shell && go test ./...)
 ```
 
-See [`shell/README.md`](shell/README.md) for Windows portable packaging and headless UI screenshot/video generation. Additional testing guides cover [local sync](docs/local-sync-test.md), [E2EE sync](docs/e2ee-sync-rehearsal.md), [Joplin Server](docs/joplin-server-test.md), [WebDAV / Nextcloud](docs/webdav-test.md), and [S3](docs/s3-test.md).
-
-### Headless Web Clipper setup
-
-`gojoplin serve` does not print the Clipper API token. In your YAML config, use
-`api.token: "${GOJOPLIN_API_TOKEN}"` as shown in [`config.yaml.example`](config.yaml.example)
-and supply a private token from your secret store through the process environment.
-To pair the official Web Clipper, start `serve` with an interactive console, initiate
-pairing from the extension, and accept the console prompt only if you requested it.
-For manual setup, use the token from your secret store, not the server logs.
+See [`shell/README.md`](shell/README.md) for Windows packaging, macOS bundling and the capture tools.
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE). Forked from [jescarri/go-joplin](https://github.com/jescarri/go-joplin); see [NOTICE](NOTICE).
-
-Dependencies retain their own licenses. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-contains the native dependency, embedded-font, and historical tooling notices.
-Overpass fonts remain under SIL OFL-1.1. The current folded-J artwork was created for this project.
-
-Redistributed binaries must include the license/notices and corresponding
-source for that build, including build scripts and pinned dependency manifests.
-Release tags provide matching source for released binaries. Modified networked
-versions must offer users the source as required by the AGPL.
+[AGPL-3.0-or-later](LICENSE). Forked from [jescarri/go-joplin](https://github.com/jescarri/go-joplin); see [NOTICE](NOTICE). Dependencies keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

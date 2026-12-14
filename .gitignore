@@ -36,3 +36,6 @@ Thumbs.db
 /qa/dashboard.html
 /qa/diag.mjs
 /qa/diag2.mjs
+
+# Local release packages (built by shell/package-windows.sh).
+/dist/
