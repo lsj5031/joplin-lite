@@ -13,7 +13,7 @@
 
 * { box-sizing: border-box; }
 
-html { background: var(--base); }
+html { background: var(--base); color-scheme: dark; }
 
 body {
   margin: 0;
@@ -72,6 +72,12 @@ a {
 
 a:hover { color: #D1E0C0; }
 
+/* One ring for every stop: the palette's accent, 2px, just outside the box. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 section { margin: 56px 0 0; }
 
 /* Downloads: two quiet buttons with the facts beside them. */
@@ -112,6 +118,17 @@ section { margin: 56px 0 0; }
   color: var(--soft);
 }
 
+/* The release tag keeps one line and a fixed slot, so a longer tag cannot
+   wrap the line or push the page down when the answer arrives. */
+.download > span { white-space: nowrap; }
+
+[data-version] {
+  display: inline-block;
+  min-width: 6ch;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
 .linux { margin: 0; }
 
 figure {
@@ -124,6 +141,7 @@ figure img {
   height: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
+  background: var(--sunken); /* shows while a lazy image loads */
 }
 
 figcaption {
@@ -222,4 +240,5 @@ footer p { margin: 0 0 6px; }
   .columns { grid-template-columns: 1fr; gap: 24px; }
   table { font-size: 14px; }
   th, td { padding: 7px 6px; }
+  .button { min-width: 200px; text-align: center; }
 }

@@ -28,7 +28,7 @@
 </header>
 
 <figure>
-  <img src="img/workspace.webp" width="1600" height="943" alt="The Joplin Lite window: a notebooks and tags sidebar on the left, a list of notes in the middle in the Getting started notebook, and the Welcome note open on the right.">
+  <img src="img/workspace.webp" width="1600" height="943" decoding="async" alt="The Joplin Lite window: a notebooks and tags sidebar on the left, a list of notes in the middle in the Getting started notebook, and the Welcome note open on the right.">
   <figcaption>Three panes: notebooks and tags, the note list, and the note itself.</figcaption>
 </figure>
 
@@ -58,7 +58,7 @@
 </section>
 
 <figure>
-  <img src="img/getting-started.webp" width="1600" height="943" alt="The Getting started notebook selected in the sidebar, with its six notes — Welcome, Write and save, Find things, Organise, Attachments and Sync and safety — in the note list.">
+  <img src="img/getting-started.webp" width="1600" height="943" loading="lazy" decoding="async" alt="The Getting started notebook selected in the sidebar, with its six notes — Welcome, Write and save, Find things, Organise, Attachments and Sync and safety — in the note list.">
   <figcaption>The Getting started notebook: six notes that teach the app's own shortcuts.</figcaption>
 </figure>
 
@@ -91,7 +91,7 @@
 </section>
 
 <figure>
-  <img src="img/note-history.webp" width="1600" height="943" alt="The Note history dialog over the workspace, listing earlier versions of the note on the left and showing the chosen version read-only on the right, with a Restore this version button.">
+  <img src="img/note-history.webp" width="1600" height="943" loading="lazy" decoding="async" alt="The Note history dialog over the workspace, listing earlier versions of the note on the left and showing the chosen version read-only on the right, with a Restore this version button.">
   <figcaption>Note history keeps earlier versions on this device, and any one can be restored.</figcaption>
 </figure>
 
@@ -128,24 +128,34 @@
 <script>
 // Both buttons point at releases/latest, so the small labels ask GitHub which
 // release that is now. If the request fails, the page keeps the version it was
-// written with.
+// written with. The ask waits for the load event, so it does not compete with
+// the images on a slow connection, and the label has a reserved width, so the
+// answer does not move the page.
 (function () {
   var fallback = "v0.8.0";
   var labels = document.querySelectorAll("[data-version]");
   function show(tag) {
     for (var i = 0; i < labels.length; i++) labels[i].textContent = tag;
   }
-  if (!window.fetch) return;
-  fetch("https://api.github.com/repos/lsj5031/joplin-lite/releases/latest")
-    .then(function (response) {
-      if (!response.ok) throw new Error("status " + response.status);
-      return response.json();
-    })
-    .then(function (release) {
-      var tag = release && release.tag_name;
-      show(/^v?[0-9][0-9A-Za-z.+-]*$/.test(tag) ? tag : fallback);
-    })
-    .catch(function () { show(fallback); });
+  function ask() {
+    if (!window.fetch) return;
+    fetch("https://api.github.com/repos/lsj5031/joplin-lite/releases/latest", { cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("status " + response.status);
+        return response.json();
+      })
+      .then(function (release) {
+        var tag = release && release.tag_name;
+        show(/^v?[0-9][0-9A-Za-z.+-]*$/.test(tag) ? tag : fallback);
+      })
+      .catch(function () { show(fallback); });
+  }
+  function later() {
+    if (window.requestIdleCallback) requestIdleCallback(ask, { timeout: 2000 });
+    else ask();
+  }
+  if (document.readyState === "complete") later();
+  else window.addEventListener("load", later);
 })();
 </script>
 
