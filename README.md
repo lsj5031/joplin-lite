@@ -64,7 +64,7 @@ Keep those same flags whenever you want to reopen your trial notebook collection
 - **Follow `joplin://` links.** Paste an external link such as `joplin://x-callback-url/openNote?id=…` into another app and clicking it brings Joplin Lite forward with that note selected.
 - **Resolve sync conflicts safely.** When two devices edit the same note, Joplin Lite shows a side-by-side comparison of both complete versions so you never lose work blindly.
 - **Keep portable backups.** Export the whole library to a `.jex` file that Joplin itself can read, or import one back—notes, notebooks, attachments and tags included. See [Backups: JEX export and import](#backups-jex-export-and-import).
-- **Make the space yours.** Open **Settings** (`Cmd/Ctrl+,`) to switch between **Light** and **Dark** appearances and choose from four Oklab gradient backdrops (**Sage**, **Linen**, **Mist**, and **Kero**).
+- **Make the space yours.** Open **Settings** (`Cmd/Ctrl+,`) to switch between **Light** and **Dark** appearances.
 
 ![Writing with Markdown and autosave](docs/screenshots/native-writing.png)
 
@@ -91,7 +91,7 @@ Keep those same flags whenever you want to reopen your trial notebook collection
 
 \* Delete always asks first, and yields the key to the editor while you are typing. Press `Cmd/Ctrl+/` or `F1` in the app for the full, platform-labeled reference.
 
-![Dark appearance with the Sage Oklab backdrop](docs/screenshots/native-dark.png)
+![Dark appearance](docs/screenshots/native-dark.png)
 
 ![Responsive layout in a narrower window](docs/screenshots/native-narrow.png)
 

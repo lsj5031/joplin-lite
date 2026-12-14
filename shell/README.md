@@ -314,8 +314,7 @@ A lock or a lost connection is retried by the loop itself (45 s and 30 s), and t
 when ("retrying at 15:05"); failures that need the user wait for the ten-minute
 pass or **Sync now**.
 
-**Settings** groups **Appearance** (`Light` or `Dark`, and the Oklab gradient
-backdrop `Sage`, `Linen`, `Mist`, or `Kero`) above **Synchronization**. Its
+**Settings** groups **Appearance** (`Light` or `Dark`) above **Synchronization**. Its
 **Sync target** is a list of all seven targets, in a fixed order — Off, File
 system, Joplin Server, WebDAV, Nextcloud, Dropbox and S3 — so a target is never
 hidden; the closed control always reads the one in effect. Below it sit that
@@ -445,7 +444,7 @@ row of each day's run under the updated sorts; the title and created sorts scatt
 day's notes, so every row there carries its own date. The rail, note list and editor
 are cards of one shape: the shared 12 DIP corner, an 8 DIP gap to the window edge
 and between neighbours, and an edge of one ink that steps with the lift: 6% ink over
-the wash for the rail, 7% for the list and 8% for the editor (a hairline in the dark).
+the window base for the rail, 7% for the list and 8% for the editor (a hairline in the dark).
 The rail rests one step lower (no shadow, softer edge), the list is
 softly raised and the editor is the strongest, as it holds the writing. Windows
 surfaces stay opaque for ClearType. Platform
@@ -454,7 +453,7 @@ caption controls, menus and Cmd/Ctrl conventions remain native.
 The pinned MyGO accessibility backport carries Reduce Transparency from platform
 preferences to UI/Painter and makes glass opaque theme Surface, with a theme Border
 under High Contrast; blur/scroll edges use opaque theme Background. Custom cards and
-the wash base also become opaque. The existing macOS and Windows backends read the
+the window base are opaque fills. The existing macOS and Windows backends read the
 preference; Linux does not populate it. CPU material pixel tests cover light/dark
 fills and backdrop independence. Live OS toggling and actual native Mica/vibrancy
 behavior remain unverified; the native backdrop requests are unchanged. See

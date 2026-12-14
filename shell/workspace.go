@@ -240,10 +240,9 @@ func (a *nativeApp) view(c *ui.Context) {
 	} else if a.narrow {
 		a.topBar(c, t)
 	}
-	// Every pane is a card on the wash, with the one gap around it and between
-	// its neighbours. Status strips take their measured height below them.
+	// Every pane is a card on the flat window base, with the one gap around it
+	// and between its neighbours. Status strips take their measured height below them.
 	mainRow := ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Clip().Padding(cardGap)
-	backdrop(c, mainRow)
 	mainRow.Children(func() {
 		switch {
 		case !a.narrow:
@@ -445,8 +444,8 @@ func chromeButton(c *ui.Context, label string) ui.Element {
 }
 
 // searchField is the compact Liquid Glass search input, themed so its
-// placeholder, caret, selection, and Kero-style focus glow read on the gradient
-// backdrop, with the mono kbd hint at its end.
+// placeholder, caret, selection, and Kero-style focus glow read on the window
+// base, with the mono kbd hint at its end.
 func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 	field := designTheme()
 	field.Text = inkNavy

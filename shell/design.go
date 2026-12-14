@@ -26,8 +26,8 @@ var overpassMonoTTF []byte
 // distinct so warnings and failures are never merely decorative.
 var (
 	darkPalette = false
-	activeWash  = "sage"
 
+	windowBase  = ui.Hex("#DEE6D8") // the flat window base the cards sit on
 	paper       = ui.Hex("#F9FAF5") // warm paper
 	paperSunken = ui.Hex("#E9EEE3") // sage binding
 	paperRaised = ui.Hex("#F9FAF5") // dialog and menu surfaces
@@ -67,6 +67,7 @@ func applyPalette(dark bool) {
 	if dark {
 		paper = ui.Hex("#20271F")
 		paperSunken = ui.Hex("#151B14")
+		windowBase = ui.Hex("#101410")
 		paperRaised = ui.Hex("#20271F")
 		paperCard = ui.Hex("#262E26")
 		inkNavy = ui.Hex("#E8ECDF")
@@ -92,6 +93,7 @@ func applyPalette(dark bool) {
 	}
 	paper = ui.Hex("#F9FAF5")
 	paperSunken = ui.Hex("#E9EEE3")
+	windowBase = ui.Hex("#DEE6D8")
 	paperRaised = ui.Hex("#F9FAF5")
 	paperCard = ui.Hex("#FCFCF8")
 	inkNavy = ui.Hex("#344238")
@@ -255,7 +257,7 @@ func designTheme() *ui.Theme {
 	if darkPalette {
 		t = ui.DarkTheme()
 	}
-	t.Background = paper
+	t.Background = windowBase
 	t.Surface = paperRaised
 	t.SurfaceHover = paperSunken
 	t.SurfacePressed = hairline
@@ -408,107 +410,6 @@ func (a *nativeApp) confirmDialog(c *ui.Context, key string, theme func() *ui.Th
 	return chosen
 }
 
-// washOptions owns both the ordered picker entries and their gradient colors.
-var washOptions = []struct {
-	id        string
-	label     string
-	light     []string
-	lightGlow ui.Color
-	dark      []string
-	darkGlow  ui.Color
-}{
-	{
-		id: "sage", label: "Sage",
-		light:     []string{"#d7e6d8", "#e3ede0", "#efefe2", "#f5efd6"},
-		lightGlow: ui.RGBA(206, 228, 204, 0.80),
-		dark:      []string{"#141d16", "#19221a", "#1f221a"},
-		darkGlow:  ui.RGBA(86, 122, 82, 0.28),
-	},
-	{
-		id: "linen", label: "Linen",
-		light:     []string{"#e5e2d7", "#edeae0", "#f4f1e6", "#f8f4e3"},
-		lightGlow: ui.RGBA(238, 232, 214, 0.80),
-		dark:      []string{"#191b17", "#1d1f1a", "#22211b"},
-		darkGlow:  ui.RGBA(115, 112, 92, 0.24),
-	},
-	{
-		id: "mist", label: "Mist",
-		light:     []string{"#d4e5e3", "#e2eeeb", "#efefe5", "#f5efe0"},
-		lightGlow: ui.RGBA(204, 232, 228, 0.78),
-		dark:      []string{"#131c1c", "#172120", "#1c211c"},
-		darkGlow:  ui.RGBA(74, 124, 118, 0.26),
-	},
-	{
-		id: "kero", label: "Kero",
-		light:     []string{"#ded8f3", "#ebe5f0", "#f6ede3", "#f6efcf"},
-		lightGlow: ui.RGBA(247, 220, 241, 0.85),
-		dark:      []string{"#171622", "#1a1720", "#1c1916"},
-		darkGlow:  ui.RGBA(110, 75, 115, 0.28),
-	},
-}
-
-// validWash returns the named preset, or Sage when the name is empty or
-// unknown, so a stale or hand-edited setting cannot leave the window unwashed.
-func validWash(id string) string {
-	for _, opt := range washOptions {
-		if opt.id == id {
-			return id
-		}
-	}
-	return "sage"
-}
-
-// washes returns the two Oklab linear gradients of a Kero-style backdrop: the
-// vertical multi-stop wash and the diagonal top-right corner glow.
-func washes(id string, dark bool) (base, glow ui.LinearGradient) {
-	spec := washOptions[0]
-	for _, opt := range washOptions {
-		if opt.id == id {
-			spec = opt
-			break
-		}
-	}
-	hexes, g := spec.light, spec.lightGlow
-	if dark {
-		hexes, g = spec.dark, spec.darkGlow
-	}
-	stops := make([]ui.GradientStop, len(hexes))
-	for i, h := range hexes {
-		at := float32(0)
-		if len(hexes) > 1 {
-			at = float32(i) / float32(len(hexes)-1)
-		}
-		stops[i] = ui.GradientStop{Color: ui.Hex(h), At: at}
-	}
-	base = ui.LinearGradient{Angle: 180, Oklab: true, Stops: stops}
-	glow = ui.LinearGradient{
-		Angle: 225,
-		Oklab: true,
-		Stops: []ui.GradientStop{
-			{Color: g, At: 0},
-			{Color: g.Alpha(0), At: 0.55},
-		},
-	}
-	return base, glow
-}
-
-// backdrop paints the two-layer Oklab gradient wash on the window root and the
-// workspace container, letting macOS window vibrancy breathe through when active.
-func backdrop(c *ui.Context, root ui.Element) {
-	id := activeWash
-	if id == "" {
-		id = "sage"
-	}
-	base, glow := washes(id, darkPalette)
-	if c.Vibrancy() && !designPreferences.ReduceTransparency {
-		for i := range base.Stops {
-			base.Stops[i].Color = base.Stops[i].Color.Alpha(0.95)
-		}
-	}
-	c.Root().LinearGradient(base)
-	root.LinearGradient(glow)
-}
-
 // iconButton uses the shared toolbar hover and pressed fills behind the icon.
 func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string) ui.Element {
 	return iconButtonInk(c, key, icon, inkNavy, label, tip)
@@ -542,7 +443,7 @@ func cardShell(p ui.Element) ui.Element {
 
 // railCard is the lowest card: no shadow at all, and the softer of the two
 // edge tones. In the dark the drawer also sits on the deeper binding tone; in
-// the light it stays paper, where the sunken tone is too close to the wash to
+// the light it stays paper, where the sunken tone is too close to the window base to
 // read as a card.
 func railCard(p ui.Element) ui.Element {
 	if darkPalette {
@@ -628,8 +529,8 @@ func (g *pillFrost) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
 }
 
 // Every workspace pane is a card. They share one corner radius and one gap, sit on
-// the window's wash, and edge themselves in one ink whose strength steps with the
-// lift: 6% over the wash for the rail, 7% for the list, 8% for the editor, so the
+// the flat window base, and edge themselves in one ink whose strength steps with
+// the lift: 6% over the base for the rail, 7% for the list, 8% for the editor, so the
 // nearer surface reads as the firmer one without a heavier border. What differs
 // most is how far each is lifted. The rail rests a step lower (no shadow, a softer
 // edge), the note list is gently raised, and the editor is the strongest because
@@ -647,7 +548,7 @@ func editorSurface() ui.Color {
 	return paperCard
 }
 
-// navigationTint is the tonal wash the rail's own context controls hover with,
+// navigationTint is the tonal tint the rail's own context controls hover with,
 // matching the surface they sit on.
 func navigationTint() ui.Color {
 	if darkPalette {
@@ -710,7 +611,7 @@ func chosenPill(row ui.Element, chosen, strong, hovered bool) ui.Element {
 		border = violet.Alpha(0.38)
 		if darkPalette {
 			// The darker binding has more room than the light palette; use it
-			// so the chosen row does not disappear into the wash.
+			// so the chosen row does not disappear into the window base.
 			base = violet.Alpha(0.34)
 			border = violet.Alpha(0.62)
 		}
