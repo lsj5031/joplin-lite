@@ -132,6 +132,16 @@ figcaption {
   color: var(--soft);
 }
 
+/* The demo clip: the poster stands in until a person presses play. */
+.demo video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sunken);
+}
+
 .steps {
   margin: 0;
   padding-left: 22px;
