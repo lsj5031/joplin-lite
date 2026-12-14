@@ -1,0 +1,356 @@
+# UI audit — v0.8.0, from `tmp/uicheck/report.md`
+
+Read-only pass. Nothing in `shell/` was changed; the numbers come from
+`bash shell/uicheck.sh` on `main` at `95d6e29`.
+
+Sweep: 24 states × 3 sizes (900×600, 1280×800, 1600×1000) × 2 themes
+(light, dark) = 144 trees, 16,685 findings.
+
+The rules file has 58 rule ids in 9 groups. The groups below are by **cause**,
+not by rule: one fix removes every failure in its row.
+"Failures per line" is the count divided by the places a fix touches.
+
+| # | Cause | Failures | Lines | Per line |
+|---|---|---|---|---|
+| 1 | The spacing rhythm is 6/10/14, not 4/8/12 | 10,272 | 127 | 81 |
+| 2 | Hairline tokens are too close to their surface | 1,617 | 4 | 404 |
+| 3 | Note rows and two headers carry asymmetric padding | 1,224 | 3 | 408 |
+| 4 | `space/row-height` compares children of any container | 964 | 1 (rule) | 964 |
+| 5 | Note titles use line height 1.25 on 13pt text | 636 | 2 | 318 |
+| 6 | Icons sit about 3px below the cap height | 508 | 4 | 127 |
+| 7 | Colours are written inline, outside the theme | 504 | 6 | 84 |
+| 8 | Icon buttons keep 0px of padding inside the border | 292 | 3 | 97 |
+| 9 | `layout/empty-state` reads only direct children | 266 | 1 (rule) | 266 |
+| 10 | Note titles are cut with no tooltip | 108 | 1 | 108 |
+| 11 | The splitter is 8px wide | 96 | 1 | 96 |
+| 12 | `target/cursor` cannot name the resize cursor | 96 | 1 (harness) | 96 |
+| 13 | Code block label and Copy chip are 13.6pt | 56 | 2 | 28 |
+| 14 | `layout/spill` cannot see a scroll area | 20 | 1 (rule) | 20 |
+| 15 | Control heights differ by under 0.6px | 12 | 1 (rule) | 12 |
+| 16 | Three small leftovers | 14 | — | — |
+
+---
+
+## 1. The spacing rhythm is 6/10/14, not 4/8/12 — 10,272 failures
+
+**Cause.** The app lays out on a 2px rhythm of 4, 6, 10, 14, 20; the rules
+expect one 4px grid and a 4/8/12/16/24/32/48 scale. Every gap and padding that
+uses 6, 10, 14 or 20 fails both rules. It starts at `shell/design.go:179-180`
+(`rowHeight = 36`, `cardGap = 8`) and then lives in the call sites.
+
+**Rules.** `grid/4px` 5,734 and `grid/scale` 4,538.
+
+**Example.** `grid/4px . command-palette . 1280x800 . dark . 6186453b… . x 17, y 179, right 299, bottom 215`. The values that repeat most: `gap 6` (840 boxes), `x 17` (722), `pad right 10` (598), `right 299` (488).
+
+**Places.** 127 call sites: `shell/workspace.go` 65, `shell/native.go` 29, `shell/design.go` 15, `shell/history.go` 6, `shell/preview.go` 3, `shell/searches.go` 3, `shell/onboarding.go` 3, `shell/shortcuts.go` 2, `shell/attachment_preview.go` 1.
+
+**On screen.** Gaps of 6 become 8, paddings of 10 and 14 become 8 and 12, and
+a few rows grow 2–4px. Nothing moves far, but every screen shifts slightly and
+the panes get roomier.
+
+**Verdict.** A deliberate look, and only a rule being strict. The design has a
+consistent 2px rhythm; it is not on the 4px grid the rules measure. Fix only if
+you want the 4px grid as a project rule.
+
+## 2. Hairline tokens are too close to their surface — 1,617 failures
+
+**Cause.** Two tokens carry every separator and most control outlines:
+`hairline` `#DCE3D6` and `hairlineStrong` `#A8B69F` in the light palette
+(`shell/design.go:39-40`), `#364130` and `#67765C` in the dark
+(`shell/design.go:76-77`). Against paper they measure 1.2:1 and 2.2:1; the
+rule wants 3:1 for anything that is not decoration.
+
+**Rules.** `contrast/nontext` 1,617.
+
+**Example.** `contrast/nontext . command-palette . 1280x800 . dark . auto#1568… . border 1.53:1 #364130 on #1A211A`. The pairs that repeat most: `#364130 on #20271F` (361), `#DCE3D6 on #F9FAF5` (289), `#A8B69F on #F9FAF5` (87).
+
+**Places.** 4 lines (two tokens, two palettes). The callers that use
+`hairlineStrong` for a control edge are the ones that matter: trees, fields,
+dialog buttons.
+
+**On screen.** Separators get darker (about 3:1) and control outlines get a
+clearer edge. The window reads slightly stronger; the quiet look that the
+hairline rule is for gets less quiet.
+
+**Verdict.** Split. Separators are decoration and exempt — a deliberate look.
+Field and button outlines are not decoration — a real WCAG 1.4.11 issue. The
+cheap fix is a third token, `hairlineControl`, for outlines only.
+
+## 3. Note rows and two headers carry asymmetric padding — 1,224 failures
+
+**Cause.** Three call sites pad left and right, or top and bottom, by different
+amounts. The big one is the note row: `shell/workspace.go:1816`
+`.Padding(0, 10, 0, 12)` — 10 on the right, 12 on the left. Then
+`shell/workspace.go:769` `.Padding(4, 8, 6, 8)` (rail scroll) and
+`shell/workspace.go:1438` `.Padding(2, 12, 6, 12)` (bulk bar).
+
+**Rules.** `space/padding-symmetry` 1,224 (800 left/right, 424 top/bottom).
+
+**Example.** `space/padding-symmetry . command-palette . 1280x800 . dark . 6186453b… . pad left 12, right 10`.
+
+**Places.** 3 lines.
+
+**On screen.** Every note row's text starts 11px from each edge instead of 12
+and 10. The row looks centred. Nothing else changes.
+
+**Verdict.** A real bug by the design's own rule. It is the cheapest visible
+fix in the list.
+
+## 4. `space/row-height` compares children of any container — 964 failures
+
+**Cause.** Not the app. The rule (`shell/uicheck_rules_ae.go:320`) groups the
+children of every container with three or more children and expects one height.
+In a dialog, a column of label, field and button rows is not a list, so a
+correct layout fails.
+
+**Rules.** `space/row-height` 964.
+
+**Example.** `space/row-height . dropbox-connected . 1280x800 . dark . … . row height 29.31, others 142.02`.
+
+**Places.** 1 function: only compare children of a node whose role is `list`,
+or rows that share a key prefix.
+
+**On screen.** Nothing — the app is not wrong here.
+
+**Verdict.** Only a rule being strict. It should be fixed in the harness before
+the number is trusted.
+
+## 5. Note titles use line height 1.25 on 13pt text — 636 failures
+
+**Cause.** `shell/workspace.go:1890` and `:1892` set `.LineHeight(1.25)` on the
+note title and the note row's title. 13 × 1.25 = 16.25px: not a multiple of 4,
+and under 1.3 × the size.
+
+**Rules.** `type/line-height` 636 (606 of them on this one text style).
+
+**Example.** `type/line-height . command-palette . 1280x800 . dark . … . line height 16.25 is not a multiple of 4, line height 16.25 is under 1.3 x 13`.
+
+**Places.** 2 lines. A 1.3 multiplier (or 20px fixed) fixes both.
+
+**On screen.** Note titles sit about 4px taller; the list rows grow 4px each,
+so six rows fill a screen instead of seven.
+
+**Verdict.** A real bug by the rule, a deliberate look by intent — the tight
+line height keeps the dense list compact. Choose one.
+
+## 6. Icons sit about 3px below the cap height — 508 failures
+
+**Cause.** Icon rows centre a 13–15px icon in a 28px box while the label's cap
+centre is higher. It starts in `shell/design.go:405` (`iconButton`), `:412`
+(`iconButtonInk`) and `:429` (`toolbarIconButton`), and the same centring shows
+in the palette rows and menu rows.
+
+**Rules.** `align/icon-text` 508, every one at the same 2.97px offset.
+
+**Example.** `align/icon-text . command-palette . 1280x800 . dark . auto#1077… . icon middle 277.31, cap middle 274.34`.
+
+**Places.** 4 lines to shift the icon by its own baseline, in the three button
+helpers and `menuRow`.
+
+**On screen.** Icons move down about 1.5px to sit level with the letters. The
+change is small; it is the difference between "drawn" and "placed".
+
+**Verdict.** A real polish bug. It is the classic optical-centre miss the rule
+exists for.
+
+## 7. Colours are written inline, outside the theme — 504 failures
+
+**Cause.** Six literals bypass the palette:
+`ui.RGBA(15, 29, 20, 0.13)` and `ui.RGBA(255, 255, 255, 0.06/0.14)` in
+`shell/workspace.go:469-472`, the card edges `ui.RGBA(15, 29, 20, 0.06/0.07/0.08)`
+in `shell/design.go:453`, `:465` and `:485`, which produce the alpha forms
+`#0F1D1412`, `#0F1D1421` and `#0F1D1414`, and the white tints `#FFFFFF0F` and
+`#FFFFFF24` from the dark-mode row tints (`shell/design.go:578`, `:622`).
+
+**Rules.** `color/token-only` 360 and `color/pure-black-white` 144.
+
+**Example.** `color/token-only . command-palette . 1280x800 . dark . … . background #FFFFFF0F is not a token`.
+
+**Places.** 6 lines, then two named tokens (`edgeCard`, `tintRow`).
+
+**On screen.** Nothing, if the tokens carry the same values. This is a
+maintenance fix: one place to change the edge and the tint.
+
+**Verdict.** A real bug by the design's own rule ("the theme is the only place
+colour changes"). Deliberate values, wrong home.
+
+## 8. Icon buttons keep 0px of padding inside the border — 292 failures
+
+**Cause.** `shell/design.go:405`: `chromeButton(...).Size(28, 28).Padding(0)`.
+The rule asks for about 12px inside a bordered control and fails under 8.
+
+**Rules.** `target/padding-bezel` 292 (information only).
+
+**Example.** `target/padding-bezel . settings-sync . 1280x800 . light . … . bordered control, smallest inset 0`.
+
+**Places.** 3 lines (the three icon button helpers). A 28px box with a 15px icon
+has 6.5px a side by geometry; the rule counts the padding property.
+
+**On screen.** Nothing if the box stays 28px. Making it 32px would space the
+toolbars.
+
+**Verdict.** A deliberate look (Apple's 28×28), and the rule reads the property
+rather than the drawn room. Information only.
+
+## 9. `layout/empty-state` reads only direct children — 266 failures
+
+**Cause.** Not the app. The rule (`shell/uicheck_rules_fi.go:315`) calls a list
+box blank when it holds no text *directly*; the app's list items keep their text
+one level deeper, so populated lists fail.
+
+**Rules.** `layout/empty-state` 266.
+
+**Example.** `layout/empty-state . command-palette . 1280x800 . dark . note-list . 298x618 with no text` — the note list is full.
+
+**Places.** 1 function: look through descendants.
+
+**On screen.** Nothing.
+
+**Verdict.** Only a rule being strict.
+
+## 10. Note titles are cut with no tooltip — 108 failures
+
+**Cause.** The notebook tree is MyGO's `Outline`, which cuts a long name with
+`SingleLine` and sets no tooltip; the app adds no tooltip either
+(`shell/workspace.go:1003` `notebookOutlineRow`, reached from `:817`). A 200-character
+notebook name cannot be read anywhere.
+
+**Rules.** `type/truncate-not-clip` 36, `layout/long-text` 36,
+`layout/min-window` 12 (24 more under `type/wrap-height` are a rule artifact —
+the box is one line by design).
+
+**Example.** `type/truncate-not-clip . note-list-long-titles . 1280x800 . dark . auto "A long notebook title that keeps…" . … is cut with no ellipsis`.
+
+**Places.** 1 line: a `Tooltip(nb.Title)` on the row.
+
+**On screen.** Hovering a cut notebook name shows the full name. Nothing else.
+
+**Verdict.** A real bug (silent cut), small fix.
+
+## 11. The splitter is 8px wide — 96 failures
+
+**Cause.** `shell/workspace.go:303`: the splitter is the 8px card gap
+(`Width(cardGap)`), so its hit box is 8 × 610.
+
+**Rules.** `target/macos-min` 96.
+
+**Example.** `target/macos-min . command-palette . 1280x800 . dark . splitter:list . 8 x 618`.
+
+**Places.** 1 line: a wider invisible hit box around the 8px column.
+
+**On screen.** Nothing visible; the gap becomes easier to grab.
+
+**Verdict.** A deliberate look (the gap is the handle) with a real target-size
+risk. WCAG 2.5.8 has an exception for draggable handles, so it is
+information-worthy, not urgent.
+
+## 12. `target/cursor` cannot name the resize cursor — 96 failures
+
+**Cause.** Not the app. The splitter sets `Cursor(ui.CursorResizeColumn)`
+(`shell/workspace.go:304`), but the debug export's `cursorName` in the MyGO
+patch has no case for `CursorResizeColumn`, so the tree says `default` and the
+rule fails a control that is correct.
+
+**Rules.** `target/cursor` 96.
+
+**Example.** `target/cursor . command-palette . 1280x800 . dark . splitter:list . default . pointer for a click`.
+
+**Places.** 1 line in `shell/patches/mygo-uicheck-debug.patch`.
+
+**On screen.** Nothing.
+
+**Verdict.** A harness defect. It must be fixed before this rule is believed.
+
+## 13. Code block label and Copy chip are 13.6pt — 56 failures
+
+**Cause.** MyGO's Markdown code block draws its language label and its Copy
+chip at `th.em(0.8)` (`ui/markdown/code.go:104` and `:143`), which is
+0.8 × 17 = 13.6 — a size between the 13pt and 17pt tokens.
+
+**Rules.** `type/token-size` 56.
+
+**Example.** `type/token-size . command-palette . 1280x800 . dark . auto "Copy" . 13.6pt`.
+
+**Places.** 2 lines in the MyGO patch, or one line in the app's Markdown theme
+if MyGO grows a label size.
+
+**On screen.** The label and the chip become 13pt or 12pt — a half-pixel step
+nobody will see.
+
+**Verdict.** A real token break, a very small one. It is MyGO's number, not
+the app's.
+
+## 14. `layout/spill` cannot see a scroll area — 20 failures
+
+**Cause.** Not the app. The palette's results list reports a child 444px past
+its box; the list scrolls, so this is intended. The rule's scroll test looks
+for a `Scroll` role on the container, which the palette list does not carry.
+
+**Rules.** `layout/spill` 20.
+
+**Example.** `layout/spill . command-palette . 1280x800 . dark . auto#3506… . escapes palette-results bottom by 444.65`.
+
+**Places.** 1 function.
+
+**On screen.** Nothing.
+
+**Verdict.** Only a rule being strict.
+
+## 15. Control heights differ by under 0.6px — 12 failures
+
+**Cause.** Not the app. Two palette rows measure 31.82 and 31.31 because their
+text wraps to different sub-pixel heights. The rule wants one height to the
+pixel.
+
+**Rules.** `space/control-height` 12.
+
+**Example.** `space/control-height . command-palette . 1280x800 . dark . palette:note:5b4a… . height 31.82, variant auto 0 6 bordered uses 31.31`.
+
+**Places.** 1 function: a 1px tolerance on height groups.
+
+**On screen.** Nothing.
+
+**Verdict.** Only a rule being strict.
+
+## 16. Three small leftovers — 14 failures
+
+- `state/error-place` 6: the sync error shows only in the footer at y=766 of
+  800. By design — the footer has **Details…**, and the dialog names the error.
+- `type/measure` 6: about 102 characters per line at 125% text in the note list.
+  The rule estimates 0.5 × size per character; the list is narrow by design.
+  Only a rule being strict.
+- `motion/first-paint` 2: at 900×600 the first frame has two panes, not three.
+  That is the narrow layout, by design.
+
+---
+
+## The 13 unmeasured rules
+
+| rule | what it needs |
+|---|---|
+| `space/section-rhythm` | a heading role in the tree; a 12pt soft label is not distinguishable from other metadata |
+| `color/theme-parity` | the token list split by palette and keyed, not one flat list |
+| `color/state-distinct` | two frames of the same control, one hovered and one chosen |
+| `layout/scrollbar` | whether a bar is painted, not only that a box scrolls |
+| `state/interactive-full` | each control hovered, focused and pressed in turn |
+| `state/focus-visible` | the keyboard focus walked through every control |
+| `state/dialog-modal` | a press on the content behind an open dialog |
+| `state/dialog-stack` | a second dialog asked for while one is open |
+| `state/confirm-destructive` | each destructive action pressed, to see what it asks first |
+| `state/busy` | a backend slow enough to watch for 300ms |
+| `state/persist` | a restart with the saved settings read back |
+| `motion/no-shift` | two frames around a press |
+| `feedback/action-ack` | a frame 100ms after a committed action |
+
+## What to fix first
+
+In order of failures removed per line changed:
+
+1. `shell/workspace.go:1816` — the note row's 12/10 padding. 800 failures, one line.
+2. `shell/design.go:39-40` and `:76-77` — a control-edge token at 3:1. 1,617
+   failures, four lines (or two if separators stay quiet).
+3. `shell/workspace.go:1890-1892` — line height 1.3 on the note title. 636
+   failures, two lines.
+
+Then fix the harness rules before trusting the rest: `space/row-height`
+(964), `layout/empty-state` (266), and `cursorName` for `target/cursor` (96).
