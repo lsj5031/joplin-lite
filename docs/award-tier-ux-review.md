@@ -100,7 +100,7 @@ tests.
 ### 4. The editor is a plain text box — High
 
 - Edit mode shows raw Markdown with no syntax styling: `## `, `- [ ]` and `>` are plain ink
-  (`docs/screenshots/native-writing.png`). There is no toolbar and no live or split preview;
+  (captured in the review). There is no toolbar and no live or split preview;
   the only feedback is the Edit/Preview toggle. The writing surface is where a notes app
   earns its craft.
 - A faint vertical edge appears inside the editor card to the right of the writing column in
