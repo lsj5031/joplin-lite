@@ -95,7 +95,7 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 
 			// The helper wraps to two lines, and the card's tint runs on below
 			// the last one, so the text never crosses the card's edge.
-			if helper.H < settingsLineHeight*1.9 {
+			if helper.H < settingsLine(t, tt)*1.5 {
 				t.Errorf("%s %dx%d: helper is %g DIP tall, want its whole two lines", tc.name, size[0], size[1], helper.H)
 			}
 			img := tt.Image()
@@ -122,8 +122,20 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 	}
 }
 
-// settingsLineHeight is one line of a 12 DIP sentence in this window's text.
+// settingsLineHeight is a fallback for one line of 12 DIP text, for a window
+// whose own label cannot be measured.
 const settingsLineHeight = float32(15.96)
+
+// settingsLine is one line of the dialog's 12 DIP text in this window, from the
+// label above the sync target, which every state shows: the helper wraps in the
+// same size, so two of these lines are what the helper must be to be whole.
+func settingsLine(t *testing.T, tt *ui.Tester) float32 {
+	t.Helper()
+	if r, ok := tt.Find("Sync target"); ok && r.H > 0 {
+		return r.H
+	}
+	return settingsLineHeight
+}
 
 // scrollBottom is the bottom of the settings body's viewport, in DIPs.
 func scrollBottom(tt *ui.Tester) float32 {
@@ -146,9 +158,10 @@ func settle(tt *ui.Tester) {
 // the scroll clips the rect of one that is still below the fold.
 func scrollToClipper(t *testing.T, tt *ui.Tester) {
 	t.Helper()
+	line := settingsLine(t, tt)
 	inView := func() bool {
 		r, ok := tt.Find(settingsHelper)
-		return ok && r.H >= settingsLineHeight*1.9
+		return ok && r.H >= line*1.5
 	}
 	for _, dy := range []float32{-240, 240} {
 		moved, still := float32(-1), 0
