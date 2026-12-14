@@ -175,6 +175,12 @@ func TestRemoveSampleNotebook(t *testing.T) {
 	app, db := openNativeTestApp(t)
 	app = newNativeApp(db)
 	app.startSampleNotebook()
+	// The first sample notebook opens the tour; close it, as a person would,
+	// before the menu path.
+	if !app.tourOpen {
+		t.Fatal("the sample notebook did not open the tour")
+	}
+	app.tourOpen = false
 
 	app.openRemoveSample()
 	if !app.confirmRemoveSample {

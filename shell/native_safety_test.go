@@ -746,6 +746,65 @@ func TestDisconnectStateFailureIsNotReportedAsDone(t *testing.T) {
 	}
 }
 
+// TestSampleNotebookOpensTheTourOnce covers the one automatic tour: it opens
+// when the sample notebook is made from the card, never again by itself, and
+// Help still opens it without clearing that record.
+func TestSampleNotebookOpensTheTourOnce(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.welcomeOpen = true
+	app.startSampleNotebook()
+	if app.welcomeOpen {
+		t.Fatal("the card stayed open after the sample notebook")
+	}
+	if !app.tourOpen || app.tourStep != 0 {
+		t.Fatal("the tour did not open after the sample notebook")
+	}
+	// Closing it early must not bring it back.
+	app.tourOpen = false
+	restart := newNativeApp(app.db)
+	restart.welcomeCheck()
+	restart.tourOfferCheck()
+	if restart.tourOpen {
+		t.Fatal("the tour opened again on its own after a restart")
+	}
+	// Help opens it at any time and keeps the record.
+	item := menuItemNamed(t, restart.appMenu(), "Quick Tour")
+	item.Click(item, nil)
+	if !restart.tourOpen {
+		t.Fatal("Help ▸ Quick Tour stopped working")
+	}
+	if state, err := app.db.GetSetting(settingTourState); err != nil || state != tourSeen {
+		t.Fatalf("Help changed the tour record to %q (%v)", state, err)
+	}
+	third := newNativeApp(app.db)
+	third.welcomeCheck()
+	third.tourOfferCheck()
+	if third.tourOpen {
+		t.Fatal("the tour opened by itself after Help had opened it")
+	}
+}
+
+// TestTourOfferWaitsForAnOpenDialog covers the deferral: a dialog that is
+// already open wins, and the offer is made on the next start.
+func TestTourOfferWaitsForAnOpenDialog(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.welcomeOpen, app.historyOpen = true, true
+	app.startSampleNotebook()
+	if app.tourOpen {
+		t.Fatal("the tour stacked on an open dialog")
+	}
+	if state, err := app.db.GetSetting(settingTourState); err != nil || state != tourPending {
+		t.Fatalf("a blocked offer was not left pending: %q (%v)", state, err)
+	}
+	app.historyOpen = false
+	next := newNativeApp(app.db)
+	next.welcomeCheck()
+	next.tourOfferCheck()
+	if !next.tourOpen {
+		t.Fatal("the deferred tour did not open on the next start")
+	}
+}
+
 // TestModalsBlockMenuActions covers the menu bar, which still works while a
 // dialog is open: a menu action must not change the vault behind the dialog.
 func TestModalsBlockMenuActions(t *testing.T) {

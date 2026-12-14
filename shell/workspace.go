@@ -122,8 +122,10 @@ func (a *nativeApp) view(c *ui.Context) {
 	}
 	t := c.Theme()
 	// The first-run card is decided here, once, because the sync target is
-	// known only after the backend has loaded its settings.
+	// known only after the backend has loaded its settings. A tour offer that
+	// a dialog deferred is made right after it.
 	a.welcomeCheck()
+	a.tourOfferCheck()
 	// A move reports itself and offers its undo in a toast: the supported
 	// message-with-an-action, which also handles its own time, focus and
 	// dismissal.

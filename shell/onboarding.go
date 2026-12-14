@@ -19,8 +19,9 @@ import (
 // Onboarding is three small pieces: a first-run card that offers three ways
 // in, the sample notebook that card can create, and a short tour that stays
 // reachable from Help. The card is recorded in the vault's key_values table,
-// so it appears at most once per install; the tour never is, because it is a
-// reference, not a step.
+// so it appears at most once per install. So is the tour's single automatic
+// offer: the person either sees it then, or it waits for the next start when a
+// dialog is in the way. Help opens the tour as often as anyone likes.
 
 const (
 	// settingWelcomeShown records that the first-run card was answered.
@@ -31,6 +32,13 @@ const (
 	// notebook a person made with the same name is never touched.
 	settingSampleNotebook = "desktop.onboarding.sample.notebook"
 	settingSampleNotes    = "desktop.onboarding.sample.notes"
+	// settingTourState records the one automatic offer of the tour. It holds
+	// tourPending while a dialog kept that offer from opening, and tourSeen
+	// once the tour opened, by that offer or from Help. An empty value means
+	// the offer has not happened yet.
+	settingTourState = "desktop.onboarding.tour"
+	tourPending      = "pending"
+	tourSeen         = "1"
 	// sampleNotebookTitle names the notebook the card creates.
 	sampleNotebookTitle = "Getting started"
 )
@@ -70,6 +78,19 @@ func (a *nativeApp) welcomeCheck() {
 		return
 	}
 	a.welcomeOpen = true
+}
+
+// tourOfferCheck opens the tour when an earlier start could not: a dialog was
+// open when the sample notebook was made, so the offer was left pending.
+func (a *nativeApp) tourOfferCheck() {
+	if a.db == nil || a.tourOpen || a.welcomeOpen {
+		return
+	}
+	state, err := a.db.GetSetting(settingTourState)
+	if err != nil || state != tourPending {
+		return
+	}
+	a.offerTourOnce()
 }
 
 // dismissWelcome records the answer and closes the card. A failed write still
@@ -153,6 +174,33 @@ func (a *nativeApp) startSampleNotebook() {
 		a.loadNote()
 	}
 	a.editing = false
+	// The card is gone, the notebook is there: a person who has never seen the
+	// tour gets it now, once.
+	if a.tourUnseen() {
+		a.offerTourOnce()
+	}
+}
+
+// tourUnseen reports whether the tour has never been offered or opened here.
+func (a *nativeApp) tourUnseen() bool {
+	if a.db == nil {
+		return false
+	}
+	state, err := a.db.GetSetting(settingTourState)
+	return err == nil && state == ""
+}
+
+// offerTourOnce opens the tour for the one automatic offer. A dialog that is
+// already open comes first: the offer is recorded as pending, so the next
+// start can make it without two dialogs on top of each other.
+func (a *nativeApp) offerTourOnce() {
+	if a.modalOpen() {
+		if err := a.db.SetSetting(settingTourState, tourPending); err != nil && a.saveErr == "" {
+			a.saveErr = err.Error()
+		}
+		return
+	}
+	a.openTour()
 }
 
 // createSampleNotebook writes the notebook and its notes through the normal
@@ -489,9 +537,17 @@ var tourSteps = []struct{ title, body string }{
 }
 
 // openTour starts the tour at its first step.
+// openTour starts the tour at its first step. Opening it counts as seen, so
+// the automatic offer does not come back; it never clears that record.
 func (a *nativeApp) openTour() {
 	a.tourStep = 0
 	a.tourOpen = true
+	if a.db == nil {
+		return
+	}
+	if err := a.db.SetSetting(settingTourState, tourSeen); err != nil && a.saveErr == "" {
+		a.saveErr = err.Error()
+	}
 }
 
 // tourDialog shows one step of the quick tour with Back, Next and Skip.
