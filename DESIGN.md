@@ -3,13 +3,14 @@
 A quiet place to write: sage binding, warm paper, green ink, and a small folded-ribbon J mark.
 Keep the workspace spacious and useful. Paper is expressed through color, typography, and
 measure rather than texture or artificial folds. The three native workspace panes are
-cards on the window's wash: one corner radius and one gap, lifted in three steps that
+cards on a flat window base: one corner radius and one gap, lifted in three steps that
 also step the edge strength.
 
 ## Palette
 
 | Role | Light | Dark |
 | --- | --- | --- |
+| Window base | `#DEE6D8` | `#101410` |
 | Paper | `#F9FAF5` | `#20271F` |
 | Editor panel | `#FCFCF8` | `#262E26` |
 | Binding / navigation | `#E9EEE3` | `#151B14` |
@@ -55,7 +56,7 @@ reachable controls and readable text.
 Windows keeps the README's Field Notes light/dark palettes: sage navigation,
 warm paper, forest-green accents, and the bundled humanist reading families.
 Controls and window chrome use the system UI font. On supported Windows 11
-systems, Mica sits beneath the theme wash while the editor stays opaque for
+systems, Mica sits beneath the window's opaque base while the editor stays opaque for
 ClearType text rendering.
 
 Use one integrated 48 DIP toolbar, following the
@@ -80,7 +81,7 @@ holds the keyboard draws the strong pill; the other keeps a quiet tonal "current
 row, so two rows never compete for the same emphasis. The rail, the list and the
 editor are three cards of one shape: the same 12 DIP corner, the same 8 DIP gap to
 the window edge and to each other, and an edge of one ink at a strength for each
-level: 6% ink over the wash for the rail, 7% for the list and 8% for the editor (a
+level: 6% ink over the window base for the rail, 7% for the list and 8% for the editor (a
 hairline in the dark, the rail's drawn at 75%). No pane is flush to the edge.
 When a search matches only a note's body, its row adds a one-line excerpt
 around the match; ordinary rows stay title-only.
@@ -124,9 +125,9 @@ Management, search, and recovery controls must remain reachable at compact heigh
 
 Use small radii for controls and tonal surfaces. The workspace is a set of cards of
 one shape — the shared 12 DIP corner, an 8 DIP gap to the window edge and between
-neighbours — on the gradient wash. What differs is only how far each is lifted:
+neighbours — on the flat window base. What differs is only how far each is lifted:
 - **Rail.** The lowest: binding tone in the dark, paper in the light where the sage
-  tone is too close to the wash to read, a softer 6% edge and no shadow.
+  tone is too close to the window base to read, a softer 6% edge and no shadow.
 - **Note list.** Paper with a fine edge and two soft shadows, a touch taller.
 - **Editor.** The strongest, because it holds the focus: the raised paper, a top-lit
   edge in the dark and a two-layer ambient shadow. Its edge stays the same tone as
@@ -147,8 +148,8 @@ states and confirmation actions.
 The [MyGO Glass guide](https://mygo.run/docs/plugins/glass)
 assigns Regular glass to readable bars/buttons/panels and Clear to content that brings
 its own contrast. Use glass for controls, selection and transient/navigation surfaces,
-not document text. The current native rail uses Clear; contrast across theme washes
-still needs visual review before changing its material. Extra app shadows are an
+not document text. The current native rail uses Clear; contrast in the light and dark
+palettes still needs visual review before changing its material. Extra app shadows are an
 application treatment: the guide's glass rim itself is shadowless. Adding more glass
 does not establish platform consistency. `Glass{Native: true}` samples a webview on
 supported Macs. This workspace draws its controls with MyGO's cross-platform
@@ -162,11 +163,10 @@ Reduce Transparency reaches UI and Painter, Regular and interactive glass become
 opaque theme Surface (an interactive tint survives), Clear becomes opaque theme
 Background, and Blur plus soft/hard ScrollEdge becomes opaque theme Background.
 High Contrast strengthens the glass rim and adds an opaque theme Border to
-reduced-transparency glass. App cards and the wash base become opaque too;
-decorative glow can remain above the wash.
+reduced-transparency glass. App cards and the window base are opaque fills.
 
 The pinned platform backends read macOS Reduce Transparency and Windows' transparency
-setting; Linux does not populate this preference. CPU pixel tests cover all six materials in light/dark and changing backdrops; they do not verify
+setting; Linux does not populate this preference. CPU pixel tests cover all six materials in light and dark; they do not verify
 live OS preference toggles, Mica/vibrancy behavior or actual macOS rendering. Native
 backdrop requests are unchanged. See `shell/patches/README.md` for maintained patch details.
 
@@ -194,7 +194,7 @@ Event-driven motion may settle a state into place, and state entrances settle
 immediately when Reduce Motion is on.
 No idle animation or new runtime dependency is needed for this visual language.
 
-Compare native platforms using the same commit, disposable notes, theme, wash, viewport
+Compare native platforms using the same commit, disposable notes, theme, viewport
 in DIPs and scale. Simulated macOS screenshots are presentation fixtures, not live Mac
 evidence. Headless app-content images cannot prove Windows non-client geometry or OS
 caption removal; retain separate hidden-HWND checks.

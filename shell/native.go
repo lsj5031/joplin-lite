@@ -65,7 +65,6 @@ type nativeApp struct {
 
 	dark      bool
 	savedDark bool
-	savedWash string
 
 	notebooks     []*models.Folder // flat, parents before children
 	notebookTree  []*models.Folder // roots with Children
@@ -300,7 +299,6 @@ type nativeApp struct {
 	pdfRevision     int
 	mdTheme         *markdown.Theme
 	mdThemeDark     bool
-	mdThemeWash     string
 	mdThemeBodySize float32
 	previewDoc      *parser.Document
 	attachmentMD    *markdown.Options // owns the nested Markdown image cache for this note
@@ -346,7 +344,6 @@ func (a *nativeApp) targetLabel() string {
 func newNativeApp(db *store.DB) *nativeApp {
 	bootStart := time.Now()
 	dark := loadDarkSetting(db)
-	activeWash = loadBackdropSetting(db)
 	app := &nativeApp{
 		svc:          service.New(db),
 		db:           db,
@@ -2138,13 +2135,6 @@ func (a *nativeApp) openSettings() {
 	} else {
 		a.settings.Dark = a.dark
 	}
-	a.savedWash = validWash(activeWash)
-	if a.settings.Backdrop != "" {
-		// The stored choice wins over a preview left by an earlier dialog.
-		a.savedWash = validWash(a.settings.Backdrop)
-	}
-	a.settings.Backdrop = a.savedWash
-	activeWash = a.settings.Backdrop
 	a.settingsErr = ""
 	a.settingsReveal = false
 	a.settingsCopied = false
@@ -2388,9 +2378,6 @@ func (a *nativeApp) submitSettings() {
 	a.dark = a.settings.Dark
 	a.savedDark = a.dark
 	_ = saveDarkSetting(a.db, a.dark)
-	a.settings.Backdrop = validWash(a.settings.Backdrop)
-	activeWash = a.settings.Backdrop
-	a.savedWash = activeWash
 	a.settingsOpen = false
 	a.settingsErr = ""
 	// Even when the new target is off, one poll refreshes rows after the
@@ -2429,19 +2416,6 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 						a.dark = a.settings.Dark
 					}
 
-					label(c, "Surface wash")
-					washPick := 0
-					washLabels := make([]string, len(washOptions))
-					for i, opt := range washOptions {
-						washLabels[i] = opt.label
-						if opt.id == a.settings.Backdrop {
-							washPick = i
-						}
-					}
-					if segmentedControl(c, "Surface wash", &washPick, washLabels...) {
-						a.settings.Backdrop = washOptions[washPick].id
-						activeWash = a.settings.Backdrop
-					}
 				})
 
 				// Group 2: Synchronization on its own, so its target is not read
@@ -2594,8 +2568,6 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				a.cancelDropbox()
 				a.dark = a.savedDark
 				a.settings.Dark = a.savedDark
-				activeWash = a.savedWash
-				a.settings.Backdrop = a.savedWash
 				a.settingsOpen = false
 			}
 			if dialogPrimary(c, "Save", actionTheme).Label("Save settings").Clicked() {
@@ -2607,8 +2579,6 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		a.cancelDropbox()
 		a.dark = a.savedDark
 		a.settings.Dark = a.savedDark
-		activeWash = a.savedWash
-		a.settings.Backdrop = a.savedWash
 	}
 }
 
@@ -3149,7 +3119,7 @@ func paragraphCuts(doc *parser.Document, src string, block, limit int) []int {
 // the current note body and palette without allocating a new Theme or
 // re-formatting unchanged Markdown on every frame.
 func (a *nativeApp) prepareMarkdownOptions() string {
-	if a.mdThemeBodySize != sizeBody || a.mdThemeDark != a.dark || a.mdThemeWash != activeWash {
+	if a.mdThemeBodySize != sizeBody || a.mdThemeDark != a.dark {
 		a.mdTheme = &markdown.Theme{
 			Font:           fontSans,
 			FontSize:       sizeBody,
@@ -3193,7 +3163,6 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 			Checkbox:       routeBlue,
 		}
 		a.mdThemeDark = a.dark
-		a.mdThemeWash = activeWash
 		a.mdThemeBodySize = sizeBody
 	}
 	if !a.previewReady || a.previewRaw != a.body {

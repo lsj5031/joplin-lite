@@ -2604,7 +2604,7 @@ func TestNativeDarkAppearanceSetting(t *testing.T) {
 	registerFonts()
 	app, db := openNativeTestApp(t)
 	app.loadSettings = func() desktopSettings {
-		return desktopSettings{Target: targetOff, APIToken: "test-token", Dark: loadDarkSetting(db), Backdrop: loadBackdropSetting(db)}
+		return desktopSettings{Target: targetOff, APIToken: "test-token", Dark: loadDarkSetting(db)}
 	}
 	app.applySettings = func(s desktopSettings) error {
 		if err := s.validate(); err != nil {
@@ -2636,24 +2636,6 @@ func TestNativeDarkAppearanceSetting(t *testing.T) {
 		t.Fatal("cancelling settings should restore previous appearance")
 	}
 
-	// Preview Mist, then Cancel -> restores the previous backdrop.
-	app.openSettings()
-	tt.Frame()
-	if err := tt.Click("Mist"); err != nil {
-		t.Fatalf("click Mist segment: %v", err)
-	}
-	tt.Frame()
-	if activeWash != "mist" {
-		t.Fatalf("clicking Mist should preview it immediately, got %q", activeWash)
-	}
-	if err := tt.Click("Cancel settings"); err != nil {
-		t.Fatalf("click Cancel settings: %v", err)
-	}
-	tt.Frame()
-	if activeWash != "sage" {
-		t.Fatalf("cancelling settings should restore the previous backdrop, got %q", activeWash)
-	}
-
 	// Reopen Settings, choose Dark, Save -> persists in key_values.
 	app.openSettings()
 	tt.Frame()
@@ -2670,28 +2652,8 @@ func TestNativeDarkAppearanceSetting(t *testing.T) {
 	if fresh := newNativeApp(db); !fresh.dark {
 		t.Fatal("fresh app did not load persisted dark setting")
 	}
-	if !app.dark || loadBackdropSetting(db) != "sage" {
-		t.Fatal("saving appearance changed the default backdrop")
-	}
-	// Reopen Settings, choose Mist, Save -> persists in key_values.
-	app.openSettings()
-	tt.Frame()
-	if err := tt.Click("Mist"); err != nil {
-		t.Fatalf("click Mist segment: %v", err)
-	}
-	if err := tt.Click("Save settings"); err != nil {
-		t.Fatalf("click Save settings: %v", err)
-	}
-	tt.Frame()
-	if activeWash != "mist" || loadBackdropSetting(db) != "mist" {
-		t.Fatalf("saving Mist did not persist: active=%q stored=%q", activeWash, loadBackdropSetting(db))
-	}
-	if fresh := newNativeApp(db); activeWash != "mist" || !fresh.dark {
-		t.Fatalf("fresh app did not load the saved backdrop: %q", activeWash)
-	}
-	// Reset global palette and backdrop for subsequent tests.
+	// Reset the global palette for subsequent tests.
 	applyPalette(false)
-	activeWash = "sage"
 }
 
 func TestNativeEditorAttachAndPaste(t *testing.T) {
