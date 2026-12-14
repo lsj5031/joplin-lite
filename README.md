@@ -6,6 +6,10 @@
 
 Built in Go with [MyGO](https://github.com/egoist/mygo), Joplin Lite runs as a single lightweight native app (~120 MB RAM, no Electron or embedded browser) with warm Field Notes paper tones, Liquid Glass surfaces, and a fast, distraction-free Markdown editor.
 
+[![The note list scrolling, a note opened and typed into, and a Ctrl+K search](docs/demo/joplin-lite-demo.webp)](docs/demo/joplin-lite-demo.mp4)
+
+*Eighteen seconds: scroll the note list, open a note, type in it, and find it again with `Ctrl+K`.*
+
 **[Download v0.7.1](https://github.com/lsj5031/joplin-lite/releases/tag/v0.7.1)** ·
 **[Watch the 84s UI walkthrough](docs/promo/joplin-lite-ui-walkthrough.mp4)** ·
 **[Technical & desktop guide](shell/README.md)**
