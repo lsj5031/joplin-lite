@@ -745,7 +745,7 @@ func tokenMaxSize() float32 {
 
 // tokenFitSlack is the room kept at the end of the value, so that glyph
 // rounding never pushes its last character past the field's inset.
-const tokenFitSlack = float32(0.5)
+const tokenFitSlack = float32(0.2)
 
 // tokenFontSize is the largest size in the readable range at which the value
 // fits the room inside one full-width field, measured in the mono face it
