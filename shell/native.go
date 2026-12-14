@@ -296,6 +296,17 @@ type nativeApp struct {
 	// shortcutsOpen is the keyboard reference dialog (F1 or Cmd/Ctrl+/).
 	shortcutsOpen bool
 
+	// welcome is the first-run card; welcomeDecided marks that the check ran.
+	// welcomeSettings asks the next Settings frame to scroll to Synchronization.
+	welcomeDecided  bool
+	welcomeOpen     bool
+	welcomeSettings bool
+	// confirmRemoveSample is the sample notebook's delete confirmation.
+	confirmRemoveSample bool
+	// tour is the Quick tour: its dialog and the step it shows.
+	tourOpen bool
+	tourStep int
+
 	// target is the sync target the status strip's line runs to, set from the
 	// settings once they are known.
 	target    int
@@ -2458,7 +2469,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 
 				// Group 2: Synchronization on its own, so its target is not read
 				// as a third appearance choice.
-				settingsCard(c, 6, func() {
+				syncCard := settingsCard(c, 6, func() {
 					ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold()
 					label(c, "Sync target")
 
@@ -2545,6 +2556,12 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 					}
 				})
+				// The welcome card's first way in opens Settings here, not at
+				// the top of the form.
+				if a.welcomeSettings {
+					syncCard.ScrollIntoView()
+					a.welcomeSettings = false
+				}
 
 				// Encryption only matters once items leave this device; a local-only
 				// vault should not be asked for a master password.
@@ -3476,6 +3493,7 @@ func (a *nativeApp) appMenu() *mygo.Menu {
 		{Label: "Export All Notes (JEX)…", Accelerator: "CmdOrCtrl+Shift+E", Click: do(a.exportAll)},
 		{Label: "Import JEX Archive…", Click: do(a.chooseImportArchive)},
 		{Label: "Import Markdown Folder…", Click: do(a.importMarkdownFolder)},
+		{Label: "Remove Sample Notebook…", Click: do(a.openRemoveSample)},
 		mygo.Separator(),
 		{Label: "Sync Now", Accelerator: "CmdOrCtrl+R", Click: do(a.syncNow)},
 		mygo.Separator(),
@@ -3532,6 +3550,7 @@ func (a *nativeApp) appMenu() *mygo.Menu {
 		&mygo.MenuItem{
 			Label: "Help",
 			Submenu: []*mygo.MenuItem{
+				{Label: "Quick Tour", Click: do(a.openTour)},
 				{Label: "Keyboard Shortcuts", Accelerator: "CmdOrCtrl+/", Click: do(a.openShortcuts)},
 			},
 		},

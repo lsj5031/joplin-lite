@@ -121,6 +121,9 @@ func (a *nativeApp) view(c *ui.Context) {
 		a.pendingOpen = ""
 	}
 	t := c.Theme()
+	// The first-run card is decided here, once, because the sync target is
+	// known only after the backend has loaded its settings.
+	a.welcomeCheck()
 	// A move reports itself and offers its undo in a toast: the supported
 	// message-with-an-action, which also handles its own time, focus and
 	// dismissal.
@@ -217,6 +220,8 @@ func (a *nativeApp) view(c *ui.Context) {
 	a.historyDialog(c, t)
 	a.backupDialogs(c, t)
 	a.mdImportDialog(c, t)
+	a.sampleDialog(c, t)
+	a.tourDialog(c, t)
 	a.commandPalette(c, t)
 	a.shortcutsDialog(c, t)
 
@@ -1990,6 +1995,10 @@ func (a *nativeApp) editorPane(c *ui.Context, t *ui.Theme) {
 		a.editorHeader(c, t)
 		a.noteFind(c)
 		if a.note == nil {
+			if a.welcomeOpen {
+				a.welcomeCard(c, t)
+				return
+			}
 			a.emptyEditor(c, t)
 			return
 		}
@@ -2743,6 +2752,10 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 			{
 				key: "cmd:shortcuts", title: "Keyboard Shortcuts", subtitle: "Help", shortcut: mod + "/", icon: iconHelp,
 				run: func() { a.paletteOpen = false; a.openShortcuts() },
+			},
+			{
+				key: "cmd:tour", title: "Quick Tour", subtitle: "Help", icon: iconChevronRight,
+				run: func() { a.paletteOpen = false; a.openTour() },
 			},
 			{
 				key: "cmd:settings", title: "Open Settings…", subtitle: "Preferences", shortcut: mod + ",", icon: iconSettings,

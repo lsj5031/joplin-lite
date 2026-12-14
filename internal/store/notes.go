@@ -192,6 +192,18 @@ func (db *DB) ListConflictNotes(limit, offset int) ([]*models.Note, bool, error)
 	return notes, hasMore, nil
 }
 
+// LibraryEmpty reports whether this device has no notebooks and no notes. The
+// first-run card uses it to tell a new install from a library in use.
+func (db *DB) LibraryEmpty() (bool, error) {
+	var n int
+	err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM folders WHERE deleted_time = 0)
+		+ (SELECT COUNT(*) FROM notes WHERE deleted_time = 0)`).Scan(&n)
+	if err != nil {
+		return false, err
+	}
+	return n == 0, nil
+}
+
 // NoteTitleTakenInFolder reports whether a live note with this title (ignoring
 // case) is already in the notebook. The Markdown folder import uses it to skip
 // a note it imported on an earlier run.

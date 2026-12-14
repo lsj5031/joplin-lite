@@ -1,0 +1,247 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/lsj5031/joplin-lite/internal/models"
+	"github.com/lsj5031/joplin-lite/service"
+)
+
+// TestWelcomeOnlyForANewLibrary covers the three conditions: an empty library,
+// no sync target, and no record that the card was already answered.
+func TestWelcomeOnlyForANewLibrary(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	app = newNativeApp(db)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.SetTitleBar(ui.TitleBar{Height: 44, Left: 76})
+	tt.Frame()
+	if !app.welcomeOpen {
+		t.Fatal("an empty first-run library showed no welcome card")
+	}
+	if !tt.HasText("Welcome to Joplin Lite") {
+		t.Fatalf("the card did not render; texts = %v", tt.Texts())
+	}
+	for _, want := range []string{"Connect a sync target", "Import a folder of Markdown files", "Start with a sample notebook"} {
+		if !tt.HasText(want) {
+			t.Errorf("the card is missing the %q action; texts = %v", want, tt.Texts())
+		}
+	}
+
+	// Skip answers the card and records that in the settings table.
+	if err := tt.Click("Skip"); err != nil {
+		t.Fatalf("click Skip: %v", err)
+	}
+	tt.Frame()
+	if app.welcomeOpen {
+		t.Fatal("Skip left the card open")
+	}
+	if shown, err := db.GetSetting(settingWelcomeShown); err != nil || shown != "1" {
+		t.Fatalf("welcome setting = %q, %v; want \"1\"", shown, err)
+	}
+	if !tt.HasText("Your notes start here.") {
+		t.Fatalf("Skip did not drop into the empty state; texts = %v", tt.Texts())
+	}
+
+	// Once answered, a new window on the same vault does not show it again.
+	again := newNativeApp(db)
+	tt2 := ui.NewTester(again.view, 1280, 800)
+	tt2.Frame()
+	if again.welcomeOpen {
+		t.Fatal("the welcome card returned after it was answered")
+	}
+}
+
+// TestWelcomeHiddenWhenTheLibraryOrSyncIsNotNew covers the two reasons the
+// card must stay away: a library with notes, and a sync target.
+func TestWelcomeHiddenWhenTheLibraryOrSyncIsNotNew(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	svc := service.New(db)
+	nb := &models.Folder{Title: "Inbox"}
+	if err := svc.CreateNotebook(nb); err != nil {
+		t.Fatalf("CreateNotebook: %v", err)
+	}
+	addTestNote(t, svc, nb.ID, "Alpha", "body")
+	filled := newNativeApp(db)
+	tt := ui.NewTester(filled.view, 1280, 800)
+	tt.Frame()
+	if filled.welcomeOpen {
+		t.Fatal("a library with a notebook and a note showed the welcome card")
+	}
+	_ = app
+
+	_, empty := openNativeTestApp(t)
+	synced := newNativeApp(empty)
+	synced.target, synced.targetSet = targetFolder, true
+	tt = ui.NewTester(synced.view, 1280, 800)
+	tt.Frame()
+	if synced.welcomeOpen {
+		t.Fatal("a vault with a sync target showed the welcome card")
+	}
+}
+
+// TestWelcomeConnectOpensSettings covers the first way in: Settings opens with
+// the Synchronization card in view.
+func TestWelcomeConnectOpensSettings(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	app = newNativeApp(db)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	if err := tt.Click("Connect a sync target"); err != nil {
+		t.Fatalf("click Connect a sync target: %v", err)
+	}
+	tt.Frame()
+	if !app.settingsOpen {
+		t.Fatal("the card did not open Settings")
+	}
+	// The first Settings frame spent the request to scroll to Synchronization.
+	if app.welcomeSettings {
+		t.Fatal("the scroll request to Synchronization was never used")
+	}
+	if app.welcomeOpen {
+		t.Fatal("the card stayed open behind Settings")
+	}
+	if shown, _ := db.GetSetting(settingWelcomeShown); shown != "1" {
+		t.Fatalf("welcome setting = %q, want \"1\"", shown)
+	}
+	if !tt.HasText("Synchronization") {
+		t.Fatalf("Settings does not show its Synchronization card; texts = %v", tt.Texts())
+	}
+}
+
+// TestSampleNotebookContents covers the notebook: six notes, each with a
+// heading, and a Welcome note that names the way to remove it.
+func TestSampleNotebookContents(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	app = newNativeApp(db)
+
+	app.startSampleNotebook()
+	if app.welcomeOpen {
+		t.Fatal("the card stayed open after starting the sample notebook")
+	}
+	if shown, _ := db.GetSetting(settingWelcomeShown); shown != "1" {
+		t.Fatalf("welcome setting = %q, want \"1\"", shown)
+	}
+	folder, err := app.sampleNotebook()
+	if err != nil || folder == nil {
+		t.Fatalf("sample notebook = %+v (err=%v)", folder, err)
+	}
+	if folder.Title != "Getting started" {
+		t.Fatalf("title = %q", folder.Title)
+	}
+	page, err := service.New(db).ListNotes(service.NoteFilter{FolderID: folder.ID, Page: service.Page{Limit: 100}})
+	if err != nil {
+		t.Fatalf("ListNotes: %v", err)
+	}
+	if len(page.Notes) != 6 {
+		t.Fatalf("sample notes = %d, want 6", len(page.Notes))
+	}
+	titles := map[string]bool{}
+	welcome := (*models.Note)(nil)
+	for _, n := range page.Notes {
+		titles[n.Title] = true
+		if n.Title == "Welcome" {
+			welcome = n
+		}
+		body := strings.TrimLeft(n.Body, "\n")
+		if !strings.HasPrefix(body, "# ") {
+			t.Errorf("%q has no heading; body = %q", n.Title, n.Body)
+		}
+		if strings.Contains(body, "TODO") || strings.Contains(body, "placeholder") {
+			t.Errorf("%q contains a placeholder", n.Title)
+		}
+	}
+	for _, want := range []string{"Welcome", "Write and save", "Find things", "Organise", "Attachments", "Sync and safety"} {
+		if !titles[want] {
+			t.Errorf("missing sample note %q (have %v)", want, titles)
+		}
+	}
+	if welcome == nil || !strings.Contains(welcome.Body, "Remove Sample Notebook") {
+		t.Errorf("the Welcome note does not name the removal menu entry: %+v", welcome)
+	}
+	// The opened note is the sample's own note, not an empty editor.
+	if app.note == nil || app.note.ParentID != folder.ID {
+		t.Fatalf("open note = %+v", app.note)
+	}
+}
+
+// TestRemoveSampleNotebook covers the delete path: the confirmation, the notes,
+// and the notebook itself.
+func TestRemoveSampleNotebook(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	app = newNativeApp(db)
+	app.startSampleNotebook()
+
+	app.openRemoveSample()
+	if !app.confirmRemoveSample {
+		t.Fatal("openRemoveSample did not ask for confirmation")
+	}
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.SetTitleBar(ui.TitleBar{Height: 44, Left: 76})
+	tt.Frame()
+	if !tt.HasText("Remove the sample notebook?") {
+		t.Fatalf("the confirmation did not render; texts = %v", tt.Texts())
+	}
+	if err := tt.Click("Remove notebook"); err != nil {
+		t.Fatalf("click Remove notebook: %v", err)
+	}
+	tt.Frame()
+
+	if app.confirmRemoveSample {
+		t.Fatal("the confirmation stayed open")
+	}
+	if folder, err := app.sampleNotebook(); err != nil || folder != nil {
+		t.Fatalf("sample notebook still there: %+v (err=%v)", folder, err)
+	}
+	var notes int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM notes`).Scan(&notes); err != nil {
+		t.Fatalf("count notes: %v", err)
+	}
+	if notes != 0 {
+		t.Fatalf("notes = %d, want 0", notes)
+	}
+}
+
+// TestTourStepsAndEscape covers the tour: opening, stepping forward and back,
+// and closing with Escape.
+func TestTourStepsAndEscape(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	app = newNativeApp(db)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.SetTitleBar(ui.TitleBar{Height: 44, Left: 76})
+
+	app.openTour()
+	tt.Frame()
+	if !tt.HasText("Quick tour") || !tt.HasText("1 of 4") || !tt.HasText("Notebooks sidebar") {
+		t.Fatalf("tour did not open at step 1; texts = %v", tt.Texts())
+	}
+	if err := tt.Click("Next"); err != nil {
+		t.Fatalf("click Next: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("2 of 4") || !tt.HasText("Note list") {
+		t.Fatalf("tour did not step forward; texts = %v", tt.Texts())
+	}
+	if err := tt.Click("Back"); err != nil {
+		t.Fatalf("click Back: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("1 of 4") {
+		t.Fatalf("tour did not step back; texts = %v", tt.Texts())
+	}
+
+	// Escape closes it at any step.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if app.tourOpen {
+		t.Fatal("Escape left the tour open")
+	}
+
+	// It reopens from Help later, at the first step again.
+	app.openTour()
+	if !app.tourOpen || app.tourStep != 0 {
+		t.Fatalf("reopen = open:%v step:%d", app.tourOpen, app.tourStep)
+	}
+}
