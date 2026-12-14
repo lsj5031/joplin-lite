@@ -152,7 +152,13 @@ func splitFrontMatter(text string) (map[string][]string, string) {
 	lines := strings.Split(text[len("---\n"):], "\n")
 	for i, line := range lines {
 		if t := strings.TrimSpace(line); t == "---" || t == "..." {
-			return frontMatterFields(lines[:i]), strings.Join(lines[i+1:], "\n")
+			fields := frontMatterFields(lines[:i])
+			if len(fields) == 0 {
+				// A horizontal rule, not front matter: the text between the
+				// rules is body, and dropping it would lose a paragraph.
+				return nil, text
+			}
+			return fields, strings.Join(lines[i+1:], "\n")
 		}
 	}
 	return nil, text
@@ -258,6 +264,10 @@ func parseStamp(value string) int64 {
 func leadingHeading(body string) (string, string, bool) {
 	trimmed := strings.TrimLeft(body, "\n")
 	line, rest, _ := strings.Cut(trimmed, "\n")
+	// Four spaces or a tab start an indented code block, where a `#` is text.
+	if strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t") {
+		return "", body, false
+	}
 	line = strings.TrimSpace(line)
 	if len(line) < 3 || line[0] != '#' || (line[1] != ' ' && line[1] != '\t') {
 		return "", body, false

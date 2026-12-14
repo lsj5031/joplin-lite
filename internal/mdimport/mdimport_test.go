@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -149,5 +150,35 @@ func TestScanKeepsTheTreeAndSkipsToolFolders(t *testing.T) {
 	}
 	if want := []string{"three.md"}; !reflect.DeepEqual(files["Sub/Deep"], want) {
 		t.Errorf("Deep files = %v, want %v", files["Sub/Deep"], want)
+	}
+}
+
+// TestParseIndentedCodeIsNotATitle covers a file that starts with an indented
+// code block: a `#` line inside it is code, not a heading.
+func TestParseIndentedCodeIsNotATitle(t *testing.T) {
+	for _, text := range []string{
+		"    # not a heading\n    code line\n",
+		"\n    # not a heading\n",
+		"\t# not a heading\n",
+	} {
+		doc := Parse("code.md", []byte(text))
+		if doc.Title != "code" {
+			t.Errorf("%q: title = %q, want the file name", text, doc.Title)
+		}
+		if !strings.Contains(doc.Body, "# not a heading") {
+			t.Errorf("%q: body = %q, the code line was dropped", text, doc.Body)
+		}
+	}
+}
+
+// TestParseLeadingRuleIsNotFrontMatter covers a document that starts with a
+// horizontal rule: the text between the rules is body, not front matter.
+func TestParseLeadingRuleIsNotFrontMatter(t *testing.T) {
+	doc := Parse("rules.md", []byte("---\nFirst part\n---\nSecond part\n"))
+	if want := "---\nFirst part\n---\nSecond part"; doc.Body != want {
+		t.Fatalf("body = %q, want %q", doc.Body, want)
+	}
+	if doc.Title != "rules" {
+		t.Fatalf("title = %q, want the file name", doc.Title)
 	}
 }

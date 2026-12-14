@@ -3,7 +3,10 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/lsj5031/joplin-lite/internal/models"
 )
@@ -208,17 +211,28 @@ func (db *DB) LibraryEmpty() (bool, error) {
 // case) is already in the notebook. The Markdown folder import uses it to skip
 // a note it imported on an earlier run.
 func (db *DB) NoteTitleTakenInFolder(folderID, title string) (bool, error) {
-	var id string
-	err := db.QueryRow(`SELECT id FROM notes
-		WHERE parent_id = ? AND LOWER(title) = LOWER(?) AND deleted_time = 0 LIMIT 1`,
-		folderID, title).Scan(&id)
-	if err == sql.ErrNoRows {
-		return false, nil
-	}
+	rows, err := db.Query(`SELECT title FROM notes WHERE parent_id = ? AND deleted_time = 0`, folderID)
 	if err != nil {
 		return false, err
 	}
-	return true, nil
+	defer rows.Close()
+	want := TitleKey(title)
+	for rows.Next() {
+		var got string
+		if err := rows.Scan(&got); err != nil {
+			return false, err
+		}
+		if TitleKey(got) == want {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
+}
+
+// TitleKey is the form two titles are compared in: lowercased and in Unicode
+// NFC, so a name saved in one normal form matches the same name in another.
+func TitleKey(title string) string {
+	return norm.NFC.String(strings.ToLower(title))
 }
 
 // CreateNote inserts a new note.

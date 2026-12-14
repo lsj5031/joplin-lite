@@ -205,3 +205,36 @@ func noteByTitle(svc *Service, folderID, title string) (*models.Note, error) {
 	}
 	return nil, nil
 }
+
+// TestImportMarkdownFolderMatchesNormalisedTitles covers a reimport whose file
+// name is the same title in another Unicode normal form: it must match the note
+// the first import made, not create a second one.
+func TestImportMarkdownFolderMatchesNormalisedTitles(t *testing.T) {
+	_, svc := newTestStore(t)
+	root := filepath.Join(t.TempDir(), "Vault")
+	folder := &models.Folder{Title: "Vault"}
+	if err := svc.CreateNotebook(folder); err != nil {
+		t.Fatalf("CreateNotebook: %v", err)
+	}
+	// The composed form, as the first import stored it.
+	if err := svc.CreateNote(&models.Note{ParentID: folder.ID, Title: "Caf\u00e9"}); err != nil {
+		t.Fatalf("CreateNote: %v", err)
+	}
+	// The same name in the decomposed form, as a file.
+	writeTree(t, root, map[string]string{"Cafe\u0301.md": "Body.\n"})
+
+	res, err := svc.ImportMarkdownFolder(root, nil)
+	if err != nil {
+		t.Fatalf("ImportMarkdownFolder: %v", err)
+	}
+	if res.Notes != 0 || res.Skipped != 1 {
+		t.Fatalf("result = %+v, want the existing note matched and the file skipped", res)
+	}
+	page, err := svc.ListNotes(NoteFilter{FolderID: folder.ID, Page: Page{Limit: 10}})
+	if err != nil {
+		t.Fatalf("ListNotes: %v", err)
+	}
+	if len(page.Notes) != 1 {
+		t.Fatalf("notes = %d, want the one note", len(page.Notes))
+	}
+}

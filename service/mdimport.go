@@ -95,7 +95,7 @@ func (s *Service) ImportMarkdownFolder(root string, progress func(done, total in
 				continue
 			}
 			doc := mdimport.Parse(name, data)
-			key := folderID + "\x00" + strings.ToLower(doc.Title)
+			key := folderID + "\x00" + store.TitleKey(doc.Title)
 			if seen[key] {
 				res.skip(name)
 				continue
