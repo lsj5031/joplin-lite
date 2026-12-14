@@ -139,6 +139,101 @@ func (a *nativeApp) startImport() {
 	}()
 }
 
+// importMarkdownFolder asks for a folder and imports the Markdown files in it.
+// The folder and its subfolders become notebooks. Reading and writing run off
+// the UI thread; the footer shows the same busy line an export or a sync does.
+func (a *nativeApp) importMarkdownFolder() {
+	if a.backupBusy != "" {
+		return
+	}
+	a.flush()
+	a.backupErr, a.backupNotice = "", ""
+	a.backupBusy = "Choosing folder…"
+	a.mdImportOpen = false
+	a.invalidateNow()
+
+	go func() {
+		folder, err := a.chooseImportFolder()
+		if err != nil {
+			a.finishBackup("", "Could not read folder: "+err.Error())
+			return
+		}
+		if folder == "" {
+			a.finishBackup("", "")
+			return
+		}
+		a.setBackupBusy("Importing notes…")
+		result, err := a.svc.ImportMarkdownFolder(folder, func(done, total int, _ string) {
+			if done%25 != 0 && done != total {
+				return
+			}
+			a.setBackupBusy(fmt.Sprintf("Importing notes… %d/%d", done, total))
+		})
+		mygo.RunOnMain(func() {
+			a.backupBusy = ""
+			if err != nil {
+				a.backupErr = "Could not import: " + err.Error()
+				a.invalidateNow()
+				return
+			}
+			a.mdImportResult = result
+			a.mdImportOpen = true
+			a.reloadNotebooks()
+			a.reloadTags()
+			a.reloadNotes()
+			a.reloadNoteTags()
+			a.invalidateNow()
+		})
+	}()
+}
+
+// chooseImportFolder uses the native folder picker, or the test seam when set.
+func (a *nativeApp) chooseImportFolder() (string, error) {
+	if a.pickImportFolder != nil {
+		return a.pickImportFolder()
+	}
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Title:       "Import Markdown folder",
+		ButtonLabel: "Import",
+		Directory:   true,
+	})
+	if err != nil || len(paths) == 0 {
+		return "", err
+	}
+	return paths[0], nil
+}
+
+// mdImportDialog reports a finished folder import: the counts, what was read,
+// and the names of the files it skipped.
+func (a *nativeApp) mdImportDialog(c *ui.Context, t *ui.Theme) {
+	if a.mdImportResult == nil {
+		return
+	}
+	r := a.mdImportResult
+	a.modal(c, "md-import", &a.mdImportOpen, func() {
+		ui.Text(c, "Import finished").FontSize(sizeBody).Bold()
+		ui.Text(c, r.Summary()).MaxWidth(420).TextColor(inkNavy)
+		ui.Text(c, "Only Markdown files (.md and .markdown) were read. Images, PDFs and other files were left where they are.").
+			MaxWidth(420).FontSize(sizeSmall).TextColor(inkSoft)
+		if len(r.SkippedNames) > 0 {
+			ui.Text(c, "Skipped: "+clip(strings.Join(r.SkippedNames, ", "), 120)).
+				MaxWidth(420).FontSize(sizeSmall).TextColor(inkSoft)
+			if len(r.SkippedNames) > 1 {
+				ui.Text(c, "A skipped note is one whose title already exists in its notebook, or a file that could not be read.").
+					MaxWidth(420).FontSize(sizeSmall).TextColor(inkSoft)
+			}
+		}
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if dialogPrimary(c, "Close", actionTheme).AutoFocus().Clicked() {
+				a.mdImportOpen = false
+			}
+		})
+		if c.Shortcut(0, ui.KeyEscape) {
+			a.mdImportOpen = false
+		}
+	})
+}
+
 // backupDialogs renders the import confirmation. Call it with the workspace's
 // other modal dialogs.
 func (a *nativeApp) backupDialogs(c *ui.Context, t *ui.Theme) {

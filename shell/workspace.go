@@ -216,6 +216,7 @@ func (a *nativeApp) view(c *ui.Context) {
 	a.conflictDialog(c, t)
 	a.historyDialog(c, t)
 	a.backupDialogs(c, t)
+	a.mdImportDialog(c, t)
 	a.commandPalette(c, t)
 	a.shortcutsDialog(c, t)
 

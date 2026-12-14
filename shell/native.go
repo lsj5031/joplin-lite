@@ -175,6 +175,11 @@ type nativeApp struct {
 	pickImportPath func() (string, error)
 	// pickAttachmentSavePath is the test seam for Save as on a file row.
 	pickAttachmentSavePath func(name string) (string, error)
+	// pickImportFolder is the test seam for the Markdown folder picker.
+	pickImportFolder func() (string, error)
+	// mdImportOpen and mdImportResult are the folder import's result dialog.
+	mdImportOpen   bool
+	mdImportResult *service.MarkdownImportResult
 
 	todo          bool
 	confirmDelete bool
@@ -3470,6 +3475,7 @@ func (a *nativeApp) appMenu() *mygo.Menu {
 		mygo.Separator(),
 		{Label: "Export All Notes (JEX)…", Accelerator: "CmdOrCtrl+Shift+E", Click: do(a.exportAll)},
 		{Label: "Import JEX Archive…", Click: do(a.chooseImportArchive)},
+		{Label: "Import Markdown Folder…", Click: do(a.importMarkdownFolder)},
 		mygo.Separator(),
 		{Label: "Sync Now", Accelerator: "CmdOrCtrl+R", Click: do(a.syncNow)},
 		mygo.Separator(),

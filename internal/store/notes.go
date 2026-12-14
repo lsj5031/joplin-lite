@@ -192,6 +192,23 @@ func (db *DB) ListConflictNotes(limit, offset int) ([]*models.Note, bool, error)
 	return notes, hasMore, nil
 }
 
+// NoteTitleTakenInFolder reports whether a live note with this title (ignoring
+// case) is already in the notebook. The Markdown folder import uses it to skip
+// a note it imported on an earlier run.
+func (db *DB) NoteTitleTakenInFolder(folderID, title string) (bool, error) {
+	var id string
+	err := db.QueryRow(`SELECT id FROM notes
+		WHERE parent_id = ? AND LOWER(title) = LOWER(?) AND deleted_time = 0 LIMIT 1`,
+		folderID, title).Scan(&id)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // CreateNote inserts a new note.
 func (db *DB) CreateNote(n *models.Note) error {
 	now := time.Now().UnixMilli()

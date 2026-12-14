@@ -28,6 +28,30 @@ func (db *DB) GetFolderByTitle(title string) (*models.Folder, error) {
 	return f, nil
 }
 
+// GetFolderByTitleInParent returns a live folder with this title (ignoring
+// case) under parentID, or nil. The Markdown folder import uses it to land a
+// second import in the notebooks the first one made.
+func (db *DB) GetFolderByTitleInParent(parentID, title string) (*models.Folder, error) {
+	f := &models.Folder{}
+	err := db.QueryRow(`SELECT id, title, created_time, updated_time,
+		user_created_time, user_updated_time, encryption_cipher_text, encryption_applied,
+		parent_id, is_shared, share_id, master_key_id, icon, user_data, deleted_time
+		FROM folders WHERE parent_id = ? AND LOWER(title) = LOWER(?) AND deleted_time = 0 LIMIT 1`,
+		parentID, title).Scan(
+		&f.ID, &f.Title, &f.CreatedTime, &f.UpdatedTime,
+		&f.UserCreatedTime, &f.UserUpdatedTime, &f.EncryptionCipherText, &f.EncryptionApplied,
+		&f.ParentID, &f.IsShared, &f.ShareID, &f.MasterKeyID, &f.Icon, &f.UserData, &f.DeletedTime,
+	)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	f.Type_ = models.TypeFolder
+	return f, nil
+}
+
 // GetFolder returns a folder by ID.
 func (db *DB) GetFolder(id string) (*models.Folder, error) {
 	f := &models.Folder{}
