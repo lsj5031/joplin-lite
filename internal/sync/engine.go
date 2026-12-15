@@ -5,12 +5,24 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/lsj5031/joplin-lite/internal/e2ee"
 	"github.com/lsj5031/joplin-lite/internal/store"
 )
+
+// wrapAuthError labels a credential failure, but leaves a network outage
+// readable as the request failure it is instead of calling it an auth error.
+func wrapAuthError(err error) error {
+	var ne net.Error
+	if errors.As(err, &ne) || strings.HasPrefix(err.Error(), "authentication failed:") {
+		return err
+	}
+	return fmt.Errorf("authentication failed: %w", err)
+}
 
 // Engine orchestrates the sync process: authenticate -> lock -> pull -> decrypt -> push -> unlock.
 type Engine struct {
@@ -150,7 +162,7 @@ func (e *Engine) Sync(ctx context.Context) (err error) {
 	// Authenticate if needed
 	if !e.backend.IsAuthenticated() {
 		if err := e.backend.Authenticate(); err != nil {
-			return fmt.Errorf("authentication failed: %w", err)
+			return wrapAuthError(err)
 		}
 	}
 

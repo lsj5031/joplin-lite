@@ -184,6 +184,33 @@ func TestConflictNoteOnDoubleEdit(t *testing.T) {
 	if got.IsConflict != 1 || got.ConflictOriginalID != noteID {
 		t.Fatalf("A's copy of the conflict note = %+v", got)
 	}
+
+	// Resolving the conflict deletes the copy locally, then sync must not let
+	// the remote delta resurrect it before the queued delete is pushed.
+	if err := dbA.DeleteNote(c["id"]); err != nil {
+		t.Fatalf("DeleteNote(conflict): %v", err)
+	}
+	remoteContent, err := os.ReadFile(filepath.Join(remote, c["id"]+".md"))
+	if err != nil {
+		t.Fatalf("read remote conflict: %v", err)
+	}
+	if err := applyDeltaItem(NewLocalFolderBackend(remote), dbA, 2, DeltaItem{
+		ID: c["id"], ItemName: c["id"] + ".md", Type: 1, UpdatedTime: time.Now().UnixMilli(),
+	}, remoteContent); err != nil {
+		t.Fatalf("applyDeltaItem after local delete: %v", err)
+	}
+	if again, err := dbA.GetNote(c["id"]); err != nil || again != nil {
+		t.Fatalf("resolved conflict resurrected before push: %+v err=%v", again, err)
+	}
+	if err := engA.Sync(ctx); err != nil {
+		t.Fatalf("A sync after resolving conflict: %v", err)
+	}
+	if again, err := dbA.GetNote(c["id"]); err != nil || again != nil {
+		t.Fatalf("resolved conflict resurrected after sync: %+v err=%v", again, err)
+	}
+	if _, err := os.Stat(filepath.Join(remote, c["id"]+".md")); !os.IsNotExist(err) {
+		t.Fatalf("remote conflict copy still exists after push: %v", err)
+	}
 }
 
 func TestConflictNoteOnRemoteDelete(t *testing.T) {

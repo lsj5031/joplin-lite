@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -657,8 +659,24 @@ func (b *WebDAVBackend) do(method, target string, body []byte, headers map[strin
 	resp, err := b.client.Do(req)
 	if err != nil {
 		// url.Error and nested Location parsing errors can include credentials.
-		if e, ok := err.(*url.Error); ok && e.Timeout() {
-			return 0, nil, fmt.Errorf("WebDAV %s %s: request timed out", method, b.displayRoot())
+		// Keep only a real network cause for classification and details; any
+		// other cause may quote the URL, so report the sanitized message alone.
+		var cause error
+		if e, ok := err.(*url.Error); ok {
+			var opErr *net.OpError
+			var dnsErr *net.DNSError
+			if errors.As(err, &opErr) || errors.As(err, &dnsErr) {
+				cause = e.Err
+			}
+			if e.Timeout() {
+				if cause != nil {
+					return 0, nil, fmt.Errorf("WebDAV %s %s: request timed out: %w", method, b.displayRoot(), cause)
+				}
+				return 0, nil, fmt.Errorf("WebDAV %s %s: request timed out", method, b.displayRoot())
+			}
+		}
+		if cause != nil {
+			return 0, nil, fmt.Errorf("WebDAV %s %s: request failed: %w", method, b.displayRoot(), cause)
 		}
 		return 0, nil, fmt.Errorf("WebDAV %s %s: request failed", method, b.displayRoot())
 	}

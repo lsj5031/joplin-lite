@@ -223,11 +223,18 @@ func applyDeltaItemWithKeys(backend SyncBackend, db *store.DB, syncTarget int, i
 		}
 	}
 
+	scope := deleteScope(backend)
 	// Check if this is a resource blob (binary file)
 	if isResourceBlob(item.ItemName) {
 		resourceID := extractResourceID(item.ItemName)
 		if resourceID != "" {
-			return applyResourceBlob(db, syncTarget, deleteScope(backend), resourceID, item.UpdatedTime, content)
+			if pending, err := db.HasPendingDeletion(resourceID, syncTarget, scope); err != nil {
+				return err
+			} else if pending {
+				slog.Debug("skipping remote resource blob with pending local deletion", "id", resourceID)
+				return nil
+			}
+			return applyResourceBlob(db, syncTarget, scope, resourceID, item.UpdatedTime, content)
 		}
 		return nil
 	}
@@ -237,6 +244,23 @@ func applyDeltaItemWithKeys(backend SyncBackend, db *store.DB, syncTarget int, i
 
 	noteID, _ := parseItemName(item.ItemName)
 	contentID := fields["id"]
+	// A local delete is waiting for push. Ignore the remote put so a stale
+	// delta entry cannot resurrect a deleted note, resource or resolved conflict.
+	if id := contentID; id != "" {
+		if pending, err := db.HasPendingDeletion(id, syncTarget, scope); err != nil {
+			return err
+		} else if pending {
+			slog.Debug("skipping remote item with pending local deletion", "id", id, "name", item.ItemName)
+			return nil
+		}
+	} else if noteID != "" {
+		if pending, err := db.HasPendingDeletion(noteID, syncTarget, scope); err != nil {
+			return err
+		} else if pending {
+			slog.Debug("skipping remote item with pending local deletion", "id", noteID, "name", item.ItemName)
+			return nil
+		}
+	}
 	var targetConflict bool
 	if noteID != "" {
 		var err error

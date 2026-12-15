@@ -20,7 +20,7 @@ func (c *Client) Authenticate() error {
 
 	data, err := c.post("/api/sessions", payload)
 	if err != nil {
-		return fmt.Errorf("authentication failed: %w", err)
+		return fmt.Errorf("cannot sign in: %w", err)
 	}
 
 	var resp sessionResponse

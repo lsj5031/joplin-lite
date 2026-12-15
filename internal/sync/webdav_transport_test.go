@@ -1,6 +1,9 @@
 package sync
 
 import (
+	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -100,5 +103,21 @@ func TestWebDAVTransportStatus(t *testing.T) {
 	}
 	if b.Delete("/api/items/root:/a.md:/content") == nil {
 		t.Error("accepted DELETE multistatus")
+	}
+}
+
+func TestWrapAuthErrorLeavesNetworkCauseReadable(t *testing.T) {
+	netErr := fmt.Errorf("WebDAV PROPFIND /notes/: request failed: %w",
+		&net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")})
+	if got := wrapAuthError(netErr); got != netErr {
+		t.Fatalf("network error was wrapped as auth: %v", got)
+	}
+	existing := errors.New("authentication failed: already labelled")
+	if got := wrapAuthError(existing); got != existing {
+		t.Fatalf("existing auth prefix was doubled: %v", got)
+	}
+	auth := errors.New("WebDAV rejected the credentials (status 401)")
+	if got := wrapAuthError(auth); got.Error() != "authentication failed: "+auth.Error() {
+		t.Fatalf("credential error = %q", got)
 	}
 }
