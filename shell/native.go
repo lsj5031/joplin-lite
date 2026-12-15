@@ -3563,6 +3563,10 @@ func (a *nativeApp) commitInlineRename() {
 
 // openPalette opens the Spotlight-style command and note switcher palette.
 func (a *nativeApp) openPalette() {
+	// Another modal already owns the screen; the palette must not stack over it.
+	if a.modalOpen() && !a.paletteOpen {
+		return
+	}
 	a.paletteQuery = ""
 	a.paletteEntries = nil
 	a.paletteIndex = 0
