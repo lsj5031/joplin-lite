@@ -415,15 +415,234 @@ func ruleMenuDialog(res *uiRuleResult, probes []uiProbe) {
 	}
 }
 
+func uiSameRGBA(a, b string) bool {
+	ar, ag, ab, aa, aok := uiRGBA(a)
+	br, bg, bb, ba, bok := uiRGBA(b)
+	return aok && bok && ar == br && ag == bg && ab == bb && aa == ba
+}
+
+func uiAbs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// elevation/scale: every painted shadow is one of the two theme recipes (a
+// raised pane or a floating surface), never stacked and never pure black.
+func ruleElevationScale(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
+	if len(tokens.Elevations) == 0 {
+		uiUnmeasured(res, "elevation/scale", "the token list carries no elevation recipes")
+		return
+	}
+	for _, t := range trees {
+		allowed := tokens.Elevations[t.Theme]
+		for _, n := range t.Nodes {
+			if !uiShown(n) || len(n.Shadows) == 0 {
+				continue
+			}
+			count := 0
+			for _, sh := range n.Shadows {
+				if !sh.Inset {
+					count++
+				}
+			}
+			if count > 1 {
+				uiAdd(res, t, "elevation/scale", uiName(n), fmt.Sprintf("%d stacked shadows", count), "one shadow from the two-level scale")
+			}
+			for _, sh := range n.Shadows {
+				if sh.Inset {
+					continue
+				}
+				if r, g, b, _, ok := uiRGBA(sh.Colour); ok && r == 0 && g == 0 && b == 0 {
+					uiAdd(res, t, "elevation/scale", uiName(n), "pure black shadow "+sh.Colour, "a theme-tinted shadow")
+					continue
+				}
+				match, level := false, ""
+				for _, a := range allowed {
+					if uiNear(sh.X, a.X, 0.01) && uiNear(sh.Y, a.Y, 0.01) && uiNear(sh.Blur, a.Blur, 0.01) && uiNear(sh.Spread, a.Spread, 0.01) && uiSameRGBA(sh.Colour, a.Colour) {
+						match, level = true, a.Level
+						break
+					}
+				}
+				if !match {
+					uiAdd(res, t, "elevation/scale", uiName(n),
+						fmt.Sprintf("shadow (%s,%s,%s,%s) %s", uiFmt(sh.X), uiFmt(sh.Y), uiFmt(sh.Blur), uiFmt(sh.Spread), sh.Colour),
+						"the raised or floating theme recipe")
+				} else if n.Modal && level != "floating" {
+					uiAdd(res, t, "elevation/scale", uiName(n), "dialog uses the "+level+" shadow", "the floating dialog shadow")
+				}
+			}
+		}
+	}
+}
+
+// layout/shadow-clip: a shadow never reaches past a clipping ancestor or the
+// window edge. The conservative reach matches MyGO's shadow margin.
+func ruleShadowClip(res *uiRuleResult, trees []uiTree) {
+	for _, t := range trees {
+		idx := uiIndex(t.Nodes)
+		for i, n := range t.Nodes {
+			if !uiShown(n) || len(n.Shadows) == 0 {
+				continue
+			}
+			var margin float32
+			for _, sh := range n.Shadows {
+				if sh.Inset {
+					continue
+				}
+				if m := uiAbs32(sh.X) + uiAbs32(sh.Y) + sh.Blur + sh.Spread; m > margin {
+					margin = m
+				}
+			}
+			if margin <= 0 {
+				continue
+			}
+			sx0, sy0 := n.X-margin, n.Y-margin
+			sx1, sy1 := n.X+n.W+margin, n.Y+n.H+margin
+			if sx0 < -0.5 || sy0 < -0.5 || sx1 > t.Width+0.5 || sy1 > t.Height+0.5 {
+				uiAdd(res, t, "layout/shadow-clip", uiName(n),
+					fmt.Sprintf("shadow reaches %.1f,%.1f to %.1f,%.1f in a %.0fx%.0f window", sx0, sy0, sx1, sy1, t.Width, t.Height),
+					"inside the window edge")
+			}
+			for p, ok := idx[n.Parent]; ok && p != i; {
+				a := t.Nodes[p]
+				if a.Clips {
+					ax0 := a.X + a.Border[3]
+					ay0 := a.Y + a.Border[0]
+					ax1 := a.X + a.W - a.Border[1]
+					ay1 := a.Y + a.H - a.Border[2]
+					if sx0 < ax0-0.5 || sy0 < ay0-0.5 || sx1 > ax1+0.5 || sy1 > ay1+0.5 {
+						uiAdd(res, t, "layout/shadow-clip", uiName(n), "shadow clipped by "+uiName(a), "inside every clipping ancestor")
+						break
+					}
+				}
+				next, ok := idx[a.Parent]
+				if !ok || next == p {
+					break
+				}
+				p = next
+			}
+		}
+	}
+}
+
+// state/hover-scale: hover contrast stays under quiet selected contrast, quiet
+// selected stays under strong selected, and pressed is darker than hover, in
+// both palettes.
+func ruleHoverScale(res *uiRuleResult, tokens uiTokens) {
+	if len(tokens.States) == 0 {
+		uiUnmeasured(res, "state/hover-scale", "the token list carries no state colours")
+		return
+	}
+	for _, theme := range []string{"light", "dark"} {
+		st, ok := tokens.States[theme]
+		if !ok || st.Surface == "" {
+			continue
+		}
+		tree := uiTree{View: "tokens", Size: "-", Theme: theme}
+		lum := func(c string) (float64, bool) {
+			if c == "" {
+				return 0, false
+			}
+			s := uiOver(st.Surface, c)
+			r, g, b, _, ok := uiRGBA(s)
+			if !ok {
+				return 0, false
+			}
+			return uiLuminance(r, g, b), true
+		}
+		base, ok := lum(st.Surface)
+		if !ok {
+			continue
+		}
+		delta := func(l float64) float64 {
+			d := l - base
+			if d < 0 {
+				return -d
+			}
+			return d
+		}
+		hover, okH := lum(st.Hover)
+		pressed, okP := lum(st.Pressed)
+		chosen, okC := lum(st.Chosen)
+		chosenHover, okCH := lum(st.ChosenHover)
+		chosenPressed, okCP := lum(st.ChosenPressed)
+		selection, okS := lum(st.Selection)
+		selectionHover, okSH := lum(st.SelectionHover)
+		selectionPressed, okSP := lum(st.SelectionPressed)
+		if !okH || !okP || !okC || !okCH || !okCP || !okS || !okSH || !okSP {
+			uiUnmeasured(res, "state/hover-scale", theme+" state tokens are incomplete")
+			continue
+		}
+		if delta(hover) >= delta(chosen) {
+			uiAdd(res, tree, "state/hover-scale", theme,
+				fmt.Sprintf("hover contrast %.3f is not under selected %.3f", delta(hover), delta(chosen)),
+				"hover contrast under selected")
+		}
+		if delta(chosen) >= delta(selection) {
+			uiAdd(res, tree, "state/hover-scale", theme,
+				fmt.Sprintf("quiet selected contrast %.3f is not under strong selected %.3f", delta(chosen), delta(selection)),
+				"hover under quiet selected under strong selected")
+		}
+		if pressed >= hover {
+			uiAdd(res, tree, "state/hover-scale", theme,
+				fmt.Sprintf("pressed luma %.3f is not darker than hover %.3f", pressed, hover),
+				"pressed darker than hover")
+		}
+		if chosenPressed >= chosenHover {
+			uiAdd(res, tree, "state/hover-scale", theme,
+				fmt.Sprintf("pressed selected luma %.3f is not darker than hover %.3f", chosenPressed, chosenHover),
+				"pressed darker than hover")
+		}
+		if selectionPressed >= selectionHover {
+			uiAdd(res, tree, "state/hover-scale", theme,
+				fmt.Sprintf("pressed strong selected luma %.3f is not darker than hover %.3f", selectionPressed, selectionHover),
+				"pressed darker than hover")
+		}
+	}
+}
+
+// state/focus-ring: every focus stop paints the one shared theme ring: same
+// colour and width everywhere, at the theme offset unless it sits inside a
+// clipping ancestor and rings inward.
+func ruleFocusRing(res *uiRuleResult, tokens uiTokens, probes []uiProbe) {
+	if len(tokens.Rings) == 0 {
+		uiUnmeasured(res, "state/focus-ring", "the token list carries no focus ring tokens")
+		return
+	}
+	for _, p := range probes {
+		ring, ok := tokens.Rings[p.Theme]
+		if !ok || ring.Colour == "" {
+			continue
+		}
+		for _, f := range p.Focus {
+			if !f.Ring {
+				uiAdd(res, uiProbeTree(p), "state/focus-ring", f.Name,
+					"no focus ring painted", "the shared theme focus ring")
+				continue
+			}
+			if !uiSameRGBA(f.RingColour, ring.Colour) || !uiNear(f.RingWidth, ring.Width, 0.01) || (!uiNear(f.RingOffset, ring.Offset, 0.01) && !(f.RingOffset < 0 && f.Clipped)) {
+				uiAdd(res, uiProbeTree(p), "state/focus-ring", f.Name,
+					fmt.Sprintf("ring %s %s wide at offset %s", f.RingColour, uiFmt(f.RingWidth), uiFmt(f.RingOffset)),
+					fmt.Sprintf("theme ring %s %s wide at offset %s", ring.Colour, uiFmt(ring.Width), uiFmt(ring.Offset)))
+			}
+		}
+	}
+}
+
 // runUIRulesState runs the rules that need probes, or marks them unmeasured
 // on a run that has none.
 func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiRuleResult) {
 	ruleSectionRhythm(res, trees)
 	ruleThemeParity(res, tokens)
+	ruleElevationScale(res, trees, tokens)
+	ruleShadowClip(res, trees)
+	ruleHoverScale(res, tokens)
 	ruleScrollbar(res, trees, probes)
 	if len(probes) == 0 {
 		for _, r := range []string{
-			"state/focus-visible", "state/interactive-full", "color/state-distinct",
+			"state/focus-visible", "state/focus-ring", "state/interactive-full", "color/state-distinct",
 			"motion/no-shift", "feedback/action-ack", "state/busy", "state/persist",
 			"state/dialog-modal", "state/dialog-stack", "state/confirm-destructive",
 			"state/confirm-outside", "state/menu-item", "state/menu-anchor",
@@ -434,6 +653,7 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 		return
 	}
 	ruleFocusVisible(res, probes)
+	ruleFocusRing(res, tokens, probes)
 	ruleInteractiveFull(res, probes)
 	ruleStateDistinct(res, probes)
 	ruleNoShift(res, probes)

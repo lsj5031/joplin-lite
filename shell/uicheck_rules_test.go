@@ -168,3 +168,86 @@ func TestUIModalBackgroundChanges(t *testing.T) {
 		t.Error("overlay and hidden controls should be ignored")
 	}
 }
+
+// TestUIElevationAndShadowClipRules proves the elevation scale and shadow
+// clipping rules fire on a stacked or off-scale shadow, a pure black shadow,
+// a dialog using the raised level, and a shadow cut by a clipping ancestor.
+func TestUIElevationAndShadowClipRules(t *testing.T) {
+	tokens := uiThemeTokens(t)
+	if len(tokens.Elevations["light"]) != 2 || len(tokens.Elevations["dark"]) != 2 {
+		t.Fatalf("want two elevation levels per theme, got %+v", tokens.Elevations)
+	}
+	raised, floating := tokens.Elevations["light"][0], tokens.Elevations["light"][1]
+	shadowOf := func(e uiElevationToken) uiShadow {
+		return uiShadow{X: e.X, Y: e.Y, Blur: e.Blur, Spread: e.Spread, Colour: e.Colour}
+	}
+	tree := uiTree{View: "synthetic", Size: "1280x800", Theme: "light", Width: 400, Height: 300, Nodes: []uiNode{
+		{ID: 1, Key: "clip", X: 20, Y: 20, W: 100, H: 100, Clips: true, Border: [4]float32{1, 1, 1, 1}},
+		{ID: 2, Parent: 1, Key: "clipped-shadow", X: 24, Y: 24, W: 40, H: 40, Shadows: []uiShadow{shadowOf(raised)}},
+		{ID: 3, Key: "dialog-raised", Modal: true, X: 140, Y: 60, W: 100, H: 60, Shadows: []uiShadow{shadowOf(raised)}},
+		{ID: 4, Key: "dialog-floating", Modal: true, X: 140, Y: 160, W: 100, H: 60, Shadows: []uiShadow{shadowOf(floating)}},
+		{ID: 5, Key: "black-shadow", X: 260, Y: 60, W: 20, H: 20, Shadows: []uiShadow{{X: 0, Y: 2, Blur: 6, Spread: 0, Colour: "#00000033"}}},
+		{ID: 6, Key: "stacked", X: 260, Y: 100, W: 20, H: 20, Shadows: []uiShadow{shadowOf(raised), shadowOf(floating)}},
+	}}
+	var res uiRuleResult
+	ruleElevationScale(&res, []uiTree{tree}, tokens)
+	ruleShadowClip(&res, []uiTree{tree})
+	rules := map[string]int{}
+	for _, f := range res.Findings {
+		rules[f.Rule]++
+	}
+	if rules["elevation/scale"] < 3 {
+		t.Fatalf("expected pure black, raised dialog and stacked shadows to fail, got %+v", res.Findings)
+	}
+	if rules["layout/shadow-clip"] != 1 {
+		t.Fatalf("expected one clipped shadow finding, got %+v", res.Findings)
+	}
+}
+
+// TestUIHoverScaleRule proves hover contrast must stay under selected, and
+// pressed must stay darker than hover, in every palette.
+func TestUIHoverScaleRule(t *testing.T) {
+	tokens := uiThemeTokens(t)
+	var res uiRuleResult
+	ruleHoverScale(&res, tokens)
+	if len(res.Findings) != 0 {
+		t.Fatalf("real state scale should pass, got %+v", res.Findings)
+	}
+	bad := tokens
+	bad.States = map[string]uiStateTokens{}
+	for k, v := range tokens.States {
+		v.Hover = v.Selection
+		v.Pressed = v.Selection
+		bad.States[k] = v
+	}
+	res = uiRuleResult{}
+	ruleHoverScale(&res, bad)
+	if len(res.Findings) < 4 {
+		t.Fatalf("expected hover>selected and pressed>hover findings in both themes, got %+v", res.Findings)
+	}
+	for _, f := range res.Findings {
+		if f.Rule != "state/hover-scale" {
+			t.Fatalf("unexpected rule %q", f.Rule)
+		}
+	}
+}
+
+// TestUIFocusRingRule proves the focus rule needs a painted ring with the
+// theme's colour and width, and accepts an inward offset only when clipped.
+func TestUIFocusRingRule(t *testing.T) {
+	tokens := uiThemeTokens(t)
+	ring := tokens.Rings["light"]
+	probe := uiProbe{View: "synthetic", Size: "1280x800", Theme: "light", Focus: []uiFocusStep{
+		{Name: "missing", Role: "button"},
+		{Name: "wrong-colour", Role: "button", Ring: true, RingColour: "#FF0000", RingWidth: ring.Width, RingOffset: ring.Offset},
+		{Name: "wrong-width", Role: "button", Ring: true, RingColour: ring.Colour, RingWidth: 1, RingOffset: ring.Offset},
+		{Name: "inward-unclipped", Role: "button", Ring: true, RingColour: ring.Colour, RingWidth: ring.Width, RingOffset: -3},
+		{Name: "inward-clipped", Role: "textfield", Ring: true, RingColour: ring.Colour, RingWidth: ring.Width, RingOffset: -3, Clipped: true},
+		{Name: "shared", Role: "button", Ring: true, RingColour: ring.Colour, RingWidth: ring.Width, RingOffset: ring.Offset},
+	}}
+	var res uiRuleResult
+	ruleFocusRing(&res, tokens, []uiProbe{probe})
+	if len(res.Findings) != 4 {
+		t.Fatalf("expected four focus-ring findings, got %+v", res.Findings)
+	}
+}

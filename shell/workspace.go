@@ -464,8 +464,8 @@ func markSized(c *ui.Context, width float32) ui.Element {
 func chromeButton(c *ui.Context, label string) ui.Element {
 	chrome := designTheme()
 	chrome.Surface = ui.Transparent
-	chrome.SurfaceHover = navyLine
-	chrome.SurfacePressed = hairlineStrong
+	chrome.SurfaceHover = tintHover
+	chrome.SurfacePressed = tintPressed
 	chrome.Border = ui.Transparent
 	chrome.Text = inkNavy
 	chrome.TextMuted = navyText
@@ -491,7 +491,8 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 	fill := fieldFill
 	var focused bool
 	box := ui.Box(c).Height(34).Grow(2).MinWidth(240).MaxWidth(420).Background(fill).
-		Material(glass.Glass{Style: glass.Regular, Tint: fill}).Radius(12)
+		Material(glass.Glass{Style: glass.Regular, Tint: fill}).Radius(12).
+		Border(1, fieldEdge).FocusRingWithin(true)
 	box.Children(func() {
 		ui.Row(c).Fill().AlignItems(ui.Center).Gap(space2).Padding(0, space3).Children(func() {
 			iconOnCap(c, iconSearch, 14, sizeUI, navyText)
@@ -510,6 +511,7 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 					SelectionColor(routeBlueSoft.Alpha(0.35)).
 					Background(ui.Transparent).
 					Border(0, ui.Transparent).
+					FocusRing(false).
 					Padding(space1, space1).
 					Grow(1)
 
@@ -586,8 +588,10 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 			if focused {
 				kbd.Disabled(true).DimDisabled(false)
 			}
-			if kbd.Hovered() {
-				kbd.Background(paperSunken.Alpha(0.75))
+			if kbd.Pressed() {
+				kbd.Background(tintPressed)
+			} else if kbd.Hovered() {
+				kbd.Background(tintHover)
 			}
 			if kbd.Clicked() {
 				a.focusSearch = true
@@ -604,11 +608,6 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 			})
 		})
 	})
-	glow := box.Animate("glow", boolF(focused), 120*time.Millisecond)
-	if glow > 0 {
-		box.Shadow(0, 0, 0, 3.5*glow, routeBlue.Alpha(0.28*glow)).
-			Border(1, routeBlue.Alpha(0.70*glow))
-	}
 }
 
 // sidebarFooter is the quiet status line tucked at the bottom of the left note
@@ -1394,9 +1393,9 @@ func (a *nativeApp) railOverlay(c *ui.Context, t *ui.Theme) {
 			// behind a full-window backdrop.
 			top = max(float32(48), c.TitleBar().Height)
 		}
-		scrim := inkNavy.Alpha(0.24 * v)
+		veil := scrim.Alpha(float32(scrim.A) / 255 * 0.8 * v)
 		back.Absolute().Left(0).Top(top).Right(0).Bottom(0).
-			Background(scrim)
+			Background(veil)
 		panel.Absolute().Left(0).Top(0).Right(0).Bottom(0).
 			Background(ui.Transparent).Radius(0)
 		panel.Children(func() {
@@ -1878,7 +1877,11 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		// keyboard, where the notebook is the row being moved.
 		chosenPill(row, true, listFocused, hovered, false)
 	} else if bulk {
-		row.Background(row.AnimateColor("bg", violet.Alpha(0.10+0.04*boolF(hovered)), motionHover))
+		fill := tintChosen
+		if hovered {
+			fill = tintChosenHover
+		}
+		row.Background(row.AnimateColor("bg", fill, motionHover))
 	} else if loadFlash > 0.01 {
 		row.Background(violet.Alpha(0.18 * loadFlash))
 	} else {
@@ -1913,14 +1916,20 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 			box := ui.CheckboxBase(c, &toggled)
 			box.Size(18, 18).Shrink(0).Label("Mark " + title + " done").Tooltip("Mark done")
 			box.Children(func() {
-				square := ui.Row(c).Size(15, 15).Radius(3).AlignItems(ui.Center).Justify(ui.Center)
+				square := ui.Row(c).Size(16, 16).Radius(4).AlignItems(ui.Center).Justify(ui.Center)
 				fill := paperRaised
 				if done {
 					fill = violet
+				} else if box.Pressed() {
+					fill = tintPressed
 				}
 				square.Background(square.AnimateColor("fill", fill, motionHover))
 				if !done {
-					square.Border(1, outlineControl)
+					edge := outlineControl
+					if box.Hovered() {
+						edge = violet
+					}
+					square.Border(1, edge)
 				}
 				square.Children(func() {
 					if done {
@@ -2111,6 +2120,7 @@ func (a *nativeApp) writingBody(c *ui.Context) {
 		// Inherit the card so the writing column and the card are one surface.
 		Background(ui.Transparent).
 		Border(0, ui.Transparent).
+		FocusRingOffset(-3).
 		FillWidth().
 		MaxWidth(contentMeasure + 2*a.contentPadding()).
 		Grow(1).
@@ -2297,7 +2307,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	ui.Row(c).Padding(space2, pad).AlignItems(ui.Center).FillWidth().MinWidth(0).Children(func() {
 		// A fixed box holds the field, so a title longer than the pane is cut at
 		// the reading margin instead of painting across the window.
-		ui.Box(c.Key("title-field")).Grow(1).MinWidth(0).Clip().Children(func() {
+		ui.Box(c.Key("title-field")).Grow(1).MinWidth(0).Clip().FocusRingWithin(true).Children(func() {
 			title := ui.TextInput(c.Key("title:"+a.note.ID), &a.title).
 				Placeholder("Untitled").
 				Label("Note title").
@@ -2306,6 +2316,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 				Padding(0).
 				Background(ui.Transparent).
 				Border(0, ui.Transparent).
+				FocusRing(false).
 				FillWidth().
 				MaxWidth(max(120, a.panes.editor-2*pad)).
 				MinWidth(0)
@@ -2862,13 +2873,16 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 		var reveal bool
 		ui.Column(c).Width(480).Gap(space2).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(space2).Padding(space1, space2).
-				Background(paperSunken).Border(1, outlineControl).Radius(radiusControl).Children(func() {
+				Background(paperSunken).Border(1, outlineControl).Radius(radiusControl).
+				FocusRingWithin(true).Children(func() {
 				iconOnCap(c, iconSearch, 15, sizeUI, inkSoft)
 				input = ui.TextInput(c.Key("palette-input"), &a.paletteQuery).
 					Placeholder("Type a note title or command…").
 					Label("Command palette search").
 					Role(ui.RoleComboBox).HasPopup(ui.PopupListBox).Expanded(true).
 					Background(ui.Transparent).
+					Border(0, ui.Transparent).
+					FocusRing(false).
 					Padding(space1, space1).
 					Grow(1).
 					AutoFocus()

@@ -14,6 +14,7 @@ patches=(
   "$root/shell/patches/mygo-uicheck-debug.patch"
   "$root/shell/patches/mygo-token-scale.patch"
   "$root/shell/patches/mygo-label-ink-align.patch"
+  "$root/shell/patches/mygo-state-scale.patch"
 )
 dest="$root/tmp/mygo-patched"
 stamp="$version:$(git hash-object "${patches[@]}")"
@@ -56,4 +57,4 @@ done
 printf '%s\n' "$stamp" > "$stage/.joplin-patch"
 mv "$stage" "$dest"
 stage=""
-echo "Prepared MyGO $version with preview row estimates, the modal tooltip fix, inline images, underlined links, the uicheck layout tree export, token-scale controls and ink-centred label icons."
+echo "Prepared MyGO $version with preview row estimates, the modal tooltip fix, inline images, underlined links, the uicheck layout tree export, token-scale controls, ink-centred label icons and the shared state scale."

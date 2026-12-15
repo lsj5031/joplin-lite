@@ -1628,8 +1628,9 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 		if orig := a.conflictOriginal; orig != nil {
 			ui.Row(c).Width(520).Gap(space3).AlignItems(ui.Stretch).Children(func() {
 				conflictCard := func(heading string, headingColor ui.Color, titleText, bodyText, key string) {
-					ui.Column(c).Width(255).Shrink(0).Padding(space2, space3).Gap(space2).
-						Background(paperSunken).Border(1, hairline).Radius(radiusControl).Children(func() {
+					card := ui.Column(c).Width(255).Shrink(0).Padding(space2, space3).Gap(space2)
+					wellCard(card)
+					card.Children(func() {
 						ui.Text(c, heading).FontSize(sizeSmall).Bold().TextColor(headingColor)
 						name := strings.TrimSpace(titleText)
 						if name == "" {
@@ -1652,8 +1653,9 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, conflictDiffSummary(a.body, orig.Body)).
 				Font(fontMono).FontSize(sizeMonoSm).TextColor(inkSoft)
 		} else {
-			ui.Column(c).Width(420).Padding(space2, space3).Gap(space1).
-				Background(paperSunken).Border(1, hairline).Radius(radiusControl).Children(func() {
+			missing := ui.Column(c).Width(420).Padding(space2, space3).Gap(space1)
+			wellCard(missing)
+			missing.Children(func() {
 				ui.Text(c, "Original note not on this device").FontSize(sizeSmall).Bold().TextColor(amberInk)
 				ui.Text(c, "Keeping this version turns the conflict copy into a regular note in place.").
 					FontSize(sizeSmall).TextColor(inkSoft).MaxWidth(390)
@@ -2508,22 +2510,28 @@ func (a *nativeApp) disconnectDropbox() {
 func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 	sel := ui.SelectBase(c.Key("settings-target"), &a.settings.Target)
 	trigger := sel.Trigger.Height(32).Padding(space2, space3).Gap(space2).Width(454).
-		AlignItems(ui.Center).Label("Sync target").Background(paperRaised).Radius(radiusControl).
-		Border(1, outlineControl)
+		AlignItems(ui.Center).Label("Sync target").Radius(radiusControl).
+		Border(1, outlineControl).Transition(motionPress)
+	triggerBG := paperRaised
+	if trigger.Pressed() {
+		triggerBG = tintPressed
+	} else if trigger.Hovered() {
+		triggerBG = tintHover
+	}
+	trigger.Background(trigger.AnimateColor("bg", triggerBG, motionHover))
 	trigger.Children(func() {
 		ui.Text(c, targetChoiceLabel(a.settings.Target)).FontSize(scaledText(c, 13)).TextColor(inkNavy).
 			Grow(1).MinWidth(0).SingleLine()
 		iconOnCap(c, iconChevronDown, 12, sizeUI, inkSoft)
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Padding(space1).Gap(space1).Width(454).Background(paperRaised).
-			Border(1, hairlineStrong).Radius(radiusControl).Shadow(0, 10, 30, 0, shadowPopover)
+		panel.Padding(space1).Gap(space1).Width(454)
+		elevateSurface(panel)
 		for _, target := range allSyncTargets() {
 			item := sel.Item(target).Height(30).Padding(space2, space3).Radius(radiusControl).
 				Gap(8).AlignItems(ui.Center).Label(targetChoiceLabel(target))
-			if item.Highlighted() {
-				item.Background(violet.Alpha(0.16))
-			}
+			chosen := target == a.settings.Target
+			chosenPill(item, chosen || item.Highlighted(), item.Highlighted(), item.Hovered(), item.Pressed())
 			item.Children(func() {
 				ui.Text(c, targetChoiceLabel(target)).FontSize(scaledText(c, 13)).TextColor(inkNavy).
 					Grow(1).MinWidth(0).SingleLine()

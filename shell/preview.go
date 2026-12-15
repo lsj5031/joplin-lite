@@ -173,9 +173,9 @@ func (a *nativeApp) pdfNavigation(c *ui.Context, start, end int) {
 		page := a.pdfPages[image.ref]
 		ui.Row(c.Key(image.ref)).Wrap().Gap(space2).AlignItems(ui.Center).FocusGroup(ui.Horizontal).Children(func() {
 			ui.Text(c, doc.title).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…").Shrink(1)
-			ui.Button(c, "Previous").Label("Previous page of " + doc.title).Disabled(page == 0).OnClick(func() { a.selectPDFPage(image.ref, page-1) })
+			actionButton(c, "Previous").Label("Previous page of " + doc.title).Disabled(page == 0).OnClick(func() { a.selectPDFPage(image.ref, page-1) })
 			ui.Text(c, fmt.Sprintf("Page %d of %d", page+1, doc.pages)).FontSize(sizeSmall).Role(ui.RoleStatus)
-			ui.Button(c, "Next").Label("Next page of " + doc.title).Disabled(page+1 >= doc.pages).OnClick(func() { a.selectPDFPage(image.ref, page+1) })
+			actionButton(c, "Next").Label("Next page of " + doc.title).Disabled(page+1 >= doc.pages).OnClick(func() { a.selectPDFPage(image.ref, page+1) })
 		})
 	}
 }

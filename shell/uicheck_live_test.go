@@ -90,7 +90,35 @@ func uiProbeFocus(t *testing.T, tt *ui.Tester, p *uiProbe) {
 			return
 		}
 		had = true
-		p.Focus = append(p.Focus, uiFocusStep{Name: uiName(*f), Role: f.Role, Ring: f.FocusVisible})
+		idx := uiIndex(ns)
+		ringNode := *f
+		for cur := *f; ; {
+			if cur.Ring {
+				ringNode = cur
+				break
+			}
+			pIdx, ok := idx[cur.Parent]
+			if !ok || ns[pIdx].ID == cur.ID {
+				break
+			}
+			cur = ns[pIdx]
+		}
+		step := uiFocusStep{Name: uiName(*f), Role: f.Role, Ring: ringNode.Ring,
+			RingColour: ringNode.RingColour, RingWidth: ringNode.RingWidth, RingOffset: ringNode.RingOffset}
+		if ringNode.Ring {
+			for pIdx, ok := idx[ringNode.Parent]; ok && ns[pIdx].ID != ringNode.ID; {
+				if ns[pIdx].Clips {
+					step.Clipped = true
+					break
+				}
+				next, ok := idx[ns[pIdx].Parent]
+				if !ok || next == pIdx {
+					break
+				}
+				pIdx = next
+			}
+		}
+		p.Focus = append(p.Focus, step)
 	}
 }
 

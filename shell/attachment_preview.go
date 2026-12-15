@@ -348,15 +348,16 @@ func (a *nativeApp) attachmentRowView(c *ui.Context, b *markdown.CodeBlockView) 
 	if row.kind != attachmentRow {
 		return
 	}
-	ui.Row(c.Key(attachmentRowKey{b.Index})).FillWidth().Gap(space3).AlignItems(ui.Center).Padding(space2, space3).
-		Background(paperSunken).Radius(radiusControl).Border(1, hairline).Children(func() {
+	rowEl := ui.Row(c.Key(attachmentRowKey{b.Index})).FillWidth().Gap(space3).AlignItems(ui.Center).Padding(space2, space3)
+	wellCard(rowEl)
+	rowEl.Children(func() {
 		ui.Icon(c, row.icon).Size(20, 20).TextColor(inkSoft).Shrink(0)
 		ui.Column(c).Grow(1).Gap(0).Children(func() {
 			ui.Text(c, row.title).FontSize(sizeBody).TextColor(inkNavy).SingleLine().Ellipsis("…")
 			ui.Text(c, formatAttachmentSize(row.size)).FontSize(sizeSmall).TextColor(inkSoft)
 		})
-		ui.Button(c, "Open").Label("Open " + row.title).OnClick(func() { a.openLink(ref) })
-		ui.Button(c, "Save as").Label("Save a copy of " + row.title).OnClick(func() { a.saveAttachmentAs(id) })
+		actionButton(c, "Open").Label("Open " + row.title).OnClick(func() { a.openLink(ref) })
+		actionButton(c, "Save as").Label("Save a copy of " + row.title).OnClick(func() { a.saveAttachmentAs(id) })
 	})
 }
 

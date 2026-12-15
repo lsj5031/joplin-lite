@@ -7,6 +7,13 @@ package main
 // harness and the rules share: one tree per view, size and theme, the theme
 // tokens a rule compares against, and one finding per failed check.
 
+// uiShadow is one outer box shadow painted around a node.
+type uiShadow struct {
+	X, Y, Blur, Spread float32
+	Colour             string
+	Inset              bool
+}
+
 // uiNode is one element of a laid-out frame, as the harness reads it. It
 // mirrors ui.DebugNode, which the uicheck build tag adds to MyGO.
 type uiNode struct {
@@ -45,10 +52,12 @@ type uiNode struct {
 	IconInkBottom float32 `json:"IconInkBottom,omitempty"`
 	InkText       string  `json:"InkText,omitempty"`
 
-	Colour       string  `json:"Colour"`
-	Background   string  `json:"Background"`
-	BorderColour string  `json:"BorderColour"`
-	Radius       float32 `json:"Radius"`
+	Colour       string     `json:"Colour"`
+	Background   string     `json:"Background"`
+	BorderColour string     `json:"BorderColour"`
+	Radius       float32    `json:"Radius"`
+	Shadows      []uiShadow `json:"Shadows,omitempty"`
+	Clips        bool       `json:"Clips,omitempty"`
 
 	Clipped   bool   `json:"Clipped"`
 	Truncated bool   `json:"Truncated"`
@@ -67,6 +76,12 @@ type uiNode struct {
 
 	// FocusVisible is true when the focused element paints a focus ring.
 	FocusVisible bool `json:"FocusVisible"`
+	// Ring is true when the element painted a focus ring in the last frame,
+	// with its colour, width and offset.
+	Ring       bool    `json:"Ring,omitempty"`
+	RingColour string  `json:"RingColour,omitempty"`
+	RingWidth  float32 `json:"RingWidth,omitempty"`
+	RingOffset float32 `json:"RingOffset,omitempty"`
 	// Scrollbar is true when the element is painting a scroll thumb now,
 	// Overflow when its content is larger than its box.
 	Scrollbar bool `json:"Scrollbar"`
@@ -95,6 +110,28 @@ type uiTree struct {
 	Nodes  []uiNode
 }
 
+// uiStateTokens are the shared state colours of one palette, used to keep
+// hover clearly weaker than selected and pressed darker than hover.
+type uiStateTokens struct {
+	Surface, Hover, Pressed                     string
+	Chosen, ChosenHover, ChosenPressed          string
+	Selection, SelectionHover, SelectionPressed string
+}
+
+// uiRingToken is the shared focus ring of one palette.
+type uiRingToken struct {
+	Colour string
+	Width  float32
+	Offset float32
+}
+
+// uiElevationToken is one allowed elevation recipe of one palette.
+type uiElevationToken struct {
+	Level              string
+	X, Y, Blur, Spread float32
+	Colour             string
+}
+
 // uiTokens is what a rule compares a tree against: the app's own tokens.
 type uiTokens struct {
 	// Sizes are the type sizes the theme allows, in DIPs.
@@ -110,6 +147,11 @@ type uiTokens struct {
 	Motion []float64
 	// Scale is the text scale the trees were laid out at.
 	Scale float64
+	// States, Rings and Elevations are the shared state, focus and depth
+	// tokens of each palette, keyed by "light" and "dark".
+	States     map[string]uiStateTokens
+	Rings      map[string]uiRingToken
+	Elevations map[string][]uiElevationToken
 }
 
 // uiFinding is one failed check, in the report's shape:
@@ -135,9 +177,13 @@ type uiRuleResult struct {
 // uiFocusStep is one stop of a focus walk: what got the keyboard focus and
 // whether it painted a ring.
 type uiFocusStep struct {
-	Name string
-	Role string
-	Ring bool
+	Name       string
+	Role       string
+	Ring       bool
+	RingColour string
+	RingWidth  float32
+	RingOffset float32
+	Clipped    bool
 }
 
 // uiHoverStep is one control hovered and then pressed in a live probe.
@@ -318,6 +364,8 @@ var uiRules = []uiRule{
 	{"color/pure-black-white", "W", "found in a view"},
 	{"color/theme-parity", "E", "a missing key"},
 	{"color/state-distinct", "W", "two states paint the same pixels"},
+	{"elevation/scale", "E", "a shadow outside the two-level theme scale or pure black"},
+	{"state/hover-scale", "E", "hover contrast is not weaker than selected, or pressed is not darker than hover"},
 
 	{"target/macos-min", "E", "smaller"},
 	{"target/tiny-gap", "W", "circles would overlap"},
@@ -333,9 +381,11 @@ var uiRules = []uiRule{
 	{"layout/empty-state", "W", "a blank area"},
 	{"layout/long-text", "E", "any break"},
 	{"layout/text-scale", "W", "it does"},
+	{"layout/shadow-clip", "E", "a shadow reaches outside its clipping ancestor or the window"},
 
 	{"state/interactive-full", "E", "any missing"},
 	{"state/focus-visible", "E", "focus paints nothing"},
+	{"state/focus-ring", "E", "a focus ring differs from the shared theme ring"},
 	{"state/dialog-modal", "E", "any leaks through"},
 	{"state/dialog-stack", "W", "one can"},
 	{"state/confirm-destructive", "E", "it does not"},

@@ -46,13 +46,16 @@ var (
 	outlineControlHover = ui.Hex("#64745D")
 
 	// The card edges and the tints that used to be written inline.
-	edgeRail   = ui.RGBA(15, 29, 20, 0.06)    // rail card edge, light
-	edgeList   = ui.RGBA(15, 29, 20, 0.07)    // list card edge, light
-	edgeEditor = ui.RGBA(15, 29, 20, 0.08)    // editor card edge, light
-	fieldFill  = paperRaised.Alpha(0.24)      // search field fill, light
-	fieldEdge  = ui.RGBA(15, 29, 20, 0.13)    // search field edge, light
-	tintHover  = ui.RGBA(232, 236, 223, 0.07) // hover fill, dark
-	tintChosen = ui.RGBA(232, 236, 223, 0.05) // chosen fill, dark
+	edgeRail          = ui.RGBA(15, 29, 20, 0.06)  // rail card edge, light
+	edgeList          = ui.RGBA(15, 29, 20, 0.07)  // list card edge, light
+	edgeEditor        = ui.RGBA(15, 29, 20, 0.08)  // editor card edge, light
+	fieldFill         = paperRaised.Alpha(0.24)    // search field fill, light
+	fieldEdge         = ui.RGBA(15, 29, 20, 0.13)  // search field edge, light
+	tintHover         = ui.RGBA(15, 29, 20, 0.055) // hover fill, light
+	tintPressed       = ui.RGBA(15, 29, 20, 0.10)  // pressed fill, light
+	tintChosen        = inkNavy.Alpha(0.07)        // quiet selected fill, light
+	tintChosenHover   = inkNavy.Alpha(0.10)
+	tintChosenPressed = inkNavy.Alpha(0.13)
 
 	navyDeep = paperRaised
 	navyLine = hairline
@@ -66,15 +69,31 @@ var (
 	moss       = ui.Hex("#276B43") // synced
 	mossBright = moss
 
-	signalRed     = ui.Hex("#C8322B") // conflict and disruption
-	signalRedSoft = signalRed
+	signalRed        = ui.Hex("#C8322B") // conflict and disruption
+	signalRedSoft    = signalRed
+	signalRedHover   = ui.Hex("#AD2A24")
+	signalRedPressed = ui.Hex("#93231E")
+	signalRedText    = paperRaised
 
 	amberInk    = ui.Hex("#8A5A12") // degraded, locked, waiting
 	amberBright = amberInk
 
 	violet = routeBlue // selection: rows, caret, text selection
 
-	shadowPopover = ui.RGBA(15, 29, 45, 0.22) // the one shadow vocabulary entry
+	// One selection scale: strong for the focused pane, quiet for the rest.
+	selectionFill        = violet.Alpha(0.24)
+	selectionFillHover   = violet.Alpha(0.34)
+	selectionFillPressed = violet.Alpha(0.38)
+	selectionEdge        = violet.Alpha(0.38)
+	selectionEdgeHover   = violet.Alpha(0.52)
+	selectionEdgePressed = violet.Alpha(0.56)
+
+	// Two elevation levels only: raised panes and floating surfaces. Every
+	// shadow is tinted from the Field Notes ink, never pure black.
+	shadowRaised   = ui.RGBA(15, 29, 20, 0.10)
+	shadowFloating = ui.RGBA(15, 29, 20, 0.18)
+	elevatedEdge   = hairline
+	scrim          = ui.RGBA(15, 29, 20, 0.30)
 )
 
 // applyPalette switches the Field Notes tokens between light and dark mode.
@@ -94,6 +113,11 @@ func applyPalette(dark bool) {
 		outlineControlHover = ui.Hex("#8F9D87")
 		fieldFill = ui.RGBA(232, 236, 223, 0.06)
 		fieldEdge = ui.RGBA(232, 236, 223, 0.14)
+		tintHover = ui.RGBA(232, 236, 223, 0.07)
+		tintPressed = ui.RGBA(5, 10, 7, 0.18)
+		tintChosen = ui.RGBA(232, 236, 223, 0.10)
+		tintChosenHover = ui.RGBA(232, 236, 223, 0.16)
+		tintChosenPressed = ui.RGBA(232, 236, 223, 0.12)
 		navyDeep = paperRaised
 		navyLine = hairline
 		navyText = inkSoft
@@ -105,10 +129,22 @@ func applyPalette(dark bool) {
 		mossBright = moss
 		signalRed = ui.Hex("#F06A63")
 		signalRedSoft = signalRed
+		signalRedHover = ui.Hex("#FF8680")
+		signalRedPressed = ui.Hex("#D85750")
+		signalRedText = paperSunken
 		amberInk = ui.Hex("#E5A94C")
 		amberBright = amberInk
 		violet = routeBlue
-		shadowPopover = ui.RGBA(0, 0, 0, 0.45)
+		selectionFill = violet.Alpha(0.34)
+		selectionFillHover = violet.Alpha(0.46)
+		selectionFillPressed = violet.Alpha(0.40)
+		selectionEdge = violet.Alpha(0.62)
+		selectionEdgeHover = violet.Alpha(0.78)
+		selectionEdgePressed = violet.Alpha(0.70)
+		shadowRaised = ui.RGBA(5, 10, 7, 0.28)
+		shadowFloating = ui.RGBA(5, 10, 7, 0.40)
+		elevatedEdge = ui.RGBA(232, 236, 223, 0.20)
+		scrim = ui.RGBA(5, 10, 7, 0.58)
 		return
 	}
 	paper = ui.Hex("#F9FAF5")
@@ -124,6 +160,11 @@ func applyPalette(dark bool) {
 	outlineControlHover = ui.Hex("#64745D")
 	fieldFill = paperRaised.Alpha(0.24)
 	fieldEdge = ui.RGBA(15, 29, 20, 0.13)
+	tintHover = ui.RGBA(15, 29, 20, 0.055)
+	tintPressed = ui.RGBA(15, 29, 20, 0.10)
+	tintChosen = inkNavy.Alpha(0.07)
+	tintChosenHover = inkNavy.Alpha(0.10)
+	tintChosenPressed = inkNavy.Alpha(0.13)
 	navyDeep = paperRaised
 	navyLine = hairline
 	navyText = inkSoft
@@ -135,10 +176,22 @@ func applyPalette(dark bool) {
 	mossBright = moss
 	signalRed = ui.Hex("#C8322B")
 	signalRedSoft = signalRed
+	signalRedHover = ui.Hex("#AD2A24")
+	signalRedPressed = ui.Hex("#93231E")
+	signalRedText = paperRaised
 	amberInk = ui.Hex("#8A5A12")
 	amberBright = amberInk
 	violet = routeBlue
-	shadowPopover = ui.RGBA(15, 29, 45, 0.22)
+	selectionFill = violet.Alpha(0.24)
+	selectionFillHover = violet.Alpha(0.34)
+	selectionFillPressed = violet.Alpha(0.38)
+	selectionEdge = violet.Alpha(0.38)
+	selectionEdgeHover = violet.Alpha(0.52)
+	selectionEdgePressed = violet.Alpha(0.56)
+	shadowRaised = ui.RGBA(15, 29, 20, 0.10)
+	shadowFloating = ui.RGBA(15, 29, 20, 0.18)
+	elevatedEdge = hairline
+	scrim = ui.RGBA(15, 29, 20, 0.30)
 }
 
 // Installed Humanist families with bundled Overpass fallbacks for reading and
@@ -302,8 +355,8 @@ func designTheme() *ui.Theme {
 	}
 	t.Background = windowBase
 	t.Surface = paperRaised
-	t.SurfaceHover = paperSunken
-	t.SurfacePressed = hairline
+	t.SurfaceHover = tintHover
+	t.SurfacePressed = tintPressed
 	t.Border = outlineControl
 	t.BorderHover = outlineControlHover
 	t.Text = inkNavy
@@ -321,6 +374,8 @@ func designTheme() *ui.Theme {
 	t.Success = moss
 	t.Selection = violet.Alpha(0.25)
 	t.Focus = routeBlue
+	t.FocusRingWidth = 2
+	t.FocusRingOffset = 1
 	t.Inverse = inkNavy
 	t.InverseText = paper
 	t.Scrollbar = hairlineStrong
@@ -397,10 +452,9 @@ func (a *nativeApp) modal(c *ui.Context, key string, open *bool, fn func()) {
 	ui.DialogBase(c.Key("modal:"+key), open, func(back, panel ui.Element) {
 		width, height := c.Size()
 		v := back.Keyframes("scrim", motionBackdropFrames)
-		back.Background(inkNavy.Alpha(0.30 * v))
-		panel.Padding(space5).Gap(space3).Radius(radiusPanel).Background(paperRaised).
-			Border(1, hairline).MaxWidth(width-40).MaxHeight(height-40).
-			Shadow(0, 10, 30, 0, shadowPopover)
+		back.Background(scrim.Alpha(float32(scrim.A) / 255 * v))
+		panel.Padding(space5).Gap(space3).MaxWidth(width - 2*floatingMargin).MaxHeight(height - 2*floatingMargin)
+		floatingSurface(panel)
 		panelIn(panel)
 		fn()
 	})
@@ -419,10 +473,10 @@ func underTheme(c *ui.Context, t func() *ui.Theme, make func() ui.Element) ui.El
 // never the sage selection or primary action.
 func dangerTheme() *ui.Theme {
 	t := designTheme()
-	t.Accent = ui.Hex("#C8322B")
-	t.AccentHover = ui.Hex("#AD2A24")
-	t.AccentPressed = ui.Hex("#93231E")
-	t.AccentText = ui.Hex("#F9FAF5")
+	t.Accent = signalRed
+	t.AccentHover = signalRedHover
+	t.AccentPressed = signalRedPressed
+	t.AccentText = signalRedText
 	return t
 }
 
@@ -494,6 +548,43 @@ func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip
 
 // --- Elevation ---------------------------------------------------------------
 
+// floatingMargin is the room a floating surface keeps from the window edge,
+// at least as wide as its shadow, so the shadow is never cut by the window.
+const floatingMargin = float32(32)
+
+// raisedElevation and floatingElevation are the two elevation levels: raised
+// panes and floating surfaces. Their geometry lives here once, so every
+// surface draws the same shadow; their colours are palette tokens.
+func raisedElevation() (x, y, blur, spread float32, colour ui.Color) {
+	return 0, 2, 6, 0, shadowRaised
+}
+
+func floatingElevation() (x, y, blur, spread float32, colour ui.Color) {
+	return 0, 8, 22, 0, shadowFloating
+}
+
+func applyRaisedShadow(p ui.Element) ui.Element {
+	x, y, blur, spread, colour := raisedElevation()
+	return p.Shadow(x, y, blur, spread, colour)
+}
+
+func applyFloatingShadow(p ui.Element) ui.Element {
+	x, y, blur, spread, colour := floatingElevation()
+	return p.Shadow(x, y, blur, spread, colour)
+}
+
+// floatingSurface is the one floating panel: menus, popovers, the sync target
+// list and every dialog. In the dark the brighter edge carries the lift.
+func floatingSurface(p ui.Element) ui.Element {
+	return applyFloatingShadow(p.Background(paperRaised).Radius(radiusPanel).Border(1, elevatedEdge))
+}
+
+// wellCard is the one inset card inside a pane or dialog: settings groups,
+// conflict and history previews, attachment rows and the welcome card.
+func wellCard(p ui.Element) ui.Element {
+	return p.Background(paperSunken.Alpha(0.55)).Border(1, hairline).Radius(radiusControl)
+}
+
 // cardShell is the one card shape: the shared 12 DIP corner and a clip, so a
 // pane's content never paints into the gap around it.
 func cardShell(p ui.Element) ui.Element {
@@ -511,44 +602,35 @@ func railCard(p ui.Element) ui.Element {
 	return cardShell(p).Background(listSurface()).Border(1, edgeRail)
 }
 
-// listCard is the note list: paper, a fine edge and the soft shadow Kero gives
-// a raised surface in the light, a lit edge over a dark shadow otherwise.
+// listCard is the note list: paper, a fine edge and the raised elevation.
+// The dark theme uses a brighter edge and the lighter shadow instead.
 func listCard(p ui.Element) ui.Element {
 	p = cardShell(p).Background(listSurface())
 	if darkPalette {
-		return p.Border(1, hairline).
-			Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.30)).
-			Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.22))
+		return applyRaisedShadow(p.Border(1, elevatedEdge))
 	}
-	return p.Border(1, edgeList).
-		Shadow(0, 1, 2, 0, ui.RGBA(15, 29, 20, 0.05)).
-		Shadow(0, 3, 10, 0, ui.RGBA(15, 29, 20, 0.06))
+	return applyRaisedShadow(p.Border(1, edgeList))
 }
 
-// editorCard is the strongest level: the raised paper, a brighter top-lit edge
-// in the dark and a taller ambient shadow, so the surface you write on reads as
-// the nearest one without a heavier border.
+// editorCard is the strongest material level: the raised paper and a brighter
+// top-lit edge in the dark, with the same raised elevation as the list so
+// every pane shares the two-level shadow scale.
 func editorCard(p ui.Element) ui.Element {
 	p = cardShell(p).Background(editorSurface())
 	if darkPalette {
-		return p.Border(1, hairline).
-			BorderLinearGradient(ui.LinearGradient{
-				From:  inkNavy.Alpha(0.09),
-				To:    hairline.Alpha(0.85),
-				Angle: 180,
-			}).
-			Shadow(0, 2, 4, 0, ui.RGBA(0, 0, 0, 0.34)).
-			Shadow(0, 8, 22, 0, ui.RGBA(0, 0, 0, 0.24))
+		p = p.Border(1, hairline).BorderLinearGradient(ui.LinearGradient{
+			From:  inkNavy.Alpha(0.10),
+			To:    hairline.Alpha(0.85),
+			Angle: 180,
+		})
+		return applyRaisedShadow(p)
 	}
-	return p.Border(1, edgeEditor).
-		Shadow(0, 1, 2, 0, ui.RGBA(15, 29, 20, 0.05)).
-		Shadow(0, 5, 18, 0, ui.RGBA(15, 29, 20, 0.08))
+	return applyRaisedShadow(p.Border(1, edgeEditor))
 }
 
 // Menus use opaque paper so text underneath cannot show through the options.
 func elevateSurface(p ui.Element) ui.Element {
-	return p.Background(paperRaised).Radius(radiusPanel).Border(1, hairline).
-		Shadow(0, 6, 16, 0, shadowPopover)
+	return floatingSurface(p)
 }
 
 type pillLook struct {
@@ -607,15 +689,6 @@ func editorSurface() ui.Color {
 	return paperCard
 }
 
-// navigationTint is the tonal tint the rail's own context controls hover with,
-// matching the surface they sit on.
-func navigationTint() ui.Color {
-	if darkPalette {
-		return ui.RGBA(0, 0, 0, 0.20)
-	}
-	return paperSunken.Alpha(0.62)
-}
-
 // listEdgeFade lays a short gradient over the last rows of a scrolling pane, so
 // a row cut off at the bottom edge reads as "the list continues" instead of
 // clipped. It takes no input; the wheel and the keyboard still work under it.
@@ -630,11 +703,10 @@ func contextPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip strin
 	btn := ui.ButtonBase(c.Key(key)).MinHeight(26).Padding(space1, space2).Gap(space1).
 		Radius(radiusControl).AlignItems(ui.Center).Label(label).Tooltip(tip)
 	base := ui.Color{}
-	if btn.Hovered() || btn.Pressed() {
-		base = navigationTint().Alpha(0.55)
-		if darkPalette {
-			base = tintHover
-		}
+	if btn.Pressed() {
+		base = tintPressed
+	} else if btn.Hovered() {
+		base = tintHover
 	}
 	btn.Background(btn.AnimateColor("bg", base, motionHover))
 	ink := inkSoft
@@ -670,59 +742,25 @@ func chosenPill(row ui.Element, chosen, strong, hovered, pressed bool) ui.Elemen
 	// chosen one still reads as chosen under it. The caller reads the press
 	// after its own click, because reading it first takes the click away.
 	if chosen && strong {
-		base = violet.Alpha(0.24)
-		border = violet.Alpha(0.38)
-		if darkPalette {
-			// The darker binding has more room than the light palette; use it
-			// so the chosen row does not disappear into the window base.
-			base = violet.Alpha(0.34)
-			border = violet.Alpha(0.62)
-		}
+		base, border = selectionFill, selectionEdge
 		if hovered {
-			base = violet.Alpha(0.34)
-			border = violet.Alpha(0.50)
-			if darkPalette {
-				base = violet.Alpha(0.46)
-				border = violet.Alpha(0.74)
-			}
+			base, border = selectionFillHover, selectionEdgeHover
 		}
 		if pressed {
-			base = violet.Alpha(0.36)
-			border = violet.Alpha(0.52)
-			if darkPalette {
-				base = violet.Alpha(0.50)
-				border = violet.Alpha(0.78)
-			}
+			base, border = selectionFillPressed, selectionEdgePressed
 		}
 	} else if chosen {
-		base = inkNavy.Alpha(0.07)
-		if darkPalette {
-			base = tintChosen
-		}
+		base = tintChosen
 		if hovered {
-			base = inkNavy.Alpha(0.10)
-			if darkPalette {
-				base = ui.RGBA(232, 236, 223, 0.09)
-			}
+			base = tintChosenHover
 		}
 		if pressed {
-			base = inkNavy.Alpha(0.13)
-			if darkPalette {
-				base = ui.RGBA(232, 236, 223, 0.12)
-			}
+			base = tintChosenPressed
 		}
 	} else if pressed {
-		if darkPalette {
-			base = ui.RGBA(232, 236, 223, 0.10)
-		} else {
-			base = ui.RGBA(15, 29, 20, 0.10)
-		}
+		base = tintPressed
 	} else if hovered {
-		if darkPalette {
-			base = ui.RGBA(232, 236, 223, 0.06)
-		} else {
-			base = ui.RGBA(15, 29, 20, 0.055)
-		}
+		base = tintHover
 	}
 	if chosen && designPreferences.ReduceTransparency {
 		base = paperRaised.Mix(violet, float32(base.A)/255)
@@ -752,20 +790,24 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 				AlignItems(ui.Center).
 				Padding(space2, space3).
 				Radius(radiusControl)
-			target := ui.Color{}
+			target, edge := ui.Color{}, ui.Color{}
 			ink := inkSoft
 			switch {
 			case seg.Pressed():
-				target, ink = violet.Alpha(0.30), inkNavy
+				if active {
+					target, edge, ink = selectionFillPressed, selectionEdgePressed, inkNavy
+				} else {
+					target, ink = tintPressed, inkNavy
+				}
 			case active:
-				target, ink = violet.Alpha(0.16), inkNavy
+				target, edge, ink = selectionFill, selectionEdge, inkNavy
+				if seg.Hovered() {
+					target, edge = selectionFillHover, selectionEdgeHover
+				}
 			case seg.Hovered():
-				target, ink = paperRaised.Alpha(0.65), inkNavy
+				target, ink = tintHover, inkNavy
 			}
-			seg.Background(target).Border(1, ui.Transparent).Transition(motionPress)
-			if active {
-				seg.Border(1, violet)
-			}
+			seg.Background(target).Border(1, edge).Transition(motionPress)
 			seg.Children(func() {
 				lbl := ui.Text(c, text)
 				if active {
@@ -789,8 +831,8 @@ const (
 // its content and it never shrinks, so a helper line that wraps to a second or
 // third line stays inside the same bottom padding as every other card.
 func settingsCard(c *ui.Context, gap float32, fn func()) ui.Element {
-	card := ui.Column(c).Width(settingsCardWidth).Padding(space2).Gap(gap).
-		Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Shrink(0)
+	card := ui.Column(c).Width(settingsCardWidth).Padding(space2).Gap(gap).Shrink(0)
+	wellCard(card)
 	card.Children(fn)
 	return card
 }
@@ -914,11 +956,16 @@ func menuRow(c *ui.Context, key string, chosen bool) ui.Element {
 	row := ui.ButtonBase(c.Key(key)).Justify(ui.Start).Padding(space1, space3).Radius(radiusControl).Gap(space2)
 	base := ui.Color{}
 	if chosen {
-		base = violet.Alpha(0.12)
+		base = tintChosen
+		if row.Pressed() {
+			base = tintChosenPressed
+		} else if row.Hovered() {
+			base = tintChosenHover
+		}
 	} else if row.Pressed() {
-		base = hairline
+		base = tintPressed
 	} else if row.Hovered() {
-		base = paperSunken
+		base = tintHover
 	}
 	bg := row.AnimateColor("bg", base, motionHover)
 	row.Background(bg)

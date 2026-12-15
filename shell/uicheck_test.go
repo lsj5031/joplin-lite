@@ -508,13 +508,20 @@ func uiThemeTokens(t *testing.T) uiTokens {
 	tk.Sizes = []float32{sizeDisplay, sizeTitle, sizeBody, sizeUI, sizeSmall, sizeLabel, sizeMono, sizeMonoSm}
 	tk.Scale = 1
 	tk.Light, tk.Dark = uiPaletteAssignments(t, uiDesignSource)
+	tk.States = map[string]uiStateTokens{}
+	tk.Rings = map[string]uiRingToken{}
+	tk.Elevations = map[string][]uiElevationToken{}
 	for _, dark := range []bool{false, true} {
 		applyPalette(dark)
 		for _, c := range []ui.Color{
 			windowBase, paper, paperSunken, paperRaised, paperCard, inkNavy, inkSoft,
 			hairline, hairlineStrong, outlineControl, outlineControlHover, routeBlue, routeBlueDeep, routeBlueDown,
-			moss, signalRed, amberInk, violet, shadowPopover,
-			edgeRail, edgeList, edgeEditor, fieldFill, fieldEdge, tintHover, tintChosen,
+			moss, signalRed, signalRedHover, signalRedPressed, signalRedText, amberInk, violet,
+			shadowRaised, shadowFloating, elevatedEdge, scrim,
+			edgeRail, edgeList, edgeEditor, fieldFill, fieldEdge,
+			tintHover, tintPressed, tintChosen, tintChosenHover, tintChosenPressed,
+			selectionFill, selectionFillHover, selectionFillPressed,
+			selectionEdge, selectionEdgeHover, selectionEdgePressed,
 		} {
 			tk.Colours = append(tk.Colours, uiHex(c))
 		}
@@ -526,6 +533,25 @@ func uiThemeTokens(t *testing.T) uiTokens {
 			th.InverseText, th.Scrollbar,
 		} {
 			tk.Colours = append(tk.Colours, uiHex(c))
+		}
+		theme := "light"
+		if dark {
+			theme = "dark"
+		}
+		tk.States[theme] = uiStateTokens{
+			Surface: uiHex(paper), Hover: uiHex(tintHover), Pressed: uiHex(tintPressed),
+			Chosen: uiHex(tintChosen), ChosenHover: uiHex(tintChosenHover), ChosenPressed: uiHex(tintChosenPressed),
+			Selection: uiHex(selectionFill), SelectionHover: uiHex(selectionFillHover), SelectionPressed: uiHex(selectionFillPressed),
+		}
+		tk.Rings[theme] = uiRingToken{Colour: uiHex(th.Focus), Width: th.FocusRingWidth, Offset: th.FocusRingOffset}
+		for _, e := range []struct {
+			level string
+			fn    func() (float32, float32, float32, float32, ui.Color)
+		}{{"raised", raisedElevation}, {"floating", floatingElevation}} {
+			x, y, blur, spread, c := e.fn()
+			tk.Elevations[theme] = append(tk.Elevations[theme], uiElevationToken{
+				Level: e.level, X: x, Y: y, Blur: blur, Spread: spread, Colour: uiHex(c),
+			})
 		}
 	}
 	applyPalette(false)

@@ -346,8 +346,9 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 					return
 				}
 				h := a.historyPick
-				ui.Column(c).Padding(space2, space3).Gap(space2).Background(paperSunken).
-					Border(1, hairline).Radius(radiusControl).Children(func() {
+				preview := ui.Column(c).Padding(space2, space3).Gap(space2)
+				wellCard(preview)
+				preview.Children(func() {
 					ui.Text(c, historyStamp(h.CreatedTime)).Font(fontMono).FontFeatures("tnum").
 						FontSize(sizeMonoSm).TextColor(inkSoft)
 					ui.Text(c, historyTitle(h)).FontSize(sizeUI).Bold().SingleLine().MinWidth(0)

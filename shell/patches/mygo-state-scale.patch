@@ -1,0 +1,238 @@
+diff --git a/ui/api_gen.go b/ui/api_gen.go
+index dc2bc9a..895b8cf 100644
+--- a/ui/api_gen.go
++++ b/ui/api_gen.go
+@@ -5436,6 +5436,18 @@ func (_handle Element) FocusRing(show bool) Element {
+ 	return wrapElement(_node.FocusRing(show))
+ }
+ 
++// FocusRingWithin rings the element while any element inside it has the
++// keyboard focus, using the theme's focus ring around the whole element.
++func (_handle Element) FocusRingWithin(show bool) Element {
++	_node := _handle.node()
++	if _node == nil {
++		return Element{}
++	}
++	_ctx := _node.c
++	_ = _ctx
++	return wrapElement(_node.FocusRingWithin(show))
++}
++
+ // FocusRingColor sets the color of the element's focus ring, in place of
+ // the theme's Focus, as for an element on a background the theme's ring
+ // does not stand out on.
+diff --git a/ui/element.go b/ui/element.go
+index 409a8a1..7820829 100644
+--- a/ui/element.go
++++ b/ui/element.go
+@@ -593,6 +593,14 @@ type node struct {
+ 	ringOffset float32
+ 	ringColor  Color
+ 	ringSet    uint8
++	// ringWithin rings the element while a descendant has keyboard focus,
++	// for compound fields whose ring surrounds the whole field.
++	ringWithin bool
++	// debugRing* record the focus ring painted in the last frame, for uicheck.
++	debugRingSet    bool
++	debugRingColor  Color
++	debugRingWidth  float32
++	debugRingOffset float32
+ 	// dismissed: Escape or a click outside closed the dialog or popover
+ 	// whose panel this is, in this frame (Dismissed).
+ 	dismissed bool
+@@ -2353,6 +2361,13 @@ func (e *node) FocusRingOffset(d float32) *node {
+ 	return e
+ }
+ 
++// FocusRingWithin rings the element while any element inside it has the
++// keyboard focus, using the theme's focus ring around the whole element.
++func (e *node) FocusRingWithin(show bool) *node {
++	e.ringWithin = show
++	return e
++}
++
+ // FocusRingColor sets the color of the element's focus ring, in place of
+ // the theme's Focus, as for an element on a background the theme's ring
+ // does not stand out on.
+diff --git a/ui/inline.go b/ui/inline.go
+index 99c856c..56c62f5 100644
+--- a/ui/inline.go
++++ b/ui/inline.go
+@@ -337,6 +337,27 @@ func (p *Painter) paintInline(e *node) {
+ 	}
+ }
+ 
++// ringWithinShown reports whether a descendant has keyboard focus and the
++// element rings the whole field.
++func (e *node) ringWithinShown() bool {
++	if !e.hasState() || !e.ringWithin || e.flags&flagOwnRing != 0 {
++		return false
++	}
++	rt := e.c.rt
++	if !rt.insp.isForced(e.id, forceFocusVisible) && !(rt.focusVisible && rt.windowFocus()) {
++		return false
++	}
++	for s := rt.states[rt.focused]; s != nil; s = rt.states[s.parent] {
++		if s.id == e.id {
++			return true
++		}
++		if s.parent == 0 {
++			break
++		}
++	}
++	return false
++}
++
+ // ringShown reports whether the element has the keyboard focus from the
+ // keyboard and MyGo rings it.
+ func (e *node) ringShown() bool {
+diff --git a/ui/markdown/view.go b/ui/markdown/view.go
+index 7a61d40..b7178c5 100644
+--- a/ui/markdown/view.go
++++ b/ui/markdown/view.go
+@@ -987,10 +987,11 @@ func (st *viewState) marker(c *ui.Context, list *parser.Block, j, n, depth int,
+ 	box.Children(func() {
+ 		switch {
+ 		case item.Task != parser.NoTask:
+-			size := th.em(0.95)
++			ct := c.Theme()
++			size := ct.Space(4)
+ 			lineH := th.FontSize * th.LineHeight * 1.2
+ 			checked := item.Task == parser.Checked
+-			cb := ui.Box(c).Size(size, size).Radius(max(3, size/5)).Margin(max(0, (lineH-size)/2-1), 0, 0, 0).Role(ui.RoleCheckBox).Checked(checked)
++			cb := ui.Box(c).Size(size, size).Radius(ct.Space(1)).Margin(max(0, (lineH-size)/2-1), 0, 0, 0).Role(ui.RoleCheckBox).Checked(checked)
+ 			if onTask := st.o.OnTask; onTask != nil {
+ 				// A control, named by its task, which asks the app for
+ 				// the other state: the source decides what it shows.
+@@ -1001,16 +1002,30 @@ func (st *viewState) marker(c *ui.Context, list *parser.Block, j, n, depth int,
+ 			} else {
+ 				cb.ReadOnly(true)
+ 			}
++			fill := ct.Background
+ 			if checked {
+-				cb.Background(th.Checkbox).Draw(func(p *ui.Painter, r ui.Rect) {
++				fill = ct.Accent
++				if cb.Pressed() {
++					fill = ct.AccentPressed
++				} else if cb.Hovered() {
++					fill = ct.AccentHover
++				}
++				cb.Background(fill).Draw(func(p *ui.Painter, r ui.Rect) {
+ 					path := &ui.Path{}
+ 					path.MoveTo(r.X+r.W*0.25, r.Y+r.H*0.52)
+ 					path.LineTo(r.X+r.W*0.43, r.Y+r.H*0.7)
+ 					path.LineTo(r.X+r.W*0.76, r.Y+r.H*0.32)
+-					p.StrokePath(path, max(1.5, r.W/9), ui.RGB(255, 255, 255))
++					p.StrokePath(path, max(1.5, r.W/9), ct.AccentText)
+ 				})
+ 			} else {
+-				cb.Border(2, th.Muted)
++				if cb.Pressed() {
++					fill = ct.SurfacePressed
++				}
++				edge := ct.Border
++				if cb.Hovered() {
++					edge = ct.Accent
++				}
++				cb.Background(fill).Border(1, edge)
+ 			}
+ 		case list.Ordered:
+ 			ui.Text(c, itoa(n)+string(list.Marker)).TextColor(th.Muted).Width(width - th.em(0.4)).TextAlign(ui.End).FontFeatures("tnum")
+diff --git a/ui/paint.go b/ui/paint.go
+index fef9fb0..2847344 100644
+--- a/ui/paint.go
++++ b/ui/paint.go
+@@ -317,6 +317,7 @@ func (p *Painter) element(e *node) {
+ 	if e.hidden || e.lift && p.lifting != e {
+ 		return
+ 	}
++	e.debugRingSet = false
+ 	savedTransform, savedInline, savedTheme, savedOwner := p.transform, p.inline, p.theme, p.owner
+ 	p.transform, p.inline, p.owner = e.world, nil, e.st
+ 	if e.themed != nil {
+@@ -579,7 +580,7 @@ func (p *Painter) element(e *node) {
+ 	if e.flags&flagDebug != 0 && (e.parent == nil || e.parent.flags&flagDebug == 0) {
+ 		p.debug(e)
+ 	}
+-	if own && e.kind != kindInput && e.ringShown() {
++	if own && (e.ringShown() || e.ringWithinShown()) {
+ 		p.focusRingOf(e, box, e.radius)
+ 	}
+ 	p.opacity = saved
+@@ -1977,6 +1978,10 @@ func (p *Painter) focusRingOf(e *node, r Rect, radius [4]float32) {
+ 	if e.ringSet&ringColorSet != 0 {
+ 		color = e.ringColor
+ 	}
++	e.debugRingSet = true
++	e.debugRingColor = color
++	e.debugRingWidth = t.focusRingWidth()
++	e.debugRingOffset = off
+ 	p.ring(r, radius, off, t.focusRingWidth(), color)
+ }
+ 
+diff --git a/ui/uicheck_debug.go b/ui/uicheck_debug.go
+index 099688a..5e9b0da 100644
+--- a/ui/uicheck_debug.go
++++ b/ui/uicheck_debug.go
+@@ -8,6 +8,13 @@ import (
+ 	"github.com/egoist/mygo/internal/text"
+ )
+ 
++// DebugShadow is one box shadow of an element, as painted.
++type DebugShadow struct {
++	X, Y, Blur, Spread float32
++	Colour             string
++	Inset              bool
++}
++
+ // DebugNode is one element of the last frame's layout tree, as the UI check
+ // harness reads it: the box, the spacing, the type, the colours and the
+ // state a rule needs, and nothing a rule does not. The uicheck build tag
+@@ -52,6 +59,10 @@ type DebugNode struct {
+ 	Background   string
+ 	BorderColour string
+ 	Radius       float32
++	// Shadows are the outer box shadows painted around the node.
++	Shadows []DebugShadow
++	// Clips tells that the node clips its content and children.
++	Clips bool
+ 
+ 	Clipped   bool
+ 	Truncated bool
+@@ -69,6 +80,12 @@ type DebugNode struct {
+ 	Modal     bool
+ 	// FocusVisible is true when the focused element shows a focus ring.
+ 	FocusVisible bool
++	// Ring tells that an outer or inner focus ring was painted in the last
++	// frame, with its colour, width and offset.
++	Ring       bool
++	RingColour string
++	RingWidth  float32
++	RingOffset float32
+ 	// Checked is true when the element is chosen: a checked box, a chosen
+ 	// option, a selected tab.
+ 	Checked bool
+@@ -147,6 +164,11 @@ func (t *Tester) DebugTree() []DebugNode {
+ 				Scroll:       e.track != nil || e.flags&(flagScrollX|flagScrollY) != 0,
+ 				Modal:        e.role == RoleDialog,
+ 				FocusVisible: e.FocusVisible(),
++				Ring:         e.debugRingSet,
++				RingColour:   colorHex(e.debugRingColor),
++				RingWidth:    e.debugRingWidth,
++				RingOffset:   e.debugRingOffset,
++				Clips:        e.flags&(flagClipX|flagClipY|flagScrollX|flagScrollY) != 0,
+ 				Checked:      e.checked == 2,
+ 				Scrollbar:    e.st != nil && e.scrolls() && e.st.paintedScrollbar,
+ 				Overflow:     e.st != nil && (e.st.contentH > float64(e.h)+0.5 || e.st.contentW > float64(e.w)+0.5),
+@@ -197,6 +219,11 @@ func (t *Tester) DebugTree() []DebugNode {
+ 				n.Truncated = e.st.truncated
+ 				n.Invisible = e.st.invisible
+ 			}
++			for _, sh := range e.shadows {
++				if !sh.inset {
++					n.Shadows = append(n.Shadows, DebugShadow{X: sh.x, Y: sh.y, Blur: sh.blur, Spread: sh.spread, Colour: colorHex(sh.color)})
++				}
++			}
+ 			out = append(out, n)
+ 			walk(e.first, e.id, depth+1, inOverlay)
+ 		}

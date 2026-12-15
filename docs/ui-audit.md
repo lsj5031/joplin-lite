@@ -1,5 +1,157 @@
 # UI audit — v0.8.0, from `tmp/uicheck/report.md`
 
+
+## Shadow, highlight and state scale (2026-12-15)
+
+### Inventory before the change
+
+The audit covered every surface that draws depth or state. Values below are
+the light / dark values found on `main` at `bb29f27`.
+
+| Surface | Shadow (x, y, blur, spread, colour) | Border and fill | Hover / pressed | Selected / focus / disabled |
+|---|---|---|---|---|
+| Action and dialog buttons (`actionButton`, `ui.Button`) | none | 1px `outlineControl`; `paperRaised` | MyGO theme fill: hover `paperSunken`, pressed `hairline`; `motionPress` | no selected; theme focus ring 2px `routeBlue` offset 1; MyGO disabled 0.5 dim |
+| Primary buttons (`+`, Save, Restore) | none | accent fill `routeBlue` / `routeBlueDeep` hover / `routeBlueDown` pressed; `AccentText` paper (dark `paperSunken`) | same accent transition | no selected; theme focus ring; disabled 0.5 dim |
+| Chrome/icon buttons (gear, toolbar, status, clear, kbd hint) | none | transparent, transparent border | hover `navyLine` (#DCE3D6 light, #364130 dark), pressed `hairlineStrong` (#A8B69F, #67765C); `motionPress` | theme focus ring; busy sync button `Disabled` 0.5 dim |
+| Rail and notebook rows | none | `chosenPill`: rest transparent; error drop target `routeBlue` 0.20 + border | unchosen hover `RGBA(15,29,20,.055)` / `RGBA(232,236,223,.06)`, pressed `RGBA(15,29,20,.10)` / `RGBA(232,236,223,.10)` | strong chosen light `violet .24` + `.38` edge, dark `.34` + `.62`; quiet chosen light ink `.07`, dark `tintChosen .05`; hover/pressed variants; pressed passed `false`; theme focus ring |
+| Note list rows | none | same `chosenPill`; separator `hairline .7` | unchosen hover/pressed from `chosenPill`; bulk selected `violet .10 + .04 hovered`; load flash `violet .18 * pulse` | current row strong/quiet `chosenPill`; todo checkbox 18 wrapper, 15 square radius 3, fill `paperRaised`, border `outlineControl`, done `violet`, check `paperRaised`; no checkbox hover border; default ring around wrapper; pressed `false` |
+| Segmented control | none | track `paperSunken`, 1px `outlineControl`, radius 8 | hover `paperRaised .65` inkNavy; pressed `violet .30` | active `violet .16` + 1px `violet` border, bold; `motionPress` colours; base theme ring |
+| Search field | focused glow `0,0,0,3.5` spread `routeBlue .28`, animated from 0 | rest no border, `fieldFill` (`paperRaised .24` / light ink `.06`) glass, radius 12; focused border 1px `routeBlue .70`; inner input focus transparent | clear/saved buttons `chromeButton`; kbd hint hover `paperSunken .75` | custom glow instead of shared ring; no selected; disabled n/a |
+| Dialogs and sheets (`modal`, welcome, settings, conflict, backup, shortcuts) | dialog `0,10,30,0` `shadowPopover`: light `RGBA(15,29,45,.22)`, dark pure black `.45`; max size window − 40 | panel `paperRaised`, 1px `hairline`, radius 9; welcome `paperSunken .55` border `hairline` radius 9; settings cards `paperSunken .55` radius 6 no border; conflict cards `paperSunken` border `hairline` radius 6 | buttons `actionButton`; drawer scrim `inkNavy .24` light/dark | modal scrim `inkNavy .30` in both themes (washes the dark window grey); theme focus ring; disabled 0.5 dim |
+| Command palette | dialog panel above; input row none | input row `paperSunken`, 1px `outlineControl`, radius 6, inner `TextInput` still draws its own `outlineControl` border (double border) | rows `chosenPill` strong with pressed passed `true` | theme focus ring; disabled n/a |
+| Note-history dialog | dialog panel above; preview card none | preview card `paperSunken`, border `hairline`, radius 6 | rows `chosenPill` strong, hover/pressed passed | selected row always strong (`strong=true`); theme focus ring |
+| Menus and sync-target popup | menu `elevateSurface`: `0,6,16,0` `shadowPopover`; sync picker `0,10,30,0` `shadowPopover` | menu `paperRaised`, border `hairline`, radius 9; sync picker `paperRaised`, border `hairlineStrong`, radius 6 | `menuRow`: hover `paperSunken`, pressed `hairline`, chosen `violet .12` + violet text; sync item hover/highlight `violet .16` | theme focus ring; no per-row shadow |
+| Toolbars (top bar, editor header, writing tools, bulk bar) | none | transparent icon buttons 28×28 via `chromeButton`; plain mode button min-height 28; no container shadow | `chromeButton` navyLine/hairlineStrong; `contextPill` hover/pressed `navigationTint .55` light / `tintHover` dark, no distinct pressed | `+` primary accent; theme focus ring; busy/disabled 0.5 dim |
+| Status bar | none | transparent, top border `hairline .65`, min height 32 | `footerAction` = action button + `outlineControl`; sync `iconButton` | busy `Disabled(true)` 0.5 dim; theme focus ring |
+| Attachment and PDF preview rows | none | row `paperSunken`, border `hairline`, radius 6; row buttons raw `ui.Button` | raw button theme hover `paperSunken`, pressed `hairline`; no `motionPress` transition | theme focus ring; disabled 0.5 dim |
+| Checkboxes: standard (`ui.Checkbox`) | none | box 16 radius 4, fill `windowBase` (`t.Background`), border `outlineControlHover`; checked `violet`, check `AccentText` | hover border `violet`; no pressed fill | row `FocusRing(false)`, box draws theme ring 2px `routeBlue` offset 1; disabled 0.5 dim |
+| Checkboxes: todo row | none | 18 wrapper, 15 square radius 3, fill `paperRaised`, border `outlineControl`; done `violet`, check `paperRaised` | hover only row pill; box border/ fill static | default ring around 18 wrapper, not the 15 box; disabled 0.5 dim |
+| Checkboxes: Markdown preview | none | 16.15px box, radius 3, 2px `th.Muted` (`inkSoft`); checked `routeBlue`, check hardcoded `RGB(255,255,255)` | no hover/press | default box ring; interactive via `OnTask` |
+
+**Where similar controls disagreed.** Dialogs used `0,10,30` while menus used
+`0,6,16`; panels had three radii/borders and pure black shadows in dark; the
+search field drew its own blue glow and suppressed the theme ring while every
+other control used the 2px `routeBlue` ring; the command palette input painted
+two borders; settings cards, welcome card and conflict/history/attachment cards
+used three different inset treatments; menu hover went darker in dark mode and
+pressed was not a consistent step; dark `SurfaceHover` darkened (`paperSunken`)
+while dark `SurfacePressed` lightened (`hairline`), opposite of the light
+theme; chrome buttons used opaque `navyLine`/`hairlineStrong` instead of the
+row hover tint; three checkbox families used different sizes, borders, check
+colours and hover/focus treatments; attachment/PDF buttons skipped the shared
+transition.
+
+### Scale applied
+
+The scale lives in `shell/design.go`; MyGO's theme state helpers
+(`SurfaceHover`, `SurfacePressed`, `BorderHover`, `AccentHover`,
+`AccentPressed`, `Focus`, `FocusRingWidth = 2`, `FocusRingOffset = 1`, default
+disabled auto-dim 0.5) carry it into standard widgets. MyGO has no elevation
+helper, so the two shadow recipes are hand-built tokens and helpers with a
+single source of truth.
+
+| Role | Light | Dark |
+|---|---|---|
+| Raised shadow: `0, 2, 6, 0` | `RGBA(15,29,20,.10)` | `RGBA(5,10,7,.28)` |
+| Floating shadow: `0, 8, 22, 0` | `RGBA(15,29,20,.18)` | `RGBA(5,10,7,.40)` |
+| Floating/raised edge (`elevatedEdge`) | `hairline` | `RGBA(232,236,223,.20)` brighter edge |
+| Scrim (`scrim`) | `RGBA(15,29,20,.30)` | `RGBA(5,10,7,.58)` |
+| Hover tint (`tintHover`) | `RGBA(15,29,20,.055)` | `RGBA(232,236,223,.07)` |
+| Pressed tint (`tintPressed`) | `RGBA(15,29,20,.10)` | `RGBA(5,10,7,.18)` |
+| Quiet selected (`tintChosen`) | ink `alpha .07` | light ink `alpha .10` |
+| Quiet selected hover / pressed | `.10` / `.13` | `.16` / `.12` |
+| Strong selected fill | `violet .24` / hover `.34` / pressed `.38` | `violet .34` / hover `.46` / pressed `.40` |
+| Strong selected edge | `violet .38` / `.52` / `.56` | `violet .62` / `.78` / `.70` |
+| Preset / focus ring | `Focus = routeBlue #566C4A`, 2px, offset 1 | `Focus = routeBlue #C1D2AD`, 2px, offset 1 |
+
+Hover is a light tint on the surface and stays weaker than selected; selected
+keeps its strong and quiet tints; pressed is darker than hover in both
+palettes (in dark, pressed uses a dark green tint instead of a light ink
+tint). Shadows and scrims are tinted from Field Notes ink, never pure black.
+In dark, the brighter `elevatedEdge` and top-lit editor gradient carry the
+lift while shadows stay light.
+
+### What changed per control group
+
+- **Buttons and toolbars.** `chromeButton` now uses `tintHover`/`tintPressed`;
+  `actionButton` and `dialogPrimary` inherit the theme `SurfaceHover`/
+  `SurfacePressed` tokens; `dangerTheme` uses dark-aware `signalRed*` tokens
+  instead of hard-coded light hex values; attachment and PDF buttons use
+  `actionButton` so they share `motionPress`.
+- **Panes.** `railCard` stays flat; `listCard` and `editorCard` share
+  `applyRaisedShadow`. The editor keeps its stronger paper and dark top-lit
+  edge so the three-step material hierarchy remains, without a third shadow
+  level.
+- **Rail and note rows.** `chosenPill` uses the shared selection tokens and
+  `tintHover`/`tintPressed`; bulk selection uses quiet selected tokens; todo
+  checkboxes are 16px radius 4 boxes inside the 18px hit area with border
+  hover and themed focus ring.
+- **Segmented control.** Its track keeps `paperSunken` + `outlineControl`;
+  hover and pressed use the shared neutral tokens; the active segment uses the
+  strong selected fill/edge on hover and press.
+- **Search field.** Rest edge is 1px `fieldEdge`; the custom glow shadow is
+  gone; the field uses the shared theme ring through `FocusRingWithin`; the
+  inner input turns its own ring off; the kbd hint uses neutral hover/pressed
+  tints.
+- **Dialogs, menus, palette, sync picker and history.** All floating surfaces
+  use `floatingSurface` (radius 9, `elevatedEdge`, floating shadow) and the
+  shared scrim; dialogs keep `floatingMargin = 32` around them so the shadow
+  fits inside the window. The palette input row uses one border and
+  `FocusRingWithin`; the sync picker popup uses the same floating panel radius
+  and shadow; its items use `chosenPill`.
+- **Cards, attachment rows and checkboxes.** Settings cards, conflict cards,
+  history preview, attachment rows and welcome card use `wellCard`
+  (`paperSunken .55`, 1px `hairline`, radius 6; welcome keeps radius 9).
+  Standard `ui.Checkbox` stays on the theme; todo rows match it; MyGO's
+  Markdown task checkbox patch uses the theme border/`Accent`/`AccentText`
+  with 1px border, 16px box, radius 4 and hover/press states.
+- **Focus rings.** MyGO now paints the theme ring for text inputs and
+  `FocusRingWithin(true)` compound boxes (search field, palette input row,
+  clipped note-title box); the note body uses an inward offset inside the
+  clipped editor card. The palette row no longer draws two borders.
+
+### Checks added
+
+`shell/patches/mygo-state-scale.patch` exports painted shadows (`Shadows`),
+clip flags (`Clips`), and the painted focus ring (`Ring`, `RingColour`,
+`RingWidth`, `RingOffset`) in the uicheck debug tree, and adds
+`FocusRingWithin` plus the theme-driven Markdown checkbox.
+
+| Rule | Severity | What it measures |
+|---|---|---|
+| `elevation/scale` | E | Every painted shadow is one of the two theme recipes (geometry and colour), not stacked, never pure black; dialogs use the floating recipe. |
+| `layout/shadow-clip` | E | Every shadow's conservative MyGO reach stays inside the window and inside every clipping ancestor. |
+| `state/hover-scale` | E | Per palette contrast over the surface: hover < quiet selected < strong selected, and pressed is darker than hover for neutral, quiet selected and strong selected fills. |
+| `state/focus-ring` | E | Every focus stop paints a ring with the theme colour and width; the offset matches the theme unless the control sits inside a clipping ancestor and rings inward. |
+
+Synthetic tests in `shell/uicheck_rules_test.go` prove each new rule fires on
+a broken tree or probe and passes the real tokens. The full sweep is 26 states
+× 3 sizes × 2 themes = 156 trees, live focus walk (832 stops), hover/press
+walk, all dialogs, menus and probes: `E=0 W=0 I=0 unmeasured=0`.
+
+### Deliberate exceptions kept
+
+- **Three-step pane material contract** (`DESIGN.md`): the rail remains flat
+  with no shadow; the list and editor share the one raised shadow while the
+  editor keeps its stronger paper and top-lit dark edge. Forcing the rail to
+  cast a shadow or giving the editor a third shadow would fight the deliberate
+  material hierarchy.
+- **Flat secondary and toolbar buttons** (`DESIGN.md`): ordinary, chrome and
+  toolbar buttons stay flat at rest (fill + outline + hover/press tint only),
+  with no raised shadow.
+- **Immediate row selection**: the virtualized note list and rail rows select
+  when pressed, so a held `pressed` flag is not passed to `chosenPill` there;
+  the pressed state is the selected state. Menu, palette, history, sync-picker
+  and context-pill rows do show the pressed step.
+- **Compound field rings**: the search field, palette input row and clipped
+  note title ring the whole field box with the shared theme ring rather than
+  ringing the inner input; this keeps the ring visible around the control and
+  inside the title's clip.
+- **Disabled controls**: MyGO's automatic 0.5 dimming is kept as the single
+  disabled contrast treatment; no separate disabled palette was added.
+
+Homepage media was not re-shot; the bundle is ready for review first.
+
 ## Ink-centre icon alignment (2026-12-15)
 
 `align/icon-text` now compares painted ink, not layout boxes. MyGO exports
