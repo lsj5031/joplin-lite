@@ -162,13 +162,13 @@ func writeUIReport(dir string, trees []uiTree, tokens uiTokens, probes []uiProbe
 		counts["E"], counts["W"], counts["I"], len(result.Unmeasured))
 
 	fmt.Fprintf(&b, "## Count per rule\n\n")
-	fmt.Fprintf(&b, "| rule | sev | fails | status |\n|---|---|---|---|\n")
+	fmt.Fprintf(&b, "| rule | sev | fails | status | why |\n|---|---|---|---|---|\n")
 	for _, r := range uiRules {
 		status := "measured"
 		if reason, ok := result.Unmeasured[r.ID]; ok {
 			status = "unmeasured: " + reason
 		}
-		fmt.Fprintf(&b, "| `%s` | %s | %d | %s |\n", r.ID, r.Severity, perRule[r.ID], status)
+		fmt.Fprintf(&b, "| `%s` | %s | %d | %s | %s |\n", r.ID, r.Severity, perRule[r.ID], status, uiRuleWhy[r.ID])
 	}
 	fmt.Fprintf(&b, "\n")
 

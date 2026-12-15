@@ -688,3 +688,21 @@ values, and the top eight values cover only 18.5% of them. So it is not
 one value repeated: it is one line height and one 6.8/10.2 pair repeated
 across every screen. 8,341 is not 8,341 problems.
 
+### W carries ±12
+
+The warning total moves by 12 between two runs of the same code. One screen
+shows one more or one fewer code-block chunk, because MyGO breaks the same
+text into lines a little differently in two processes. It is not the sample
+data: the note order and the selected row are the same, and the node count is
+the same. Quote E as a fixed number; quote W as ±12.
+
+### Reasons beside the rules
+
+A rule that fires on a decision now says so in the report, in a `why` column
+next to the rule. Eight rules carry a reason: `grid/4px` and `grid/scale` (the
+0.85 compact scale and the 27.2 line height), `space/padding-symmetry` (a row
+pads 12 above and 4 below on purpose), `type/line-height` (1.7 x 16 for
+reading), `contrast/nontext` (the hairline separators divide, they do not
+outline), `color/token-only` (a blended border the rule cannot see),
+`color/state-distinct` (a chosen row's tint is a state) and
+`target/padding-bezel` (the compact scale again).
