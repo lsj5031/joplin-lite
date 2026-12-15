@@ -302,11 +302,11 @@ func (a *nativeApp) view(c *ui.Context) {
 		}
 	})
 	if a.saveErr != "" {
-		ui.Text(c, a.statusText()).MinHeight(28).Shrink(0).Padding(space1, 14).
+		ui.Text(c, a.statusText()).MinHeight(28).Shrink(0).Padding(space1, space3).
 			TextColor(signalRed).Background(paperRaised).SingleLine().Tooltip(a.statusText())
 	}
 	if line, tone := a.backupStatus(); line != "" {
-		ui.Text(c, line).MinHeight(28).Shrink(0).Padding(space1, 14).
+		ui.Text(c, line).MinHeight(28).Shrink(0).Padding(space1, space3).
 			TextColor(tone).Background(paperRaised).SingleLine().Tooltip(line)
 	}
 	if a.narrow && a.railOpen {
@@ -366,8 +366,8 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 		}
 		// Use the compact action row on narrow lists and at enlarged text sizes.
 		compact := designPreferences.TextScale > 1.2 || a.panes.list < listWidth
-		ui.Column(c).Padding(0, 0, space1, 0).Gap(space1).Children(func() {
-			ui.Row(c).Height(headerH).Padding(0, 12, 0, leftPad).Gap(space1).
+		ui.Column(c).Padding(0).Gap(space1).Children(func() {
+			ui.Row(c).Height(headerH).Padding(0, space3, 0, leftPad).Gap(space1).
 				AlignItems(ui.Center).DragWindow().Children(func() {
 				if !a.railOpen && bar.Left == 0 {
 					mark(c)
@@ -393,16 +393,16 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 		})
 		return
 	}
-	leftPad := float32(14)
+	leftPad := float32(12)
 	barH := topBarHeight
 	if bar.Left > 0 {
-		leftPad = max(14, bar.Left+8)
+		leftPad = max(12, bar.Left+8)
 	}
 	if bar.Height > 0 {
 		barH = bar.Height
 	}
-	ui.Row(c).Height(barH).Shrink(0).AlignItems(ui.Center).Gap(10).
-		Padding(0, 14, 0, leftPad).DragWindow().
+	ui.Row(c).Height(barH).Shrink(0).AlignItems(ui.Center).Gap(space3).
+		Padding(0, space3, 0, leftPad).DragWindow().
 		Background(navyDeep).Children(func() {
 		if a.narrow {
 			if iconButton(c, "narrow-open-notebooks", iconSidebar, "Open notebooks", "Notebooks and tags").
@@ -488,12 +488,12 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 	field.Selection = routeBlueSoft.Alpha(0.35)
 	field.Border = ui.Transparent
 
-	fill, stroke := fieldFill, fieldEdge
+	fill := fieldFill
 	var focused bool
 	box := ui.Box(c).Height(34).Grow(2).MinWidth(240).MaxWidth(420).Background(fill).
 		Material(glass.Glass{Style: glass.Regular, Tint: fill}).Radius(12)
 	box.Children(func() {
-		ui.Row(c).Fill().AlignItems(ui.Center).Gap(space2).Padding(0, 10).Children(func() {
+		ui.Row(c).Fill().AlignItems(ui.Center).Gap(space2).Padding(0, space3).Children(func() {
 			iconOnCap(c, iconSearch, 14, navyText)
 			// The placeholder names the scope, so a scoped search cannot look
 			// like it covered the whole vault.
@@ -578,8 +578,8 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 			// It fades out of the way while the field is focused, where the user
 			// is already typing, but keeps its place so nothing shifts under the
 			// pointer when focus moves.
-			kbd := ui.Row(c.Key("search-kbd")).Shrink(0).Height(20).Radius(radiusSmall).Border(1, stroke).
-				Padding(0, 6).AlignItems(ui.Center).
+			kbd := ui.Row(c.Key("search-kbd")).Shrink(0).Height(20).Radius(radiusSmall).Border(1, outlineControl).
+				Padding(0, space2).AlignItems(ui.Center).
 				Label("Focus search").
 				Tooltip("Search notes (Cmd/Ctrl+K)")
 			kbd.Opacity(kbd.Animate("hint", boolF(!focused), motionFade.Duration))
@@ -1158,7 +1158,7 @@ func (a *nativeApp) chosenNotebookForMenu(id string) {
 func (a *nativeApp) tagList(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Gap(0).Role(ui.RoleTree).Label("Tags").Children(func() {
 		if len(a.tags) == 0 {
-			ui.Text(c, "No tags yet").FontSize(sizeLabel).TextColor(inkSoft).Padding(space1, 6)
+			ui.Text(c, "No tags yet").FontSize(sizeLabel).TextColor(inkSoft).Padding(space1, space2)
 			return
 		}
 		for _, tag := range a.tags {
@@ -1450,7 +1450,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 				if a.searchAllNotes {
 					text, hint = "All notes", "Search only "+name
 				}
-				chip := ui.ButtonBase(c.Key("search-scope")).Padding(3, space2).MinWidth(0).Shrink(1).
+				chip := ui.ButtonBase(c.Key("search-scope")).Padding(space1, space2).MinWidth(0).Shrink(1).
 					Tooltip(hint).Label("Search scope: " + text + ". " + hint)
 				chip.Children(func() { ui.Text(c, text).FontSize(sizeSmall).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1) })
 				if chip.Clicked() {
@@ -1938,9 +1938,9 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 				var name ui.Element
 				if q := a.searchHighlight; q != "" {
 					name = ui.RichText(c, highlightSpans(title, q)...).
-						FontSize(sizeUI).LineHeight(1.25).SingleLine().Grow(1).MinWidth(0)
+						FontSize(sizeUI).FixedLineHeight(gridLineHeight(sizeUI)).SingleLine().Grow(1).MinWidth(0)
 				} else {
-					name = ui.Text(c, title).FontSize(sizeUI).LineHeight(1.25).SingleLine().Grow(1).MinWidth(0)
+					name = ui.Text(c, title).FontSize(sizeUI).FixedLineHeight(gridLineHeight(sizeUI)).SingleLine().Grow(1).MinWidth(0)
 				}
 				name.Ellipsis("…").Tooltip(title)
 				if current {
@@ -2172,7 +2172,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 		// The empty sheet's centered prompt already names the state, so only
 		// the narrow back path remains here.
 		if a.narrow {
-			ui.Row(c).Padding(8, pad, 4, pad).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Padding(space2, pad).AlignItems(ui.Center).Children(func() {
 				if iconButton(c, "narrow-back-notes", iconChevronLeft, "Back to notes", "Back to the note list").Clicked() {
 					a.flush()
 					a.narrowEditor = false
@@ -2184,7 +2184,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	}
 
 	var move, tags ui.Element
-	row := ui.Row(c).Padding(12, pad, 4, pad).Gap(space2).AlignItems(ui.Center).Justify(ui.SpaceBetween)
+	row := ui.Row(c).Padding(space2, pad).Gap(space2).AlignItems(ui.Center).Justify(ui.SpaceBetween)
 	if a.panes.editor < scaledText(c, 360) {
 		row.Column().AlignItems(ui.Stretch)
 	}
@@ -2294,7 +2294,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	// The title sits on the same 48px spine as the row above and the body below.
 	// It is clipped to that spine: a long title scrolls under the caret while
 	// the note is being renamed, and never paints past the reading measure.
-	ui.Row(c).Padding(12, pad, 4, pad).AlignItems(ui.Center).FillWidth().MinWidth(0).Children(func() {
+	ui.Row(c).Padding(space2, pad).AlignItems(ui.Center).FillWidth().MinWidth(0).Children(func() {
 		// A fixed box holds the field, so a title longer than the pane is cut at
 		// the reading margin instead of painting across the window.
 		ui.Box(c.Key("title-field")).Grow(1).MinWidth(0).Clip().Children(func() {
@@ -2556,7 +2556,7 @@ func (a *nativeApp) sortMenu(c *ui.Context, opening bool) {
 func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
 	label(c, "Tags on this note")
 	if len(a.tags) == 0 {
-		ui.Text(c, "No tags yet").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, 6)
+		ui.Text(c, "No tags yet").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, space2)
 	} else {
 		focusFirst := false
 		if len(a.tags) > 1 {
@@ -2574,7 +2574,7 @@ func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
 			}
 		}
 		if len(filtered) == 0 {
-			ui.Text(c, "No matching tags").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, 6)
+			ui.Text(c, "No matching tags").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, space2)
 		} else {
 			height := float32(32 * len(filtered))
 			if height > 240 {
@@ -2629,7 +2629,7 @@ func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
 func (a *nativeApp) notebookPicker(c *ui.Context, t *ui.Theme, heading, current string, onPick func(string)) {
 	label(c, heading)
 	if len(a.notebooks) == 0 {
-		ui.Text(c, "No notebooks").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, 6)
+		ui.Text(c, "No notebooks").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, space2)
 		return
 	}
 	if len(a.notebooks) > 1 {
@@ -2646,7 +2646,7 @@ func (a *nativeApp) notebookPicker(c *ui.Context, t *ui.Theme, heading, current 
 		}
 	}
 	if len(filtered) == 0 {
-		ui.Text(c, "No matching notebooks").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, 6)
+		ui.Text(c, "No matching notebooks").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, space2)
 		return
 	}
 	height := float32(32 * len(filtered))
@@ -2664,7 +2664,7 @@ func (a *nativeApp) notebookPicker(c *ui.Context, t *ui.Theme, heading, current 
 				if needle != "" {
 					indent = 0
 				}
-				row.PaddingStart(10 + float32(indent)*14)
+				row.PaddingStart(12 + float32(indent)*12)
 				row.Children(func() {
 					ui.Text(c, nb.Title).Grow(1).SingleLine()
 					if chosen {
@@ -2920,7 +2920,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 					for idx, item := range entries {
 						idx, item := idx, item
 						row := ui.ButtonBase(c.Key("palette:"+item.key)).AlignItems(ui.Center).Gap(space2).
-							Padding(7, 10).Radius(radiusControl).Cursor(ui.CursorPointer).
+							Padding(space2, space3).Radius(radiusControl).Cursor(ui.CursorPointer).
 							Role(ui.RoleOption).Label(item.title).PositionInSet(idx+1, len(entries)).TabStop(false)
 						if pointerMoved && row.Hovered() && !reveal && a.paletteIndex != idx {
 							a.paletteIndex = idx

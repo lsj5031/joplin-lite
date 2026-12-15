@@ -118,7 +118,7 @@ func (a *nativeApp) welcomeCard(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "A quiet place for your notes. They save on this device as you type, and stay here until you choose to sync.").
 				MaxWidth(380).FontSize(sizeUI).TextColor(inkSoft).TextAlign(ui.Center)
 
-			ui.Column(c).Gap(space2).PaddingTop(space1).Children(func() {
+			ui.Column(c).Gap(space2).PaddingY(space1).Children(func() {
 				if actionButton(c, "Connect a sync target").Label("Connect a sync target").
 					Tooltip("Open Settings at Synchronization").Clicked() {
 					a.dismissWelcome()

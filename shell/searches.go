@@ -177,7 +177,7 @@ func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
 			ui.Scroll(c).Height(height).Shrink(0).Children(func() {
 				ui.Column(c).Children(func() {
 					for _, s := range a.savedSearches {
-						ui.Row(c.Key("saved:" + s.Name)).Padding(2).Gap(space1).AlignItems(ui.Center).Children(func() {
+						ui.Row(c.Key("saved:" + s.Name)).Padding(space1).Gap(space1).AlignItems(ui.Center).Children(func() {
 							apply := menuRow(c, "saved-apply:"+s.Name, false).Label("Apply saved search " + s.Name).Shrink(1).MinWidth(0).Grow(1)
 							if apply.Clicked() {
 								a.applySavedSearch(s)

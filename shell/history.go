@@ -304,7 +304,7 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 		ui.Row(c).Width(readWidth).Gap(space3).AlignItems(ui.Stretch).Children(func() {
 			ui.Column(c).Width(listWidth).Shrink(0).Children(func() {
 				if len(a.historyItems) == 0 {
-					ui.Text(c, "No earlier versions yet.").FontSize(sizeSmall).TextColor(inkSoft).Padding(space2, 2)
+					ui.Text(c, "No earlier versions yet.").FontSize(sizeSmall).TextColor(inkSoft).Padding(space2, space1)
 					return
 				}
 				ui.Scroll(c.Key("history-list")).MaxHeight(300).Children(func() {
@@ -313,7 +313,7 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 							h := h
 							chosen := a.historyPick != nil && a.historyPick.ID == h.ID
 							row := ui.ButtonBase(c.Key(fmt.Sprintf("history:%d", h.ID))).AlignItems(ui.Center).
-								Padding(6, 8).Radius(radiusControl).Cursor(ui.CursorPointer).
+								Padding(space2, space2).Radius(radiusControl).Cursor(ui.CursorPointer).
 								Role(ui.RoleOption).Label(historyStamp(h.CreatedTime) + " " + historyTitle(h)).
 								Checked(chosen)
 							if row.Clicked() {
@@ -323,7 +323,7 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 							// never feels dead beside the others.
 							chosenPill(row, chosen, true, row.Hovered(), row.Pressed())
 							row.Children(func() {
-								ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
+								ui.Column(c).Gap(0).Grow(1).MinWidth(0).Children(func() {
 									name := ui.Text(c, historyTitle(h)).FontSize(sizeUI).
 										TextColor(inkNavy).SingleLine().MinWidth(0)
 									if chosen {
@@ -346,7 +346,7 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 					return
 				}
 				h := a.historyPick
-				ui.Column(c).Padding(space2, space3).Gap(6).Background(paperSunken).
+				ui.Column(c).Padding(space2, space3).Gap(space2).Background(paperSunken).
 					Border(1, hairline).Radius(radiusControl).Children(func() {
 					ui.Text(c, historyStamp(h.CreatedTime)).Font(fontMono).FontFeatures("tnum").
 						FontSize(sizeMonoSm).TextColor(inkSoft)
@@ -356,7 +356,7 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 						body = "(Empty note)"
 					}
 					ui.Scroll(c.Key("history-body")).MaxHeight(220).Children(func() {
-						ui.Text(c, body).Font(fontMono).FontSize(sizeMonoSm).LineHeight(1.45).
+						ui.Text(c, body).Font(fontMono).FontSize(sizeMonoSm).FixedLineHeight(gridLineHeight(sizeMonoSm)).
 							TextColor(inkSoft).Selectable()
 					})
 				})

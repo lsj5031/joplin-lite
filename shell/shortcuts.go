@@ -134,7 +134,7 @@ func (a *nativeApp) shortcutsDialog(c *ui.Context, t *ui.Theme) {
 				}
 				// Two columns keep every group in view at the compact
 				// window, where one column would need a long scroll.
-				ui.Row(c).AlignItems(ui.Start).Gap(space5).PaddingEnd(14).Children(func() {
+				ui.Row(c).AlignItems(ui.Start).Gap(space5).PaddingEnd(space3).Children(func() {
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 						shortcutGroupStack(c, t, groups[:min(2, len(groups))], 14)
 					})

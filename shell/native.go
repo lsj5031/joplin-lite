@@ -1617,7 +1617,7 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 		if orig := a.conflictOriginal; orig != nil {
 			ui.Row(c).Width(520).Gap(space3).AlignItems(ui.Stretch).Children(func() {
 				conflictCard := func(heading string, headingColor ui.Color, titleText, bodyText, key string) {
-					ui.Column(c).Width(255).Shrink(0).Padding(10, space3).Gap(6).
+					ui.Column(c).Width(255).Shrink(0).Padding(space2, space3).Gap(space2).
 						Background(paperSunken).Border(1, hairline).Radius(radiusControl).Children(func() {
 						ui.Text(c, heading).FontSize(sizeSmall).Bold().TextColor(headingColor)
 						name := strings.TrimSpace(titleText)
@@ -1631,7 +1631,7 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 						}
 						ui.Scroll(c.Key(key)).MaxHeight(130).Children(func() {
 							ui.Text(c, preview).Font(fontMono).FontSize(sizeMonoSm).
-								LineHeight(1.45).TextColor(inkSoft).MaxWidth(225)
+								FixedLineHeight(gridLineHeight(sizeMonoSm)).TextColor(inkSoft).MaxWidth(225)
 						})
 					})
 				}
@@ -1641,7 +1641,7 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, conflictDiffSummary(a.body, orig.Body)).
 				Font(fontMono).FontSize(sizeMonoSm).TextColor(inkSoft)
 		} else {
-			ui.Column(c).Width(420).Padding(10, space3).Gap(space1).
+			ui.Column(c).Width(420).Padding(space2, space3).Gap(space1).
 				Background(paperSunken).Border(1, hairline).Radius(radiusControl).Children(func() {
 				ui.Text(c, "Original note not on this device").FontSize(sizeSmall).Bold().TextColor(amberInk)
 				ui.Text(c, "Keeping this version turns the conflict copy into a regular note in place.").
@@ -2496,7 +2496,7 @@ func (a *nativeApp) disconnectDropbox() {
 // the closed control always reads the choice.
 func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 	sel := ui.SelectBase(c.Key("settings-target"), &a.settings.Target)
-	trigger := sel.Trigger.Height(32).Padding(space1, 10).Gap(space2).Width(454).
+	trigger := sel.Trigger.Height(32).Padding(space2, space3).Gap(space2).Width(454).
 		AlignItems(ui.Center).Label("Sync target").Background(paperRaised).Radius(radiusControl)
 	if sel.Open() || sel.Trigger.Focused() {
 		trigger.Border(1, outlineControl)
@@ -2509,10 +2509,10 @@ func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 		iconOnCap(c, iconChevronDown, 12, inkSoft)
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Padding(space1).Gap(2).Width(454).Background(paperRaised).
+		panel.Padding(space1).Gap(space1).Width(454).Background(paperRaised).
 			Border(1, hairlineStrong).Radius(radiusControl).Shadow(0, 10, 30, 0, shadowPopover)
 		for _, target := range allSyncTargets() {
-			item := sel.Item(target).Height(30).Padding(space1, 10).Radius(radiusControl).
+			item := sel.Item(target).Height(30).Padding(space2, space3).Radius(radiusControl).
 				Gap(8).AlignItems(ui.Center).Label(targetChoiceLabel(target))
 			if item.Highlighted() {
 				item.Background(violet.Alpha(0.16))
@@ -2573,7 +2573,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		ui.Scroll(c.Key("settings-fields")).Width(480).Shrink(1).Children(func() {
 			ui.Column(c).Gap(space2).Shrink(0).Children(func() {
 				// Group 1: Appearance, with each track named above it.
-				settingsCard(c, 6, func() {
+				settingsCard(c, space2, func() {
 					ui.Text(c, "Appearance").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
 					appearancePick := 0
 					if a.settings.Dark {
@@ -2588,7 +2588,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 
 				// Group 2: Synchronization on its own, so its target is not read
 				// as a third appearance choice.
-				syncCard := settingsCard(c, 6, func() {
+				syncCard := settingsCard(c, space2, func() {
 					// The switch shares the heading's line and sits above every
 					// field it reveals, so a password typed below is never covered
 					// by the hand that typed it.
@@ -2692,7 +2692,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				// Encryption only matters once items leave this device; a local-only
 				// vault should not be asked for a master password.
 				if a.settings.Target != targetOff {
-					settingsCard(c, 5, func() {
+					settingsCard(c, space1, func() {
 						ui.Text(c, "Master password (E2EE)").FontSize(scaledText(c, 12)).Bold()
 						master := ui.TextInput(c.Key("settings-e2ee"), &a.settings.MasterPassword).
 							Placeholder("Leave empty when E2EE is off").
@@ -2706,7 +2706,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				}
 
 				// Group 3: Web Clipper Token
-				settingsCard(c, 5, func() {
+				settingsCard(c, space1, func() {
 					ui.Text(c, "Clipper token").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
 					settingsFieldRow(c, func() {
 						// One row, as wide as every other field on the page, with the

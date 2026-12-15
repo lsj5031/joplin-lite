@@ -42,7 +42,8 @@ var (
 	// outlineControl is the edge a control draws: at least 3:1 against the
 	// surface it sits on, in both palettes. Separators stay on the quiet
 	// hairline; a field or a button edge is not decoration.
-	outlineControl = ui.Hex("#748569")
+	outlineControl      = ui.Hex("#748569")
+	outlineControlHover = ui.Hex("#64745D")
 
 	// The card edges and the tints that used to be written inline.
 	edgeRail   = ui.RGBA(15, 29, 20, 0.06)    // rail card edge, light
@@ -50,8 +51,8 @@ var (
 	edgeEditor = ui.RGBA(15, 29, 20, 0.08)    // editor card edge, light
 	fieldFill  = paperRaised.Alpha(0.24)      // search field fill, light
 	fieldEdge  = ui.RGBA(15, 29, 20, 0.13)    // search field edge, light
-	tintHover  = ui.RGBA(255, 255, 255, 0.07) // hover fill, dark
-	tintChosen = ui.RGBA(255, 255, 255, 0.05) // chosen fill, dark
+	tintHover  = ui.RGBA(232, 236, 223, 0.07) // hover fill, dark
+	tintChosen = ui.RGBA(232, 236, 223, 0.05) // chosen fill, dark
 
 	navyDeep = paperRaised
 	navyLine = hairline
@@ -90,8 +91,9 @@ func applyPalette(dark bool) {
 		hairline = ui.Hex("#364130")
 		hairlineStrong = ui.Hex("#67765C")
 		outlineControl = ui.Hex("#71826A")
-		fieldFill = ui.RGBA(255, 255, 255, 0.06)
-		fieldEdge = ui.RGBA(255, 255, 255, 0.14)
+		outlineControlHover = ui.Hex("#8F9D87")
+		fieldFill = ui.RGBA(232, 236, 223, 0.06)
+		fieldEdge = ui.RGBA(232, 236, 223, 0.14)
 		navyDeep = paperRaised
 		navyLine = hairline
 		navyText = inkSoft
@@ -119,6 +121,7 @@ func applyPalette(dark bool) {
 	hairline = ui.Hex("#DCE3D6")
 	hairlineStrong = ui.Hex("#A8B69F")
 	outlineControl = ui.Hex("#748569")
+	outlineControlHover = ui.Hex("#64745D")
 	fieldFill = paperRaised.Alpha(0.24)
 	fieldEdge = ui.RGBA(15, 29, 20, 0.13)
 	navyDeep = paperRaised
@@ -175,6 +178,7 @@ func applyDesignPreferences(c *ui.Context) {
 		hairline = hairline.Mix(inkNavy, 0.45)
 		hairlineStrong = hairlineStrong.Mix(inkNavy, 0.45)
 		outlineControl = outlineControl.Mix(inkNavy, 0.45)
+		outlineControlHover = outlineControlHover.Mix(inkNavy, 0.45)
 		navyLine, navyText = hairline, inkSoft
 	}
 }
@@ -185,6 +189,12 @@ func scaledText(c *ui.Context, size float32) float32 {
 		return size * scale
 	}
 	return size
+}
+
+// gridLineHeight returns a line height on the 4px grid and at least 1.4x
+// fontSize, so text rows keep their rhythm at every text scale.
+func gridLineHeight(fontSize float32) float32 {
+	return float32(math.Ceil(float64(fontSize*1.4)/4) * 4)
 }
 
 // The spacing rhythm: every fixed distance is a multiple of 4. Padding, gaps
@@ -295,6 +305,7 @@ func designTheme() *ui.Theme {
 	t.SurfaceHover = paperSunken
 	t.SurfacePressed = hairline
 	t.Border = outlineControl
+	t.BorderHover = outlineControlHover
 	t.Text = inkNavy
 	t.TextMuted = inkSoft
 	t.Accent = violet
@@ -529,7 +540,7 @@ func editorCard(p ui.Element) ui.Element {
 	if darkPalette {
 		return p.Border(1, hairline).
 			BorderLinearGradient(ui.LinearGradient{
-				From:  ui.Hex("#FFFFFF").Alpha(0.09),
+				From:  inkNavy.Alpha(0.09),
 				To:    hairline.Alpha(0.85),
 				Angle: 180,
 			}).
@@ -623,7 +634,7 @@ func listEdgeFade(c *ui.Context, key string, background ui.Color) ui.Element {
 
 // contextPill shows the notebook or tags in the editor header with a tonal hover fill.
 func contextPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
-	btn := ui.ButtonBase(c.Key(key)).MinHeight(26).Padding(space1, space2).Gap(5).
+	btn := ui.ButtonBase(c.Key(key)).MinHeight(26).Padding(space1, space2).Gap(space1).
 		Radius(radiusControl).AlignItems(ui.Center).Label(label).Tooltip(tip)
 	base := ui.Color{}
 	if btn.Hovered() || btn.Pressed() {
@@ -698,24 +709,24 @@ func chosenPill(row ui.Element, chosen, strong, hovered, pressed bool) ui.Elemen
 		if hovered {
 			base = inkNavy.Alpha(0.10)
 			if darkPalette {
-				base = ui.RGBA(255, 255, 255, 0.09)
+				base = ui.RGBA(232, 236, 223, 0.09)
 			}
 		}
 		if pressed {
 			base = inkNavy.Alpha(0.13)
 			if darkPalette {
-				base = ui.RGBA(255, 255, 255, 0.12)
+				base = ui.RGBA(232, 236, 223, 0.12)
 			}
 		}
 	} else if pressed {
 		if darkPalette {
-			base = ui.RGBA(255, 255, 255, 0.10)
+			base = ui.RGBA(232, 236, 223, 0.10)
 		} else {
 			base = ui.RGBA(15, 29, 20, 0.10)
 		}
 	} else if hovered {
 		if darkPalette {
-			base = ui.RGBA(255, 255, 255, 0.06)
+			base = ui.RGBA(232, 236, 223, 0.06)
 		} else {
 			base = ui.RGBA(15, 29, 20, 0.055)
 		}
@@ -735,7 +746,7 @@ func chosenPill(row ui.Element, chosen, strong, hovered, pressed bool) ui.Elemen
 func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ...string) bool {
 	parts := ui.SegmentedBase(c.Key("seg-track:"+groupLabel), selected, len(labels))
 	track := parts.Track.FillWidth().Wrap().AlignItems(ui.Stretch).
-		Padding(3).Gap(space1).Radius(radiusControl+2).
+		Padding(space1).Gap(space1).Radius(radiusControl+2).
 		Background(paperSunken).Border(1, hairline).Label(groupLabel)
 	track.Children(func() {
 		for i, text := range labels {
@@ -746,7 +757,7 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 				Grow(1).
 				Justify(ui.Center).
 				AlignItems(ui.Center).
-				Padding(5, 10).
+				Padding(space2, space3).
 				Radius(radiusControl)
 			target := ui.Color{}
 			ink := inkSoft
@@ -797,7 +808,7 @@ func settingsCard(c *ui.Context, gap float32, fn func()) ui.Element {
 // the field needs the whole line, so no button is squeezed and no value loses
 // room to them. With no actions, the field has the row.
 func settingsFieldRow(c *ui.Context, field, actions func()) ui.Element {
-	row := ui.Row(c).Width(settingsCardContent).Gap(space2).GapY(6).Wrap().AlignItems(ui.Center)
+	row := ui.Row(c).Width(settingsCardContent).Gap(space2).GapY(space2).Wrap().AlignItems(ui.Center)
 	row.Children(func() {
 		field()
 		if actions != nil {
