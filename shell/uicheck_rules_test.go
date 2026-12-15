@@ -113,6 +113,123 @@ func TestUIIconTextRuleMeasuresInk(t *testing.T) {
 	}
 }
 
+// TestUIStateRulesIgnoreBackgroundDecoys proves the Round 6 state rules read
+// their dialog and control semantics, not any matching text in the workspace.
+func TestUIStateRulesIgnoreBackgroundDecoys(t *testing.T) {
+	base := func(view string, nodes []uiNode) uiTree {
+		return uiTree{View: view, Size: "1280x800", Theme: "light", Width: 1280, Height: 800, Nodes: nodes}
+	}
+	count := func(res uiRuleResult, rule string) int {
+		n := 0
+		for _, f := range res.Findings {
+			if f.Rule == rule {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Decoy copy outside the delete dialog must not satisfy permanence.
+	tree := base("delete-confirm", []uiNode{
+		{ID: 1, Role: "auto", X: 0, Y: 0, W: 1280, H: 800, Overlay: true, Siblings: 1},
+		{ID: 2, Parent: 1, Role: "dialog", Overlay: true, Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, X: 400, Y: 250, W: 400, H: 200, Siblings: 1},
+		{ID: 3, Parent: 2, Role: "text", Overlay: true, Text: "Delete note?", X: 420, Y: 270, W: 200, H: 20, Siblings: 1},
+		{ID: 4, Role: "text", Text: "cannot be undone attachments", X: 20, Y: 700, W: 300, H: 20, Siblings: 1},
+	})
+	var res uiRuleResult
+	stateConfirmPermanence(&res, tree)
+	if got := count(res, "state/confirm-permanence"); got != 2 {
+		t.Fatalf("delete rule accepted background decoy: findings=%d, want 2", got)
+	}
+	tree.Nodes[2].Text = "Delete note? Attachments used only by this note are deleted too. There is no trash, so this cannot be undone."
+	res = uiRuleResult{}
+	stateConfirmPermanence(&res, tree)
+	if got := count(res, "state/confirm-permanence"); got != 0 {
+		t.Fatalf("delete rule did not accept dialog copy: %v", res.Findings)
+	}
+
+	// Plain text saying Details is not a footer action.
+	footer := base("error-footer", []uiNode{
+		{ID: 1, Role: "auto", X: 0, Y: 0, W: 1280, H: 800, Siblings: 1},
+		{ID: 2, Parent: 1, Role: "text", Text: "Details…", X: 20, Y: 760, W: 70, H: 20, Siblings: 1},
+	})
+	res = uiRuleResult{}
+	stateErrorDetails(&res, footer)
+	if got := count(res, "state/error-details"); got != 1 {
+		t.Fatalf("footer rule accepted plain Details text: findings=%d, want 1", got)
+	}
+	footer.Nodes = append(footer.Nodes, uiNode{ID: 3, Parent: 1, Role: "auto", Label: "Details…", Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, X: 193, Y: 760, W: 70, H: 28, Siblings: 1})
+	res = uiRuleResult{}
+	stateErrorDetails(&res, footer)
+	if got := count(res, "state/error-details"); got != 0 {
+		t.Fatalf("footer rule rejected a Details control: %v", res.Findings)
+	}
+
+	// The sync dialog needs the cause and real actions inside its panel.
+	details := base("sync-error-details", []uiNode{
+		{ID: 1, Role: "auto", X: 0, Y: 0, W: 1280, H: 800, Overlay: true, Siblings: 1},
+		{ID: 2, Parent: 1, Role: "dialog", Overlay: true, Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, X: 400, Y: 300, W: 400, H: 160, Siblings: 1},
+		{ID: 3, Parent: 2, Role: "text", Overlay: true, Text: "permission denied Try again Open settings", X: 420, Y: 320, W: 200, H: 20, Siblings: 1},
+	})
+	res = uiRuleResult{}
+	stateErrorDetails(&res, details)
+	if got := count(res, "state/error-details"); got != 2 {
+		t.Fatalf("details rule accepted plain action text: findings=%d, want 2", got)
+	}
+	details.Nodes = append(details.Nodes,
+		uiNode{ID: 4, Parent: 2, Role: "auto", Overlay: true, Label: "Try again", Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, X: 500, Y: 390, W: 90, H: 33, Siblings: 2},
+		uiNode{ID: 5, Parent: 2, Role: "auto", Overlay: true, Label: "Open settings", Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, X: 600, Y: 390, W: 110, H: 33, Siblings: 2},
+	)
+	// Remove the combined text so the cause is not hidden in an action label.
+	details.Nodes = append(details.Nodes, uiNode{ID: 6, Parent: 2, Role: "text", Overlay: true, Text: "permission denied", X: 420, Y: 350, W: 200, H: 20, Siblings: 2})
+	details.Nodes[2].Text = "Sync failed"
+	res = uiRuleResult{}
+	stateErrorDetails(&res, details)
+	if got := count(res, "state/error-details"); got != 0 {
+		t.Fatalf("details rule rejected dialog cause and actions: %v", res.Findings)
+	}
+
+	// Only two side-by-side scroll boxes inside the conflict dialog count.
+	conflict := base("conflict-dialog", []uiNode{
+		{ID: 1, Role: "auto", X: 0, Y: 0, W: 1280, H: 800, Overlay: true, Siblings: 1},
+		{ID: 2, Parent: 1, Role: "dialog", Overlay: true, Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, X: 300, Y: 150, W: 600, H: 500, Siblings: 1},
+		{ID: 3, Role: "auto", Scroll: true, X: 10, Y: 10, W: 240, H: 300, Siblings: 1},
+		{ID: 4, Role: "auto", Scroll: true, X: 280, Y: 10, W: 240, H: 300, Siblings: 1},
+	})
+	res = uiRuleResult{}
+	stateConflictPreview(&res, conflict)
+	if got := count(res, "layout/conflict-preview"); got != 1 {
+		t.Fatalf("conflict rule counted scroll boxes outside the dialog: findings=%d, want 1", got)
+	}
+	conflict.Nodes = append(conflict.Nodes,
+		uiNode{ID: 5, Parent: 2, Role: "auto", Overlay: true, Scroll: true, X: 330, Y: 230, W: 240, H: 300, Siblings: 2},
+		uiNode{ID: 6, Parent: 2, Role: "auto", Overlay: true, Scroll: true, X: 590, Y: 230, W: 240, H: 300, Siblings: 2},
+	)
+	res = uiRuleResult{}
+	stateConflictPreview(&res, conflict)
+	if got := count(res, "layout/conflict-preview"); got != 0 {
+		t.Fatalf("conflict rule rejected two dialog previews: %v", res.Findings)
+	}
+
+	// A toast over a footer control fails; the same toast lifted clear passes.
+	toast := base("toast", []uiNode{
+		{ID: 1, Role: "auto", Key: "list-column", X: 0, Y: 0, W: 1280, H: 800, Siblings: 1},
+		{ID: 2, Parent: 1, Role: "auto", Label: "Set up sync", Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, X: 570, Y: 755, W: 100, H: 28, Siblings: 2},
+		{ID: 3, Parent: 1, Role: "status", Overlay: true, Background: "#344238", X: 550, Y: 743, W: 160, H: 33, Siblings: 1},
+	})
+	res = uiRuleResult{}
+	layoutToastClearance(&res, toast)
+	if got := count(res, "layout/toast-clearance"); got != 1 {
+		t.Fatalf("toast rule missed a covering toast: findings=%d, want 1", got)
+	}
+	toast.Nodes[2].Y = 700
+	res = uiRuleResult{}
+	layoutToastClearance(&res, toast)
+	if got := count(res, "layout/toast-clearance"); got != 0 {
+		t.Fatalf("toast rule rejected a clear toast: %v", res.Findings)
+	}
+}
+
 func uiSeverityOf(rule string) string {
 	for _, r := range uiRules {
 		if r.ID == rule {

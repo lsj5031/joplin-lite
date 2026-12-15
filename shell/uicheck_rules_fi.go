@@ -433,14 +433,42 @@ func stateErrorPlace(res *uiRuleResult, t uiTree) {
 	capW.flush()
 }
 
+// uiInDialog reports whether a node sits inside a visible dialog panel. Rules
+// that assert dialog copy or controls use it, so matching background text or
+// an unrelated control cannot make the rule pass.
+func uiInDialog(nodes []uiNode, idx map[uint64]int, n uiNode) bool {
+	if !n.Overlay {
+		return false
+	}
+	for cur := n; ; {
+		if cur.Role == "dialog" && uiShown(cur) {
+			return true
+		}
+		p, ok := idx[cur.Parent]
+		if !ok || p == idx[cur.ID] {
+			return false
+		}
+		cur = nodes[p]
+	}
+}
+
+// uiControlBox reports whether a node is drawn as a bordered control button,
+// not a dialog panel or another large surface.
+func uiControlBox(n uiNode) bool {
+	return n.Role != "dialog" && n.Background != "" &&
+		n.Border[0]+n.Border[1]+n.Border[2]+n.Border[3] > 0 &&
+		n.W >= 24 && n.H >= 24 && n.H <= 48 && !n.Disabled
+}
+
 // stateConfirmPermanence: a delete confirmation must say that deletion cannot
-// be undone and that attachments go with the note. The check reads the
-// delete-confirm screen's visible dialog copy.
+// be undone and that attachments go with the note. The check reads only the
+// visible dialog copy, not text elsewhere in the workspace.
 func stateConfirmPermanence(res *uiRuleResult, t uiTree) {
 	var capW = newCapWriter(res, t, "state/confirm-permanence")
+	idx := uiIndex(t.Nodes)
 	var all strings.Builder
 	for _, n := range t.Nodes {
-		if uiShown(n) && uiText(n) {
+		if uiShown(n) && uiText(n) && uiInDialog(t.Nodes, idx, n) {
 			all.WriteString(n.Text)
 			all.WriteString("\n")
 		}
@@ -455,13 +483,14 @@ func stateConfirmPermanence(res *uiRuleResult, t uiTree) {
 	capW.flush()
 }
 
-// stateErrorDetails: the footer error offers Details, and the dialog names the
-// cause and the next action (Try again and Open settings).
+// stateErrorDetails: the footer error offers a Details button, and the dialog
+// names the cause and offers the next actions inside its own panel.
 func stateErrorDetails(res *uiRuleResult, t uiTree) {
 	var capW = newCapWriter(res, t, "state/error-details")
-	hasText := func(want string) bool {
+	idx := uiIndex(t.Nodes)
+	hasDialogText := func(want string) bool {
 		for _, n := range t.Nodes {
-			if !uiShown(n) {
+			if !uiShown(n) || !uiInDialog(t.Nodes, idx, n) {
 				continue
 			}
 			if strings.Contains(n.Text, want) || strings.Contains(n.Label, want) {
@@ -470,10 +499,37 @@ func stateErrorDetails(res *uiRuleResult, t uiTree) {
 		}
 		return false
 	}
+	hasDialogAction := func(want string) bool {
+		for _, n := range t.Nodes {
+			if !uiShown(n) || !uiInDialog(t.Nodes, idx, n) {
+				continue
+			}
+			if !strings.Contains(n.Text, want) && !strings.Contains(n.Label, want) {
+				continue
+			}
+			for p := n; ; {
+				if uiControlBox(p) {
+					return true
+				}
+				next, ok := idx[p.Parent]
+				if !ok || next == idx[p.ID] || !uiInDialog(t.Nodes, idx, p) {
+					break
+				}
+				p = t.Nodes[next]
+				if p.Role == "dialog" {
+					break
+				}
+			}
+		}
+		return false
+	}
 	if t.View == "error-footer" {
 		clickable := false
 		for _, n := range t.Nodes {
-			if uiShown(n) && (strings.Contains(n.Text, "Details") || strings.Contains(n.Label, "Details")) {
+			if !uiShown(n) || n.Overlay {
+				continue
+			}
+			if strings.Contains(n.Text+" "+n.Label, "Details") && uiControlBox(n) {
 				clickable = true
 				break
 			}
@@ -483,31 +539,86 @@ func stateErrorDetails(res *uiRuleResult, t uiTree) {
 		}
 	}
 	if t.View == "sync-error-details" {
-		for _, want := range []string{"permission denied", "Try again", "Open settings"} {
-			if !hasText(want) {
-				capW.add("sync details", "missing "+want, "show the cause and the next action")
+		if !hasDialogText("permission denied") {
+			capW.add("sync details", "cause not shown in dialog", "show the cause and the next action")
+		}
+		for _, want := range []string{"Try again", "Open settings"} {
+			if !hasDialogAction(want) {
+				capW.add("sync details", "no "+want+" action in dialog", "show the cause and the next action")
 			}
 		}
 	}
 	capW.flush()
 }
 
-// stateConflictPreview: both side-by-side preview boxes are at least 200 DIPs
-// high, so a conflict body is not clipped mid-line.
+// stateConflictPreview: both side-by-side preview boxes inside the conflict
+// dialog are at least 200 DIPs high, so a conflict body is not clipped
+// mid-line. Unrelated scroll areas elsewhere in the workspace do not count.
 func stateConflictPreview(res *uiRuleResult, t uiTree) {
+	idx := uiIndex(t.Nodes)
 	count := 0
+	var xs []float32
 	for _, n := range t.Nodes {
-		if !n.Scroll || !uiShown(n) || n.W < 200 {
+		if !n.Scroll || !uiShown(n) || n.W < 200 || n.H < 200 || !uiInDialog(t.Nodes, idx, n) {
 			continue
 		}
-		if n.H >= 200 {
+		sep := true
+		for _, x := range xs {
+			if uiNear(x, n.X, 24) {
+				sep = false
+				break
+			}
+		}
+		if sep {
+			xs = append(xs, n.X)
 			count++
 		}
 	}
 	if count < 2 {
 		uiAdd(res, t, "layout/conflict-preview", "conflict previews",
-			fmt.Sprintf("%d boxes at least 200 DIPs high", count), "two previews at least 200 DIPs high")
+			fmt.Sprintf("%d boxes at least 200 DIPs high", count), "two side-by-side previews at least 200 DIPs high")
 	}
+}
+
+// uiInListChrome reports whether a node belongs to the fixed note-list chrome
+// (its toolbar or sync footer), where a transient toast must not cover a
+// control. Editor content can scroll under a toast.
+func uiInListChrome(nodes []uiNode, idx map[uint64]int, n uiNode) bool {
+	if strings.HasPrefix(n.Key, "top-") || strings.HasPrefix(n.Key, "narrow-") {
+		return true
+	}
+	for cur := n; ; {
+		if cur.Key == "notes-pane" || cur.Key == "list-column" {
+			return true
+		}
+		p, ok := idx[cur.Parent]
+		if !ok || p == idx[cur.ID] {
+			return false
+		}
+		cur = nodes[p]
+	}
+}
+
+// layoutToastClearance: a transient toast sits over the workspace, never over
+// a fixed list-chrome control such as the sync footer button.
+func layoutToastClearance(res *uiRuleResult, t uiTree) {
+	var capW = newCapWriter(res, t, "layout/toast-clearance")
+	idx := uiIndex(t.Nodes)
+	for _, n := range t.Nodes {
+		if n.Role != "status" || !n.Overlay || !uiShown(n) || n.W <= 0 || n.H <= 0 {
+			continue
+		}
+		for _, m := range t.Nodes {
+			if m.Overlay || !uiShown(m) || !uiControlBox(m) || !uiInListChrome(t.Nodes, idx, m) {
+				continue
+			}
+			if area := uiOverlapArea(n, m); area > 0 {
+				capW.add(uiName(m), fmt.Sprintf("toast overlaps control by %s DIPs", uiFmt(area)),
+					"a toast clears controls")
+			}
+		}
+	}
+	capW.flush()
 }
 
 // --- H. Motion and feedback -------------------------------------------------
@@ -819,6 +930,7 @@ func runUIRulesFI(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		layoutOverlap(res, t)
 		layoutSpill(res, t)
 		layoutEdge(res, t)
+		layoutToastClearance(res, t)
 		layoutEmptyState(res, t, kids)
 		copySentenceCase(res, t)
 		copyPlural(res, t)

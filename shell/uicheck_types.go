@@ -410,6 +410,7 @@ var uiRules = []uiRule{
 	{"layout/text-scale", "W", "it does"},
 	{"layout/shadow-clip", "E", "a shadow reaches outside its clipping ancestor or the window"},
 	{"layout/conflict-preview", "E", "a side-by-side preview box under 200 DIPs"},
+	{"layout/toast-clearance", "E", "a toast covers a control"},
 
 	{"state/interactive-full", "E", "any missing"},
 	{"state/focus-visible", "E", "focus paints nothing"},

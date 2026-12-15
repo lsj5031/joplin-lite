@@ -448,6 +448,17 @@ var uiStates = []uiState{
 		app.confirmDelete = true
 		tt.Frame()
 	}},
+	{name: "toast", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, long := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(long.ID)
+		app.editing = false
+		app.pendingToasts = []ui.Toast{{ID: "toast-state", Title: "Deleted “Second note”", Timeout: -1}}
+		tt.Frame()
+	}},
 	{name: "error-footer", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
 		seedCaptures(t, svc)
 		app.reloadNotebooks()
