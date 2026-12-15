@@ -182,3 +182,26 @@ func TestParseLeadingRuleIsNotFrontMatter(t *testing.T) {
 		t.Fatalf("title = %q, want the file name", doc.Title)
 	}
 }
+
+func TestHorizontalRulesPreserveProseWithColons(t *testing.T) {
+	for _, block := range []string{
+		"# Meeting notes\n\nCall at 09:30.\nKeep this paragraph.",
+		"Reminder: call home",
+		"title: Meeting\nKeep this paragraph.",
+		"https://example.org",
+		"- title: A list item",
+	} {
+		text := "---\n" + block + "\n---\nConclusion"
+		if doc := Parse("report.md", []byte(text)); doc.Title != "report" || doc.Body != text {
+			t.Errorf("changed Markdown %q: %+v", text, doc)
+		}
+	}
+}
+
+func TestParseYAMLMapping(t *testing.T) {
+	text := "---\nTitle: 'Call: 09:30' # comment\ntags: [Yes, 001]\nextra:\n  title: Nested\n---\nConclusion"
+	doc := Parse("report.md", []byte(text))
+	if doc.Title != "Call: 09:30" || doc.Body != "Conclusion" || !reflect.DeepEqual(doc.Tags, []string{"Yes", "001"}) {
+		t.Fatalf("YAML mapping: %+v", doc)
+	}
+}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -49,18 +48,6 @@ func historyPreview(h *models.NoteHistory) string {
 	return clip(text, 60)
 }
 
-// snapshotNote keeps the version a change is about to replace. A failure is
-// logged rather than shown: history is a safety net, so it must never block
-// the save it protects.
-func (a *nativeApp) snapshotNote(noteID, parentID, title, body, reason string) {
-	if a.db == nil || noteID == "" {
-		return
-	}
-	if err := a.db.SnapshotNote(noteID, parentID, title, body, reason); err != nil {
-		slog.Warn("note history snapshot failed", "note", noteID, "reason", reason, "err", err)
-	}
-}
-
 // openHistory saves the open note, then loads its snapshots newest first. The
 // save keeps the version it replaces, so the text on screen is the newest
 // state even when it was never written before. The note as it stands is
@@ -73,8 +60,7 @@ func (a *nativeApp) openHistory() {
 	a.historyOpen = true
 	a.historyPick = nil
 	a.historyErr = ""
-	a.historyBaseBody, a.historyBaseParent = a.note.Body, a.note.ParentID
-	a.historyBaseSet = true
+	a.historyBase = *a.note
 	a.loadHistory()
 }
 
@@ -88,7 +74,8 @@ func (a *nativeApp) historyChanged() bool {
 	if err != nil || cur == nil {
 		return true
 	}
-	return cur.Body != a.historyBaseBody || cur.ParentID != a.historyBaseParent
+	base := &a.historyBase
+	return cur.ID != base.ID || cur.Title != base.Title || cur.Body != base.Body || cur.ParentID != base.ParentID
 }
 
 // rebaseHistory takes the note as it stands now as the dialog's reference, so
@@ -98,8 +85,7 @@ func (a *nativeApp) rebaseHistory() {
 		return
 	}
 	if cur, err := a.db.GetNote(a.note.ID); err == nil && cur != nil {
-		a.historyBaseBody, a.historyBaseParent = cur.Body, cur.ParentID
-		a.historyBaseSet = true
+		a.historyBase = *cur
 	}
 	a.historyPick = nil
 	a.historyErr = ""
@@ -162,11 +148,10 @@ func (a *nativeApp) restoreHistory(h *models.NoteHistory) {
 	if a.note == nil || h == nil || h.NoteID != a.note.ID {
 		return
 	}
-	if !a.historyBaseSet {
+	if a.historyBase.ID == "" {
 		// Reached without the dialog: the note as it is now is the reference,
 		// because nothing can have changed since.
-		a.historyBaseBody, a.historyBaseParent = a.note.Body, a.note.ParentID
-		a.historyBaseSet = true
+		a.historyBase = *a.note
 	}
 	if a.historyChanged() {
 		a.historyErr = "This note changed since this dialog opened. Nothing was restored."
@@ -210,16 +195,9 @@ func (a *nativeApp) applyRestore(h *models.NoteHistory) {
 		a.historyOpen = false
 		return
 	}
-	// Checked again against the stored row: the dialog's own copy of the note
-	// can be older than the database.
-	if cur.Body != a.historyBaseBody || cur.ParentID != a.historyBaseParent {
-		a.historyErr = "This note changed since this dialog opened. Nothing was restored."
-		return
-	}
-	// A draft that a failed save left in the editor is not in the store, so
-	// keep it in history before the restore writes over it.
+	var draft *models.Note
 	if a.dirty && (a.body != cur.Body || a.title != cur.Title) {
-		a.snapshotNote(cur.ID, cur.ParentID, a.title, a.body, "draft")
+		draft = &models.Note{Title: a.title, Body: a.body}
 	}
 	n := *cur
 	n.Title, n.Body = h.Title, h.Body
@@ -230,14 +208,18 @@ func (a *nativeApp) applyRestore(h *models.NoteHistory) {
 			moved = true
 		}
 	}
-	if err := a.svc.RestoreNote(&n, "restore"); err != nil {
-		a.saveErr = err.Error()
+	if err := a.svc.RestoreNoteIfUnchanged(&n, &a.historyBase, draft); err != nil {
+		a.historyOpen = true
+		a.historyErr = err.Error()
 		return
+	}
+	// Include metadata changed while the restore was in flight.
+	if latest, err := a.db.GetNote(n.ID); err == nil && latest != nil {
+		n = *latest
 	}
 	a.note = &n
 	// What the person now sees is the reference for the next restore.
-	a.historyBaseBody, a.historyBaseParent = n.Body, n.ParentID
-	a.historyBaseSet = true
+	a.historyBase = n
 	a.title, a.body = n.Title, n.Body
 	a.dirty = false
 	a.savedAt = time.Now()
@@ -284,17 +266,20 @@ func (a *nativeApp) restoreDraftDialog(c *ui.Context, t *ui.Theme) {
 		return
 	}
 	question := restoreDraftMessage(a.draftName(), a.draftRestoreWhat)
-	if a.confirmDialog(c, "restore-draft", dangerTheme, &a.confirmRestoreDraft,
+	choice := a.confirmDialog(c, "restore-draft", dangerTheme, &a.confirmRestoreDraft,
 		"Replace the unsaved draft?",
 		question,
-		"Restore anyway") == 1 {
-		h := a.draftRestore
-		a.draftRestore = nil
+		"Restore anyway")
+	if choice != 0 && choice != 1 {
+		return
+	}
+	h := a.draftRestore
+	a.confirmRestoreDraft = false
+	a.draftRestore = nil
+	a.draftRestoreWhat = ""
+	if choice == 1 {
 		a.applyRestore(h)
 	} else {
-		// Cancel goes back to the versions, where the choice was made.
-		a.draftRestore = nil
-		a.draftRestoreWhat = ""
 		a.historyOpen = true
 	}
 }

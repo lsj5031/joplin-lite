@@ -712,32 +712,11 @@ outline), `color/token-only` (a blended border the rule cannot see),
 `target/macos-min` reported 104 findings, and all 104 were one control: the
 note-list splitter, drawn 8px wide against a 20px minimum.
 
-The splitter's column is now 20 wide with a -6 margin on each side, so the
-drawn gap is still 8 and neither pane moves by a pixel. The pointer takes the
-divider across 14 of the 20: the left 6 and the drawn 8. The right 6 is
-covered by the editor column, which is a later sibling and deeper in the tree,
-and MyGO's hit test picks the deeper node. `ZIndex` does not change that.
+The splitter has a 20px column with a -6px margin on each side. The gap
+stays 8px wide. MyGO includes the left edge of a rectangle and excludes
+its right edge. A pointer sweep of the list splitter at 1280×800 reached
+all 20 positions from x=302 through x=321. The old probe also tested
+x=322, the first pixel outside the splitter.
 
-So the toolkit cannot give a hit area larger than the drawn control when a
-deeper sibling overlaps it. Two options, both costed:
-
-- Draw the gap 20 wide. The hit area is the full 20, and every pane moves by
-  12px. Rejected: it is a visible change.
-- Keep 8 drawn and take the 14. No pixel moves, the rule still fails by 6px on
-  one side. This is what the code does.
-
-`target/hit-area` is the new rule: it hovers a control at its centre and 10px
-either side, in both directions, and a miss is a fault. It proves the hit
-region, not the drawn size. It reports 1, the splitter's right 6px.
-
-No other control is named by `target/macos-min`: the 104 were all this one
-splitter, 26 trees by 4 sizes and themes. Nothing else was left small, and
-nothing was grown that would make two targets overlap.
-
-Counts: `target/macos-min` 104 → 0, `target/hit-area` 0 → 1, E 8341 → 8238.
-
-Tried once more: the splitter drawn last, as an absolute 20px band over the gap,
-so it is the later sibling for its whole width. The band's `Left` offset was
-ignored and it landed on the gap's start, so the right 6px still lost to the
-editor column. `target/hit-area` fails on the splitter's right 6px because of
-the toolkit's hit test, and the fix costs a visible 12px pane move.
+The live check now probes all 20 positions on each axis. The layout and
+pointer tests both use the same 20px minimum.

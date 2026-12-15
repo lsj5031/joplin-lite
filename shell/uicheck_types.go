@@ -212,14 +212,13 @@ type uiMenuProbe struct {
 	EscapeCloses      bool
 }
 
-// uiHitProbe is a control hovered at its centre and 10px either side of it.
-// A hit region under 20px in either direction misses one of the three.
+// uiHitProbe records each pixel across the minimum 20px target on both axes.
 type uiHitProbe struct {
 	View  string
 	Key   string
 	W, H  float32
-	Hits  [3]bool // centre, left, right
-	HitsY [3]bool // centre, up, down
+	Hits  [20]bool
+	HitsY [20]bool
 }
 
 // uiOutsideProbe is a destructive confirm with a press outside it, then an

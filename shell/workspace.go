@@ -42,7 +42,10 @@ type paneWidths struct {
 }
 
 func (a *nativeApp) fitPanes(width float32) {
-	a.narrow = width < narrowWidth
+	if narrow := width < narrowWidth; narrow != a.narrow {
+		a.narrow = narrow
+		a.paletteEntries = nil
+	}
 	// The cards sit inside the window's own gap, and the gaps between them are
 	// the resize handles. Both are reserved before the widths split, so the
 	// editor's reading measure matches the card it is drawn in.
@@ -238,7 +241,10 @@ func (a *nativeApp) view(c *ui.Context) {
 	if a.confirmDialog(c, "delete-note", dangerTheme, &a.confirmDelete, "Delete note?",
 		"The note is removed from this device and the deletion is queued for the next sync.",
 		"Delete") == 1 {
-		a.deleteNote()
+		a.deleteCapturedNote()
+	}
+	if !a.confirmDelete {
+		a.deleteNoteID = ""
 	}
 
 	if a.confirmBulkDelete {
@@ -925,10 +931,14 @@ func (a *nativeApp) notebookOutline(c *ui.Context, t *ui.Theme) {
 	}
 }
 
+func (a *nativeApp) noteVisible() bool {
+	return a.note != nil && (!a.narrow || a.narrowEditor)
+}
+
 // startFind opens the note's find bar. With no note on screen it focuses the
 // vault search instead.
 func (a *nativeApp) startFind() {
-	if a.note == nil || (a.narrow && !a.narrowEditor) {
+	if !a.noteVisible() {
 		a.focusSearch = true
 		a.focusBody = false
 		return
@@ -1849,7 +1859,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		if m.Item("Delete note…").Chosen() {
 			*postListAction = func() {
 				selectNote()
-				a.confirmDelete = true
+				a.openDeleteNote(n.ID)
 			}
 		}
 	})
@@ -1932,7 +1942,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 				} else {
 					name = ui.Text(c, title).FontSize(sizeUI).LineHeight(1.25).SingleLine().Grow(1).MinWidth(0)
 				}
-				name.Tooltip(title)
+				name.Ellipsis("…").Tooltip(title)
 				if current {
 					name.TextColor(inkNavy)
 					if listFocused {
@@ -2423,7 +2433,9 @@ func (a *nativeApp) noteActionsMenu(c *ui.Context, t *ui.Theme) {
 	ui.Divider(c)
 	if menuItem(c, "note-action:delete", "Delete note…", false) {
 		a.noteMenuOpen = false
-		a.confirmDelete = true
+		if a.note != nil {
+			a.openDeleteNote(a.note.ID)
+		}
 	}
 }
 
@@ -2794,7 +2806,13 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 				// The list's overflow menu is a pointer target; this is its
 				// keyboard path, so sorting never needs a mouse.
 				key: "cmd:sort-notes", title: "Sort Notes By…", subtitle: "Note list", icon: iconSort,
-				run: func() { a.paletteOpen = false; a.sortOpen = true },
+				run: func() {
+					a.paletteOpen = false
+					if a.narrow {
+						a.narrowEditor = false
+					}
+					a.sortOpen = true
+				},
 			},
 			{
 				key: "cmd:shortcuts", title: "Keyboard Shortcuts", subtitle: "Help", shortcut: mod + "/", icon: iconHelp,
@@ -2812,7 +2830,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 		// Find needs a note to search, and it is one action under one name: an
 		// open note offers it, no note does not, and the vault search is the
 		// search box's own job.
-		if a.note != nil && match("Find in Note") {
+		if a.noteVisible() && match("Find in Note") {
 			entries = append(entries, paletteEntry{
 				key: "cmd:find", title: "Find in Note", subtitle: "This note", shortcut: mod + "F", icon: iconSearch,
 				run: func() { a.paletteOpen = false; a.startFind() },

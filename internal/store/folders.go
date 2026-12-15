@@ -235,12 +235,16 @@ func UpsertFolderTx(ex execer, f *models.Folder) error {
 // deleted_items first, so push removes the remote copy.
 func (db *DB) DeleteFolder(id string) error {
 	return db.writeTx(func(ex execer) error {
-		if err := recordDeletionTx(ex, id, models.TypeFolder); err != nil {
-			return err
-		}
-		if _, err := ex.Exec("DELETE FROM folders WHERE id = ?", id); err != nil {
-			return err
-		}
-		return recordItemChangeTx(ex, models.TypeFolder, id, 3)
+		return deleteFolderTx(ex, id)
 	})
+}
+
+func deleteFolderTx(ex execer, id string) error {
+	if err := recordDeletionTx(ex, id, models.TypeFolder); err != nil {
+		return err
+	}
+	if _, err := ex.Exec("DELETE FROM folders WHERE id = ?", id); err != nil {
+		return err
+	}
+	return recordItemChangeTx(ex, models.TypeFolder, id, 3)
 }

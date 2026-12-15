@@ -112,7 +112,7 @@ func (a *nativeApp) requestDelete() {
 		return
 	}
 	if a.note != nil {
-		a.confirmDelete = true
+		a.openDeleteNote(a.note.ID)
 	}
 }
 

@@ -1049,14 +1049,14 @@ type fakeDropbox struct {
 
 func (f *fakeDropbox) Token(context.Context) (*jsync.DropboxToken, error) { return f.token, nil }
 
-func (f *fakeDropbox) Connect(_ context.Context, key, secret string, open func(string)) (string, error) {
+func (f *fakeDropbox) Connect(_ context.Context, key, secret string, open func(string)) (*jsync.DropboxToken, string, error) {
 	f.key, f.secret = key, secret
 	f.url = "https://www.dropbox.com/oauth2/authorize?client_id=" + key
 	if open != nil {
 		open(f.url)
 	}
-	f.token = &jsync.DropboxToken{AccessToken: "fixture-access", RefreshToken: "fixture-refresh", AccountID: "dbid:fixture"}
-	return f.account, nil
+	token := &jsync.DropboxToken{AppKey: key, AccessToken: "fixture-access", RefreshToken: "fixture-refresh", AccountID: "dbid:fixture"}
+	return token, f.account, nil
 }
 
 func (f *fakeDropbox) Account(context.Context, *jsync.DropboxToken) (string, error) {
@@ -1068,7 +1068,7 @@ func (f *fakeDropbox) Disconnect(context.Context) error {
 	return nil
 }
 
-func (f *fakeDropbox) Restore(_ context.Context, token *jsync.DropboxToken) error {
+func (f *fakeDropbox) Store(_ context.Context, token *jsync.DropboxToken) error {
 	f.token = token
 	return nil
 }
@@ -1158,6 +1158,9 @@ func TestNativeSettingsDropbox(t *testing.T) {
 	}
 
 	// Reopening finds the stored token and the account it named.
+	if link.token == nil || link.token.AccountID != "dbid:fixture" || app.storedDropboxAccount(link.token) != "Ada Lovelace" {
+		t.Fatal("Save did not commit the token and matching name")
+	}
 	app.dropbox = &fakeDropbox{token: link.token, account: link.account}
 	click(t, tt, "Settings")
 	waitForText(t, tt, "Connected as Ada Lovelace")
@@ -1169,6 +1172,10 @@ func TestNativeSettingsDropbox(t *testing.T) {
 	}
 	if _, ok := tt.Find("Connect Dropbox"); !ok {
 		t.Fatalf("Disconnect did not bring Connect back: %v", tt.Texts())
+	}
+	click(t, tt, "Save settings")
+	if app.dropbox.(*fakeDropbox).token != nil || !dropboxDisconnected(app.db) || app.storedDropboxAccount(link.token) != "" {
+		t.Fatal("Save did not commit the disconnect")
 	}
 }
 

@@ -1,12 +1,13 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 
 	"github.com/lsj5031/joplin-lite/internal/config"
+	"github.com/lsj5031/joplin-lite/internal/s3"
 	"github.com/lsj5031/joplin-lite/internal/store"
 )
 
@@ -47,6 +48,7 @@ const (
 	settingS3Bucket       = "desktop.sync.8.path"
 	settingS3AccessKey    = "desktop.sync.8.accessKey"
 	settingS3SecretKey    = "desktop.sync.8.secretKey"
+	settingS3KeyHash      = "desktop.sync.8.accessKeyHash"
 	settingS3PathStyle    = "desktop.sync.8.forcePathStyle"
 	settingMasterPassword = "desktop.e2ee.master_password"
 	settingAPIToken       = "desktop.api.token"
@@ -224,12 +226,12 @@ func (s desktopSettings) save(db *store.DB) error {
 		settingAPIToken:       strings.TrimSpace(s.APIToken),
 		settingDark:           darkVal,
 	}
-	for key, value := range values {
-		if err := db.SetSetting(key, value); err != nil {
-			return fmt.Errorf("save %s: %w", key, err)
-		}
+	if s.Target == targetS3 {
+		// Detect a changed environment account without persisting its credentials.
+		key, _ := s3.ResolveCredentials(values[settingS3AccessKey], s.S3SecretKey)
+		values[settingS3KeyHash] = s3KeyHash(key)
 	}
-	return nil
+	return db.SetSettings(values)
 }
 
 // applyTo overlays the settings on a loaded config. The S3/Dropbox fields are
@@ -285,14 +287,11 @@ func (s desktopSettings) validate() error {
 			return fmt.Errorf("enter the Dropbox app key")
 		}
 	case targetS3:
-		// The driver takes the key pair from the environment when the fields
-		// are empty, and an empty endpoint means AWS's own, so the bucket is
-		// the only field that is always needed.
 		if strings.TrimSpace(s.S3Bucket) == "" {
 			return fmt.Errorf("enter the S3 bucket")
 		}
-		if (strings.TrimSpace(s.S3AccessKey) == "" || s.S3SecretKey == "") && !s3EnvCredentials() {
-			return fmt.Errorf("enter the S3 access key and secret key")
+		if err := validateS3Credentials(strings.TrimSpace(s.S3AccessKey), s.S3SecretKey, ""); err != nil {
+			return err
 		}
 	default:
 		return fmt.Errorf("sync target %d cannot be configured here", s.Target)
@@ -303,12 +302,22 @@ func (s desktopSettings) validate() error {
 	return nil
 }
 
-// s3EnvCredentials reports whether the environment holds the S3 key pair the
-// driver prefers over the dialog's fields.
-func s3EnvCredentials() bool {
-	key := os.Getenv("AWS_ACCESS_KEY_ID") != "" || os.Getenv("ACCESS_KEY_ID") != ""
-	secret := os.Getenv("AWS_SECRET_ACCESS_KEY") != "" || os.Getenv("SECRET_ACCESS_KEY") != ""
-	return key && secret
+func s3KeyHash(key string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
+}
+
+func validateS3Credentials(access, secret, savedHash string) error {
+	key, password := s3.ResolveCredentials(access, secret)
+	if strings.TrimSpace(key) == "" || strings.TrimSpace(password) == "" {
+		return fmt.Errorf("enter the S3 access key and secret key")
+	}
+	if access != "" && access != key {
+		return fmt.Errorf("the environment S3 access key conflicts with the configured key")
+	}
+	if savedHash != "" && savedHash != s3KeyHash(key) {
+		return fmt.Errorf("S3 access key changed; check the account and save Settings to resume sync")
+	}
+	return nil
 }
 
 // complete reports whether a stored overlay holds what its own target needs.
@@ -327,6 +336,8 @@ func (s desktopSettings) complete() bool {
 	case targetDropbox:
 		return strings.TrimSpace(s.DropboxAppKey) != ""
 	case targetS3:
+		// Credentials can disappear between launches. Keep this bucket selected
+		// so a missing key never activates the config file's unrelated target.
 		return strings.TrimSpace(s.S3Bucket) != ""
 	}
 	return false

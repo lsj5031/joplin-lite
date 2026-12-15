@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v2"
 )
 
 // Doc is one parsed Markdown file.
@@ -116,7 +118,7 @@ func Parse(name string, data []byte) Doc {
 
 	fields, body := splitFrontMatter(text)
 	doc := Doc{
-		Title:   clean(first(fields["title"])),
+		Title:   strings.TrimSpace(first(fields["title"])),
 		Tags:    tagList(fields["tags"]),
 		Created: parseStamp(first(fields["created"])),
 		Updated: parseStamp(first(fields["updated"])),
@@ -164,33 +166,38 @@ func splitFrontMatter(text string) (map[string][]string, string) {
 	return nil, text
 }
 
-// frontMatterFields reads the simple `key: value` form and the `key:` followed
-// by `- item` lines. Keys are lowercased; unknown keys are kept but the caller
-// reads only the four it knows.
+// Decode scalars as strings so YAML names like Yes and 001 retain their spelling.
+type fieldValues []string
+
+func (v *fieldValues) UnmarshalYAML(decode func(any) error) error {
+	var scalar string
+	if err := decode(&scalar); err == nil {
+		*v = fieldValues{scalar}
+		return nil
+	}
+	var list []string
+	if err := decode(&list); err == nil {
+		*v = list
+	}
+	// Nested metadata on unrelated keys is common and can be ignored.
+	return nil
+}
+
+// Require a complete YAML mapping with at least one supported field. Even
+// ordinary prose like "Reminder: call home" can be a valid YAML mapping.
 func frontMatterFields(lines []string) map[string][]string {
+	var raw map[string]fieldValues
+	if err := yaml.UnmarshalStrict([]byte(strings.Join(lines, "\n")), &raw); err != nil {
+		return nil
+	}
 	fields := make(map[string][]string)
-	key := ""
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-		if strings.HasPrefix(trimmed, "- ") || trimmed == "-" {
-			if key != "" {
-				fields[key] = append(fields[key], strings.TrimSpace(strings.TrimPrefix(trimmed, "-")))
+	for key, values := range raw {
+		key = strings.ToLower(key)
+		switch key {
+		case "title", "created", "updated", "tags":
+			if len(values) > 0 {
+				fields[key] = values
 			}
-			continue
-		}
-		i := strings.Index(trimmed, ":")
-		if i <= 0 {
-			key = ""
-			continue
-		}
-		key = strings.ToLower(strings.TrimSpace(trimmed[:i]))
-		if value := strings.TrimSpace(trimmed[i+1:]); value != "" {
-			fields[key] = append(fields[key], value)
-		} else {
-			fields[key] = nil
 		}
 	}
 	return fields

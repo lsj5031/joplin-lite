@@ -21,9 +21,6 @@ import (
 
 // Client wraps the AWS S3 client for Joplin-compatible object storage.
 // Supports official AWS S3 and S3-compatible storage (e.g. MinIO).
-// Credentials MUST be provided via environment variables:
-//   - AWS_ACCESS_KEY_ID or ACCESS_KEY_ID
-//   - AWS_SECRET_ACCESS_KEY or SECRET_ACCESS_KEY
 type Client struct {
 	client *s3.Client
 	bucket string
@@ -39,18 +36,21 @@ type Config struct {
 	SecretAccessKey string // overridden by env if set
 }
 
-// NewClient creates an S3 client suitable for AWS S3 and S3-compatible storage (MinIO, etc.).
-// Credentials follow Joplin config: env vars (AWS_ACCESS_KEY_ID / ACCESS_KEY_ID and secret) override
-// config; otherwise sync.8.username and sync.8.password from the Joplin config are used.
-func NewClient(ctx context.Context, cfg Config) (*Client, error) {
-	accessKey := cfg.AccessKeyID
+// ResolveCredentials applies environment overrides independently, so either
+// field can come from the profile while the other comes from the environment.
+func ResolveCredentials(accessKey, secretKey string) (string, string) {
 	if v := getEnvFirst("AWS_ACCESS_KEY_ID", "ACCESS_KEY_ID"); v != "" {
 		accessKey = v
 	}
-	secretKey := cfg.SecretAccessKey
 	if v := getEnvFirst("AWS_SECRET_ACCESS_KEY", "SECRET_ACCESS_KEY"); v != "" {
 		secretKey = v
 	}
+	return accessKey, secretKey
+}
+
+// NewClient creates an S3 client suitable for AWS S3 and S3-compatible storage.
+func NewClient(ctx context.Context, cfg Config) (*Client, error) {
+	accessKey, secretKey := ResolveCredentials(cfg.AccessKeyID, cfg.SecretAccessKey)
 	if accessKey == "" || secretKey == "" {
 		return nil, fmt.Errorf("S3 credentials required: set env vars or sync.8.username and sync.8.password in config")
 	}

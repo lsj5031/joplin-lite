@@ -210,6 +210,28 @@ func (db *DB) DeleteLocalItem(itemID string, itemType int) error {
 		itemType = resolved
 	}
 
+	if itemType == models.TypeNote {
+		return db.writeTx(func(ex execer) error {
+			if err := snapshotReplacedNoteTx(ex, itemID, nil, "sync"); err != nil {
+				return err
+			}
+			if _, err := ex.Exec("DELETE FROM sync_items WHERE item_id = ?", itemID); err != nil {
+				return err
+			}
+			if err := deleteNoteCharTx(ex, itemID); err != nil {
+				return err
+			}
+			if _, err := ex.Exec("DELETE FROM notes WHERE id = ?", itemID); err != nil {
+				return err
+			}
+			if err := clearNoteSwitchBaseline(ex, itemID); err != nil {
+				return err
+			}
+			_, err := ex.Exec("DELETE FROM item_raw WHERE id = ?", itemID)
+			return err
+		})
+	}
+
 	// Clear sync_items before the typed delete: the typed paths queue remote
 	// deletions based on sync_items rows, and a delete that came from the
 	// server must never echo back to it.
@@ -219,16 +241,6 @@ func (db *DB) DeleteLocalItem(itemID string, itemType int) error {
 
 	var err error
 	switch itemType {
-	case models.TypeNote:
-		err = db.writeTx(func(ex execer) error {
-			if err := deleteNoteCharTx(ex, itemID); err != nil {
-				return err
-			}
-			if _, err := ex.Exec("DELETE FROM notes WHERE id = ?", itemID); err != nil {
-				return err
-			}
-			return clearNoteSwitchBaseline(ex, itemID)
-		})
 	case models.TypeFolder:
 		_, err = db.Exec("DELETE FROM folders WHERE id = ?", itemID)
 	case models.TypeTag:

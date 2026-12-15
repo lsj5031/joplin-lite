@@ -62,26 +62,64 @@ func snapshotNoteTx(ex execer, noteID, parentID, title, body, reason string) err
 // the note row changes. Either both land or neither does, so a restore can
 // never lose the newer text and can never leave half a change behind.
 func (db *DB) RestoreNote(n *models.Note, reason string) error {
+	return db.restoreNote(n, reason, nil, nil)
+}
+
+// RestoreNoteIfUnchanged checks the dialog baseline and protects any unsaved
+// draft in the same transaction as the restore.
+func (db *DB) RestoreNoteIfUnchanged(n, base, draft *models.Note) error {
+	if base == nil {
+		return fmt.Errorf("missing history baseline")
+	}
+	return db.restoreNote(n, "restore", base, draft)
+}
+
+func (db *DB) restoreNote(n *models.Note, reason string, base, draft *models.Note) error {
 	if n == nil || n.ID == "" {
 		return fmt.Errorf("no note to restore into")
 	}
 	n.Title, n.Body = n.TitleBody()
-	n.UpdatedTime = time.Now().UnixMilli()
-	n.UserUpdatedTime = n.UpdatedTime
 	return db.writeTx(func(ex execer) error {
 		var curParent, curTitle, curBody string
-		err := ex.QueryRow(`SELECT parent_id, title, body FROM notes WHERE id = ?`, n.ID).
-			Scan(&curParent, &curTitle, &curBody)
+		var previous int64
+		err := ex.QueryRow(`SELECT parent_id, title, body, updated_time FROM notes WHERE id = ?`, n.ID).
+			Scan(&curParent, &curTitle, &curBody, &previous)
 		if err == sql.ErrNoRows {
 			return fmt.Errorf("note %s no longer exists on this device; nothing was restored", n.ID)
 		}
 		if err != nil {
 			return err
 		}
+		const changed = "This note changed since this dialog opened. Nothing was restored."
+		if base != nil && (base.ID != n.ID || base.Title != curTitle || base.Body != curBody || base.ParentID != curParent) {
+			return fmt.Errorf(changed)
+		}
+		if draft != nil {
+			if err := snapshotNoteTx(ex, n.ID, curParent, draft.Title, draft.Body, "draft"); err != nil {
+				return fmt.Errorf("could not keep the unsaved draft in history: %w", err)
+			}
+		}
 		if err := snapshotNoteTx(ex, n.ID, curParent, curTitle, curBody, reason); err != nil {
 			return err
 		}
-		return updateNoteTx(ex, n)
+		n.UpdatedTime = max(time.Now().UnixMilli(), previous+1)
+		n.UserUpdatedTime = n.UpdatedTime
+		// Restore only fields history owns. Other metadata may have changed.
+		result, err := ex.Exec(`UPDATE notes SET parent_id=?, title=?, body=?, updated_time=?, user_updated_time=?
+			WHERE id=? AND parent_id=? AND title=? AND body=?`,
+			n.ParentID, n.Title, n.Body, n.UpdatedTime, n.UserUpdatedTime, n.ID, curParent, curTitle, curBody)
+		if err != nil {
+			return err
+		}
+		if count, err := result.RowsAffected(); err != nil {
+			return err
+		} else if count != 1 {
+			return fmt.Errorf(changed)
+		}
+		if err := indexNoteCharTx(ex, n.ID, n.Title, n.Body); err != nil {
+			return err
+		}
+		return recordItemChangeTx(ex, models.TypeNote, n.ID, 2)
 	})
 }
 

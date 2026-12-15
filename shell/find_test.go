@@ -172,3 +172,32 @@ func TestPreviewFindUsesRewrittenOffsets(t *testing.T) {
 		t.Fatal("the fixture does not exercise a later chunk")
 	}
 }
+
+func TestNarrowPaletteTargetsVisiblePane(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	n := addTestNote(t, service.New(db), "", "Open note", "body")
+	app.reloadNotes()
+	app.showNote(n.ID)
+	app.narrowEditor = true
+	tt := ui.NewTester(app.view, 840, 720)
+	tt.Frame()
+	app.openPalette()
+	app.paletteQuery = "Sort Notes By"
+	tt.Frame()
+	tt.Advance(240 * time.Millisecond)
+	tt.Frame()
+	click(t, tt, "Sort Notes By…")
+	tt.Advance(240 * time.Millisecond)
+	tt.Frame()
+	if app.narrowEditor || !tt.HasText("Title A-Z") {
+		t.Fatalf("sorting did not reveal the note list menu: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	app.openPalette()
+	app.paletteQuery = "Find in Note"
+	tt.Frame()
+	if tt.HasText("Find in Note") {
+		t.Fatal("a hidden editor offered Find in Note")
+	}
+}

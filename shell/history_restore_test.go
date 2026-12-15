@@ -102,8 +102,6 @@ func TestRestorePutsTheNoteBackInItsNotebook(t *testing.T) {
 	note := addTestNote(t, svc, from.ID, "Plan", "old body")
 	openInEditor(app, note)
 
-	// Move it the way the app does: keep the version it leaves behind.
-	app.snapshotNote(note.ID, from.ID, note.Title, note.Body, "move")
 	moved := *note
 	moved.ParentID = to.ID
 	if err := svc.UpdateNote(&moved); err != nil {

@@ -13,8 +13,12 @@ import (
 
 // GetNote returns a note by ID.
 func (db *DB) GetNote(id string) (*models.Note, error) {
+	return getNoteTx(db, id)
+}
+
+func getNoteTx(ex execer, id string) (*models.Note, error) {
 	n := &models.Note{}
-	err := db.QueryRow(`SELECT id, parent_id, title, body, created_time, updated_time,
+	err := ex.QueryRow(`SELECT id, parent_id, title, body, created_time, updated_time,
 		is_conflict, latitude, longitude, altitude, author, source_url,
 		is_todo, todo_due, todo_completed, source, source_application, application_data,
 		"order", user_created_time, user_updated_time, encryption_cipher_text,
@@ -305,10 +309,19 @@ func (db *DB) CreateNoteAndRaw(n *models.Note, raw []byte) error {
 // save that stored nothing must not report success.
 func (db *DB) UpdateNote(n *models.Note) error {
 	n.Title, n.Body = n.TitleBody()
-	n.UpdatedTime = time.Now().UnixMilli()
-	n.UserUpdatedTime = n.UpdatedTime
-
 	return db.writeTx(func(ex execer) error {
+		var previous int64
+		if err := ex.QueryRow("SELECT updated_time FROM notes WHERE id = ?", n.ID).Scan(&previous); err != nil {
+			if err == sql.ErrNoRows {
+				return fmt.Errorf("note %s no longer exists on this device; the save was not stored", n.ID)
+			}
+			return err
+		}
+		n.UpdatedTime = max(time.Now().UnixMilli(), previous+1)
+		n.UserUpdatedTime = n.UpdatedTime
+		if err := snapshotReplacedNoteTx(ex, n.ID, n, "edit"); err != nil {
+			return err
+		}
 		return updateNoteTx(ex, n)
 	})
 }
@@ -388,34 +401,55 @@ func UpsertNoteTx(ex execer, n *models.Note) error {
 // DeleteNote removes a note by ID. The note and its note-tag links are
 // recorded in deleted_items first; only the active remote can receive them.
 func (db *DB) DeleteNote(id string) error {
+	return db.DeleteNoteWithDraft(id, nil)
+}
+
+// DeleteNoteWithDraft keeps the persisted version first and the editor draft
+// last. A failed snapshot must leave both the note and its sync state intact.
+func (db *DB) DeleteNoteWithDraft(id string, draft *models.Note) error {
+	if draft != nil && draft.ID != id {
+		return fmt.Errorf("draft belongs to a different note")
+	}
 	return db.writeTx(func(ex execer) error {
-		if err := recordDeletionTx(ex, id, models.TypeNote); err != nil {
+		if err := snapshotReplacedNoteTx(ex, id, nil, "delete"); err != nil {
 			return err
 		}
-		ntIDs, err := noteTagIDsTx(ex, "note_id", id)
-		if err != nil {
-			return err
-		}
-		for _, ntID := range ntIDs {
-			if err := recordDeletionTx(ex, ntID, models.TypeNoteTag); err != nil {
+		if draft != nil {
+			if err := snapshotNoteTx(ex, id, draft.ParentID, draft.Title, draft.Body, "delete"); err != nil {
 				return err
 			}
 		}
-		if err := deleteNoteCharTx(ex, id); err != nil {
-			return err
-		}
-		if _, err := ex.Exec("DELETE FROM notes WHERE id = ?", id); err != nil {
-			return err
-		}
-		if err := clearNoteSwitchBaseline(ex, id); err != nil {
-			return err
-		}
-		// Also remove note-tag associations
-		if _, err := ex.Exec("DELETE FROM note_tags WHERE note_id = ?", id); err != nil {
-			return err
-		}
-		return recordItemChangeTx(ex, models.TypeNote, id, 3)
+		return deleteNoteTx(ex, id)
 	})
+}
+
+func deleteNoteTx(ex execer, id string) error {
+	if err := recordDeletionTx(ex, id, models.TypeNote); err != nil {
+		return err
+	}
+	ntIDs, err := noteTagIDsTx(ex, "note_id", id)
+	if err != nil {
+		return err
+	}
+	for _, ntID := range ntIDs {
+		if err := recordDeletionTx(ex, ntID, models.TypeNoteTag); err != nil {
+			return err
+		}
+	}
+	if err := deleteNoteCharTx(ex, id); err != nil {
+		return err
+	}
+	if _, err := ex.Exec("DELETE FROM notes WHERE id = ?", id); err != nil {
+		return err
+	}
+	if err := clearNoteSwitchBaseline(ex, id); err != nil {
+		return err
+	}
+	// Also remove note-tag associations
+	if _, err := ex.Exec("DELETE FROM note_tags WHERE note_id = ?", id); err != nil {
+		return err
+	}
+	return recordItemChangeTx(ex, models.TypeNote, id, 3)
 }
 
 func sanitizeColumn(col string) string {

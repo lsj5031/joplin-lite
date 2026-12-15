@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..7791aed
 --- /dev/null
 +++ b/ui/uicheck_debug.go
-@@ -0,0 +1,286 @@
+@@ -0,0 +1,285 @@
 +//go:build uicheck
 +
 +package ui
@@ -100,6 +100,8 @@ index 0000000..7791aed
 +			for s := e.parent.firstOrSelf(); s != nil; s = s.next {
 +				siblings++
 +			}
++			// The frame already attached the overlay to the window root.
++			inOverlay := overlay || e == rt.c.overlay
 +			n := DebugNode{
 +				ID:           e.id,
 +				Parent:       parent,
@@ -135,14 +137,14 @@ index 0000000..7791aed
 +				Modal:        e.role == RoleDialog,
 +				FocusVisible: e.FocusVisible(),
 +				Checked:      e.checked == 2,
-+				Scrollbar:    e.st != nil && e.st.barsShown && (e.st.contentH > float64(e.h)+0.5 || e.st.contentW > float64(e.w)+0.5),
++				Scrollbar:    e.st != nil && e.scrolls() && e.st.paintedScrollbar,
 +				Overflow:     e.st != nil && (e.st.contentH > float64(e.h)+0.5 || e.st.contentW > float64(e.w)+0.5),
 +				Hidden:       e.hidden,
 +				Focused:      rt.focusFrom == e.id,
 +				Hovered:      hover[e.id],
 +				Pressed:      pressed == e.id,
 +				Siblings:     siblings,
-+				Overlay:      overlay,
++				Overlay:      inOverlay,
 +			}
 +			if e.st != nil {
 +				n.Clipped = e.st.clips
@@ -150,14 +152,11 @@ index 0000000..7791aed
 +				n.Invisible = e.st.invisible
 +			}
 +			out = append(out, n)
-+			walk(e.first, e.id, depth+1, overlay)
++			walk(e.first, e.id, depth+1, inOverlay)
 +		}
 +	}
 +	if rt.c.root != nil {
 +		walk(rt.c.root, 0, 0, false)
-+	}
-+	if rt.c.overlay != nil {
-+		walk(rt.c.overlay, 0, 0, true)
 +	}
 +	return out
 +}
@@ -289,4 +288,66 @@ index 0000000..7791aed
 +		return "status"
 +	}
 +	return "auto"
++}
+diff --git a/ui/context.go b/ui/context.go
+--- a/ui/context.go
++++ b/ui/context.go
+@@ -1022,4 +1022,6 @@
+ 	// dragged, unless it keeps them (KeepScrollbars).
+ 	barsShown bool
++	// paintedScrollbar records whether the last paint emitted a thumb.
++	paintedScrollbar bool
+ 	// barFlags contains the enabled scroll axes and, if any, the keep bit.
+ 	barFlags uint32
+diff --git a/ui/paint.go b/ui/paint.go
+--- a/ui/paint.go
++++ b/ui/paint.go
+@@ -1618,4 +1618,5 @@
+ 	hovered = hovered && !rt.lastPointerTouch
+ 	st.barsShown = !hide && (keep || hovered || dragging)
++	st.paintedScrollbar = false
+ 	style := *st.barStyle
+ 	fade := float32(1)
+@@ -1645,6 +1646,9 @@
+ 	g := scrollBars(Rect{e.x, e.y, st.w, st.h}, st.barInset, float32(w), float32(h), float32(x), float32(y), st.flags, style, st.rtl)
+ 	g.vertical = g.vertical && st.barFlags&flagScrollY != 0
+ 	g.horizontal = g.horizontal && st.barFlags&flagScrollX != 0
++	// barsShown also holds on hover when neither thumb is drawn. Record
++	// the final paint decision independently of DebugTree's overflow test.
++	st.paintedScrollbar = g.vertical || g.horizontal
+ 	if style.Track.A > 0 {
+ 		if g.vertical {
+ 			p.Fill(g.vTrack, style.Track, 0)
+diff --git a/ui/uicheck_debug_test.go b/ui/uicheck_debug_test.go
+new file mode 100644
+--- /dev/null
++++ b/ui/uicheck_debug_test.go
+@@ -0,0 +1,28 @@
++//go:build uicheck
++
++package ui
++
++import "testing"
++
++func TestDebugScrollbarPaint(t *testing.T) {
++	var st *state
++	tt := coreNewTester(func(c *context) {
++		sc := coreScroll(c).Size(100, 100)
++		st = sc.st
++		sc.Children(func() { coreBox(c).Size(100, 1000) })
++	}, 140, 140)
++	defer tt.rt.close()
++	tt.Move(50, 50)
++	tt.Frame()
++	// Simulate stale paint after content shrinks, before the next frame.
++	st.contentH = 50
++	for _, n := range tt.DebugTree() {
++		if n.ID == st.id {
++			if !n.Scrollbar || n.Overflow {
++				t.Fatalf("painted=%v overflow=%v", n.Scrollbar, n.Overflow)
++			}
++			return
++		}
++	}
++	t.Fatal("scroll container missing")
 +}

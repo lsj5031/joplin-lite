@@ -13,7 +13,7 @@ on:
         description: "Release version without the v prefix (e.g. 0.2.0)"
         required: true
       ref:
-        description: "Git ref to build (defaults to main for manual runs)"
+        description: "Optional Git ref to verify against the existing release tag"
         required: false
         default: ""
 
@@ -26,28 +26,44 @@ jobs:
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       tag: ${{ steps.resolve.outputs.tag }}
-      ref: ${{ steps.resolve.outputs.ref }}
+      commit: ${{ steps.resolve.outputs.commit }}
     steps:
-      - name: Resolve version, tag and source ref
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve release tag to a commit
         id: resolve
         shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          REQUESTED_REF: ${{ inputs.ref }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            version="${{ inputs.version }}"
-            ref="${{ inputs.ref }}"
-            if [ -z "$ref" ]; then ref="main"; fi
-          else
-            ref="${GITHUB_REF_NAME}"
-            version="${ref#v}"
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            VERSION="$GITHUB_REF_NAME"
+            REQUESTED_REF="$GITHUB_SHA"
           fi
-          version="${version#v}"
-          if [ -z "$version" ]; then
-            echo "empty release version" >&2
-            exit 1
+          version="${VERSION#v}"
+          tag="v$version"
+          [[ -n "$version" ]] && git check-ref-format "refs/tags/$tag" || exit 1
+          commit=$(git rev-parse --verify "refs/tags/$tag^{commit}")
+          if [[ -n "$REQUESTED_REF" ]]; then
+            ref="$REQUESTED_REF"
+            if [[ "$ref" == refs/heads/* ]]; then
+              ref="refs/remotes/origin/${ref#refs/heads/}"
+            elif git show-ref --verify --quiet "refs/remotes/origin/$ref"; then
+              ref="refs/remotes/origin/$ref"
+            fi
+            requested=$(git rev-parse --verify --end-of-options "$ref^{commit}")
+            if [[ "$requested" != "$commit" ]]; then
+              echo "::error::Requested commit $requested differs from $tag ($commit)"
+              exit 1
+            fi
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
   windows:
     needs: meta
@@ -55,7 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.meta.outputs.ref }}
+          ref: ${{ needs.meta.outputs.commit }}
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27.3"
@@ -87,7 +103,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.meta.outputs.ref }}
+          ref: ${{ needs.meta.outputs.commit }}
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27.3"
@@ -122,6 +138,21 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - uses: actions/checkout@v7
+        with:
+          path: source
+          ref: refs/tags/${{ needs.meta.outputs.tag }}
+          persist-credentials: false
+      - name: Verify release tag still matches the build
+        working-directory: source
+        shell: bash
+        env:
+          BUILD_COMMIT: ${{ needs.meta.outputs.commit }}
+        run: |
+          if [[ "$(git rev-parse HEAD)" != "$BUILD_COMMIT" ]]; then
+            echo "::error::Release tag moved during the build"
+            exit 1
+          fi
       - name: Upload assets to the release
         shell: bash
         env:

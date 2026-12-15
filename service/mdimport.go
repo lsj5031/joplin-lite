@@ -53,9 +53,8 @@ func (s *Service) ImportMarkdownFolder(root string, progress func(done, total in
 	now := time.Now().UnixMilli()
 	batch := store.ImportBatch{}
 	folderIDs := make(map[string]string, len(dirs))
-	// usedTitles tracks names this batch has already created per parent, since
-	// a title check against the database cannot see the batch's own folders.
-	usedTitles := map[string]map[string]bool{"": {}}
+	// Each sibling claims one normalized name, including on a repeat import.
+	byParent := map[string]map[string]string{}
 	title := importFolderTitle(root)
 
 	// Notebooks first, parents before children, so a child knows its parent.
@@ -65,7 +64,7 @@ func (s *Service) ImportMarkdownFolder(root string, progress func(done, total in
 			parent = folderIDs[parentRel(d.Rel)]
 			title = filepath.Base(d.Path)
 		}
-		id, err := s.notebookForImport(title, parent, now, &batch, usedTitles)
+		id, err := s.notebookForImport(title, parent, now, &batch, byParent)
 		if err != nil {
 			return nil, err
 		}
@@ -79,10 +78,16 @@ func (s *Service) ImportMarkdownFolder(root string, progress func(done, total in
 		tags []string
 	}
 	var pending []pendingTags
-	seen := map[string]bool{}
 	done := 0
 	for _, d := range dirs {
 		folderID := folderIDs[d.Rel]
+		if len(d.Files) == 0 {
+			continue
+		}
+		seen, err := s.db.ImportNoteTitleKeys(folderID)
+		if err != nil {
+			return nil, err
+		}
 		for _, path := range d.Files {
 			done++
 			if progress != nil {
@@ -95,16 +100,8 @@ func (s *Service) ImportMarkdownFolder(root string, progress func(done, total in
 				continue
 			}
 			doc := mdimport.Parse(name, data)
-			key := folderID + "\x00" + store.TitleKey(doc.Title)
+			key := store.TitleKey(doc.Title)
 			if seen[key] {
-				res.skip(name)
-				continue
-			}
-			taken, err := s.db.NoteTitleTakenInFolder(folderID, doc.Title)
-			if err != nil {
-				return nil, err
-			}
-			if taken {
 				res.skip(name)
 				continue
 			}
@@ -193,32 +190,33 @@ func (s *Service) ImportMarkdownFolder(root string, progress func(done, total in
 // notebook with the same name under the same parent when there is one, else a
 // new folder added to the batch. The returned ID and the batch's folders are
 // both valid when ImportBatch runs.
-func (s *Service) notebookForImport(title, parent string, now int64, batch *store.ImportBatch, used map[string]map[string]bool) (string, error) {
+func (s *Service) notebookForImport(title, parent string, now int64, batch *store.ImportBatch, byParent map[string]map[string]string) (string, error) {
 	if title == "" {
 		title = "Notes"
 	}
-	existing, err := s.db.GetFolderByTitleInParent(parent, title)
-	if err != nil {
-		return "", err
-	}
-	if existing != nil {
-		return existing.ID, nil
-	}
-	if used[parent] == nil {
-		used[parent] = map[string]bool{}
-	}
-	name := title
-	for i := 1; ; i++ {
-		taken, err := s.db.FolderTitleTaken(name, parent)
+	siblings := byParent[parent]
+	if siblings == nil {
+		var err error
+		siblings, err = s.db.ImportFolderIDs(parent)
 		if err != nil {
 			return "", err
 		}
-		if !taken && !used[parent][strings.ToLower(name)] {
+		byParent[parent] = siblings
+	}
+	name := title
+	for i := 1; ; i++ {
+		key := store.TitleKey(name)
+		id, exists := siblings[key]
+		if !exists || id != "" {
+			// An empty ID reserves this name for the rest of the batch.
+			siblings[key] = ""
+			if exists {
+				return id, nil
+			}
 			break
 		}
 		name = fmt.Sprintf("%s (%d)", title, i)
 	}
-	used[parent][strings.ToLower(name)] = true
 	id := models.NewID()
 	batch.Folders = append(batch.Folders, &models.Folder{
 		ID:              id,

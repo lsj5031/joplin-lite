@@ -76,7 +76,7 @@ func ruleSectionRhythm(res *uiRuleResult, trees []uiTree) {
 // color/theme-parity: every token key the light palette sets, the dark one
 // sets too, and the other way round.
 func ruleThemeParity(res *uiRuleResult, tokens uiTokens) {
-	if len(tokens.Light) == 0 || len(tokens.Dark) == 0 {
+	if tokens.Light == nil || tokens.Dark == nil {
 		uiUnmeasured(res, "color/theme-parity", "the token list carries both palettes as one list without their keys")
 		return
 	}
@@ -188,6 +188,10 @@ func ruleStateDistinct(res *uiRuleResult, probes []uiProbe) {
 				uiAdd(res, uiProbeTree(p), "color/state-distinct", h.Name,
 					"rest and hover paint "+h.Rest, "two states paint the same pixels")
 			}
+			if h.Rest == h.Press {
+				uiAdd(res, uiProbeTree(p), "color/state-distinct", h.Name,
+					"rest and press paint "+h.Rest, "two states paint the same pixels")
+			}
 			if h.Hover == h.Press {
 				uiAdd(res, uiProbeTree(p), "color/state-distinct", h.Name,
 					"hover and press paint "+h.Hover, "two states paint the same pixels")
@@ -251,14 +255,14 @@ func ruleHitArea(res *uiRuleResult, probes []uiProbe) {
 		for i, ok := range h.Hits {
 			if !ok {
 				uiAdd(res, uiProbeTree(p), "target/hit-area", h.Key,
-					fmt.Sprintf("the pointer misses %s of the centre", [3]string{"the centre", "10px left", "10px right"}[i]),
+					fmt.Sprintf("the pointer misses at horizontal offset %+dpx", i-10),
 					"a hit region under 20px in either direction")
 			}
 		}
 		for i, ok := range h.HitsY {
 			if !ok {
 				uiAdd(res, uiProbeTree(p), "target/hit-area", h.Key,
-					fmt.Sprintf("the pointer misses %s of the centre", [3]string{"the centre", "10px up", "10px down"}[i]),
+					fmt.Sprintf("the pointer misses at vertical offset %+dpx", i-10),
 					"a hit region under 20px in either direction")
 			}
 		}

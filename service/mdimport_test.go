@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lsj5031/joplin-lite/internal/models"
+	"github.com/lsj5031/joplin-lite/internal/store"
 )
 
 // writeTree creates the files of a test folder.
@@ -236,5 +237,46 @@ func TestImportMarkdownFolderMatchesNormalisedTitles(t *testing.T) {
 	}
 	if len(page.Notes) != 1 {
 		t.Fatalf("notes = %d, want the one note", len(page.Notes))
+	}
+}
+
+func TestImportMarkdownFolderUnicodeNotebook(t *testing.T) {
+	_, svc := newTestStore(t)
+	for i, name := range []string{"CAFÉ", "cafe\u0301"} {
+		root := filepath.Join(t.TempDir(), name)
+		writeTree(t, root, map[string]string{"Sub/Note.md": "Body"})
+		res, err := svc.ImportMarkdownFolder(root, nil)
+		if err != nil || res.Notes != 1-i || res.Skipped != i {
+			t.Fatalf("import %q: %+v, %v", name, res, err)
+		}
+	}
+}
+
+// Simulate case-sensitive siblings even on a case-insensitive filesystem.
+func TestImportMarkdownFolderCaseSiblings(t *testing.T) {
+	db, svc := newTestStore(t)
+	var original [2]string
+	for pass := range 2 {
+		var batch store.ImportBatch
+		byParent := map[string]map[string]string{}
+		var ids [2]string
+		for i, title := range []string{"Work", "work"} {
+			id, err := svc.notebookForImport(title, "", time.Now().UnixMilli(), &batch, byParent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids[i] = id
+		}
+		if pass == 0 {
+			if ids[0] == ids[1] {
+				t.Fatal("siblings share a notebook")
+			}
+			original = ids
+			if err := db.ImportBatch(batch); err != nil {
+				t.Fatal(err)
+			}
+		} else if ids != original || len(batch.Folders) != 0 {
+			t.Fatalf("reimport IDs %v, want %v without new notebooks", ids, original)
+		}
 	}
 }

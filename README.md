@@ -20,7 +20,7 @@ Joplin Lite is a small desktop app for your Joplin notes. It shows your notebook
 | Platform | Download | Notes folder |
 | --- | --- | --- |
 | **Windows 10 or 11**, 64-bit | `Joplin-Lite-0.8.0-windows-amd64.zip`, 17 MB (about 42 MB unpacked) | `%USERPROFILE%\.local\share\gojoplin` |
-| **macOS 11 or later**, Apple silicon | `Joplin-Lite-0.8.0-macos-arm64.zip`, 16 MB | `~/.local/share/gojoplin` |
+| **macOS 13 or later**, Apple silicon | `Joplin-Lite-0.8.0-macos-arm64.zip`, 16 MB | `~/.local/share/gojoplin` |
 | **Linux**, 64-bit | No released package; build it from source | `~/.local/share/gojoplin` |
 
 The release page has the Windows and macOS packages. Linux has no released package.

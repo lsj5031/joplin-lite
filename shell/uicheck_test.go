@@ -3,8 +3,13 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"sort"
@@ -95,7 +100,7 @@ func TestUICheck(t *testing.T) {
 		})
 	}
 
-	tokens := uiThemeTokens()
+	tokens := uiThemeTokens(t)
 	// The live pass drives each view through its other states; --fast leaves
 	// it out so the quick run stays quick.
 	var probes []uiProbe
@@ -241,7 +246,9 @@ var uiStates = []uiState{
 		app.selectedNotebook = work.ID
 		app.reloadNotes()
 		app.showNote(long.ID)
-		app.snapshotNote(long.ID, long.ParentID, long.Title, "An earlier version of the note.\n", "edit")
+		if err := app.db.SnapshotNote(long.ID, long.ParentID, long.Title, "An earlier version of the note.\n", "edit"); err != nil {
+			t.Fatal(err)
+		}
 		app.openHistory()
 		tt.Frame()
 	}},
@@ -252,7 +259,9 @@ var uiStates = []uiState{
 		app.selectedNotebook = work.ID
 		app.reloadNotes()
 		app.showNote(long.ID)
-		app.snapshotNote(long.ID, long.ParentID, long.Title, "An earlier version of the note.\n", "edit")
+		if err := app.db.SnapshotNote(long.ID, long.ParentID, long.Title, "An earlier version of the note.\n", "edit"); err != nil {
+			t.Fatal(err)
+		}
 		app.openHistory()
 		if len(app.historyItems) > 0 {
 			app.pickHistory(app.historyItems[0])
@@ -445,15 +454,60 @@ var uiStates = []uiState{
 	}},
 }
 
+//go:embed design.go
+var uiDesignSource string
+
+// Read the assignments themselves. Looking at the live globals after a switch
+// cannot distinguish an omitted assignment from an inherited colour.
+func uiPaletteAssignments(t *testing.T, source string) (light, dark map[string]string) {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), "design.go", source, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assignments := func(stmts []ast.Stmt) map[string]string {
+		keys := make(map[string]string)
+		for _, stmt := range stmts {
+			a, ok := stmt.(*ast.AssignStmt)
+			if !ok || a.Tok != token.ASSIGN {
+				t.Fatalf("unexpected palette statement %T", stmt)
+			}
+			for _, lhs := range a.Lhs {
+				keys[types.ExprString(lhs)] = types.ExprString(a.Rhs[0])
+			}
+		}
+		return keys
+	}
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "applyPalette" {
+			continue
+		}
+		for i, stmt := range fn.Body.List {
+			branch, ok := stmt.(*ast.IfStmt)
+			if !ok || types.ExprString(branch.Cond) != "dark" || branch.Else != nil {
+				continue
+			}
+			body := branch.Body.List
+			if len(body) > 0 {
+				if _, ok := body[len(body)-1].(*ast.ReturnStmt); ok {
+					return assignments(fn.Body.List[i+1:]), assignments(body[:len(body)-1])
+				}
+			}
+		}
+	}
+	t.Fatal("expected applyPalette to return after the dark assignments")
+	return nil, nil
+}
+
 // uiThemeTokens collects the app's own tokens: the type sizes, every colour
 // the palette and the widget theme define in both modes, and the motion
 // durations.
-func uiThemeTokens() uiTokens {
+func uiThemeTokens(t *testing.T) uiTokens {
 	var tk uiTokens
 	tk.Sizes = []float32{sizeDisplay, sizeTitle, sizeBody, sizeUI, sizeSmall, sizeLabel, sizeMono, sizeMonoSm}
 	tk.Scale = 1
-	tk.Light = map[string]string{}
-	tk.Dark = map[string]string{}
+	tk.Light, tk.Dark = uiPaletteAssignments(t, uiDesignSource)
 	for _, dark := range []bool{false, true} {
 		applyPalette(dark)
 		for _, c := range []ui.Color{
@@ -472,25 +526,6 @@ func uiThemeTokens() uiTokens {
 			th.InverseText, th.Scrollbar,
 		} {
 			tk.Colours = append(tk.Colours, uiHex(c))
-		}
-		dst := tk.Light
-		if dark {
-			dst = tk.Dark
-		}
-		for k, c := range map[string]ui.Color{
-			"windowBase": windowBase, "paper": paper, "paperSunken": paperSunken,
-			"paperRaised": paperRaised, "paperCard": paperCard, "inkNavy": inkNavy,
-			"inkSoft": inkSoft, "hairline": hairline, "hairlineStrong": hairlineStrong,
-			"outlineControl": outlineControl, "routeBlue": routeBlue,
-			"routeBlueDeep": routeBlueDeep, "routeBlueDown": routeBlueDown,
-			"moss": moss, "signalRed": signalRed, "amberInk": amberInk,
-			"violet": violet, "shadowPopover": shadowPopover,
-			"edgeRail": edgeRail, "edgeList": edgeList, "edgeEditor": edgeEditor,
-			"fieldFill": fieldFill, "fieldEdge": fieldEdge,
-			"tintHover": tintHover, "tintChosen": tintChosen,
-			"theme.Border": th.Border, "theme.Background": th.Background,
-		} {
-			dst[k] = uiHex(c)
 		}
 	}
 	applyPalette(false)

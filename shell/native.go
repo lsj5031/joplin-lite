@@ -201,6 +201,7 @@ type nativeApp struct {
 
 	todo          bool
 	confirmDelete bool
+	deleteNoteID  string
 	noteMenuOpen  bool
 	moveOpen      bool
 	moveFilter    string
@@ -228,11 +229,8 @@ type nativeApp struct {
 	// settingsDropboxName carries the account name a delayed lookup found. It
 	// has its own channel so a late answer never looks like a finished sign-in.
 	settingsDropboxName chan string
-	// settingsDropboxHeld is the authorization the dialog opened with, put back
-	// when the dialog is cancelled after a sign-in.
-	settingsDropboxHeld *jsync.DropboxToken
-	settingsHeldKnown   bool
-	settingsSaved       bool
+	// A nil draft means unchanged. A draft with no token means Disconnect.
+	settingsDropboxDraft *dropboxDone
 	// dropbox is the vault's token store and the OAuth flow; tests replace it.
 	dropbox dropboxLink
 	// openURL opens the sign-in page; tests replace it so a headless run never
@@ -272,12 +270,8 @@ type nativeApp struct {
 	historyOpen  bool
 	historyItems []*models.NoteHistory
 	historyPick  *models.NoteHistory
-	// historyBaseBody and historyBaseParent are the note as the history
-	// dialog found it. A restore only goes ahead while the stored note still
-	// matches both: a save, a sync or a move can land while the dialog is up.
-	historyBaseBody   string
-	historyBaseParent string
-	historyBaseSet    bool
+	// Copy the note so later edits cannot change the restore baseline.
+	historyBase models.Note
 	// confirmRestoreDraft asks first when a failed save left a draft in the
 	// editor, so a restore never writes over text that was never stored.
 	confirmRestoreDraft bool
@@ -423,7 +417,7 @@ func newNativeApp(db *store.DB) *nativeApp {
 	app.openURL = func(c *ui.Context, url string) { c.OpenURL(url) }
 	// The token lives beside the profile the backend reads it from.
 	app.dropbox = vaultDropbox{dataDir: func() string {
-		if app.be != nil && app.be.cfg != nil {
+		if app.be != nil && app.be.cfg != nil && !app.officialDropbox() {
 			return app.be.cfg.DataDir
 		}
 		return ""
@@ -1231,16 +1225,20 @@ func (a *nativeApp) markDirty() {
 		}
 	}
 	a.saveTries = 0
-	a.saveDue = time.Now().Add(nativeSaveDelay)
+	a.scheduleSave(nativeSaveDelay)
 	a.metrics.observeAttrs(spanMarkDirty, start, slog.Int("body_bytes", len(a.body)))
+}
+
+func (a *nativeApp) scheduleSave(wait time.Duration) {
+	a.saveDue = time.Now().Add(wait)
 	if a.invalidate == nil {
 		return
 	}
 	if a.saveTimer == nil {
-		a.saveTimer = time.AfterFunc(nativeSaveDelay, a.invalidate)
+		a.saveTimer = time.AfterFunc(wait, a.invalidate)
 		return
 	}
-	a.saveTimer.Reset(nativeSaveDelay)
+	a.saveTimer.Reset(wait)
 }
 
 // tick saves the note when its debounce deadline has passed.
@@ -1276,24 +1274,20 @@ func (a *nativeApp) flush() {
 		return
 	}
 	start := time.Now()
-	n := *a.note
-	n.Title = a.title
-	n.Body = a.body
-	// Keep the text this save replaces, before it is gone.
-	if n.Title != a.note.Title || n.Body != a.note.Body {
-		a.snapshotNote(n.ID, a.note.ParentID, a.note.Title, a.note.Body, "edit")
-	}
-	if err := a.svc.UpdateNote(&n); err != nil {
+	n, err := a.svc.SaveEditorText(a.note, a.title, a.body)
+	if err != nil {
 		a.saveErr = err.Error()
 		// One attempt per period: a frame-by-frame retry writes nothing and
 		// hammers a vault that is not ready.
 		a.saveTries++
 		wait := nativeSaveDelay << min(a.saveTries-1, 4)
-		a.saveDue = time.Now().Add(wait)
+		a.scheduleSave(wait)
 		return
 	}
 	a.saveTries = 0
-	a.note = &n
+	a.note = n
+	a.title, a.body = n.Title, n.Body
+	a.todo = n.IsTodo != 0
 	a.dirty = false
 	a.paletteEntries = nil
 	a.savedAt = time.Now()
@@ -1358,37 +1352,8 @@ func (a *nativeApp) newNote() {
 // moveTo moves the open note to another notebook. When that removes it from
 // the current notebook view, the next note in the view is opened.
 func (a *nativeApp) moveTo(folderID string) {
-	if a.note == nil || a.note.ParentID == folderID {
-		return
-	}
-	target := a.moveTarget(folderID)
-	if target == nil {
-		return
-	}
-	a.flush()
-	if a.dirty {
-		return
-	}
-	n := *a.note
-	a.snapshotNote(n.ID, a.note.ParentID, n.Title, n.Body, "move")
-	n.ParentID = folderID
-	if err := a.svc.UpdateNote(&n); err != nil {
-		a.saveErr = err.Error()
-		return
-	}
-	a.note = &n
-	a.reportMoved(1, target)
-	a.reloadNotebooks()
-	for _, row := range a.notes {
-		if row.ID == n.ID {
-			row.ParentID = folderID
-			row.UpdatedTime = n.UpdatedTime
-			break
-		}
-	}
-	if a.selectedNotebook != "" && a.selectedNotebook != conflictsRail && a.selectedNotebook != folderID {
-		a.selectedID = ""
-		a.reloadNotes()
+	if a.note != nil && a.note.ParentID != folderID {
+		a.moveNotes([]string{a.note.ID}, folderID)
 	}
 }
 
@@ -1585,66 +1550,47 @@ func (a *nativeApp) notebookDialogs(c *ui.Context, t *ui.Theme) {
 // setTodo turns the open note into a todo (or back), saving pending edits
 // first so the toggle cannot discard them.
 func (a *nativeApp) setTodo(on bool) {
-	if a.note == nil {
+	if a.note == nil || !a.flushBeforeTransition() {
 		return
 	}
-	a.flush()
-	n := *a.note
-	if on {
-		n.IsTodo = 1
-		n.TodoCompleted = 0
-	} else {
-		n.IsTodo = 0
-		n.TodoCompleted = 0
-	}
-	if err := a.svc.UpdateNote(&n); err != nil {
+	n, err := a.svc.SetTodo(a.note.ID, on)
+	if err != nil {
 		a.saveErr = err.Error()
 		return
 	}
-	a.note = &n
-	a.todo = n.IsTodo != 0
-	for _, row := range a.notes {
-		if row.ID == n.ID {
-			row.IsTodo = n.IsTodo
-			row.TodoCompleted = n.TodoCompleted
-			break
-		}
-	}
+	a.applyNoteMetadata(n)
 }
 
 // setTodoCompleted checks or unchecks a to-do from the note list or the
 // header pill, saving pending edits to the open note first.
 func (a *nativeApp) setTodoCompleted(id string, done bool) {
-	if id == "" {
+	if id == "" || !a.flushBeforeTransition() {
 		return
 	}
-	a.flush()
-	n, err := a.svc.GetNote(id)
+	n, err := a.svc.SetTodoCompleted(id, done)
 	if err != nil {
 		a.saveErr = err.Error()
 		return
 	}
-	if n == nil || n.IsTodo == 0 {
+	a.applyNoteMetadata(n)
+}
+
+// The committed revision may include pulled text. Keep the clean editor and
+// its save baseline together so the next edit cannot revert that text.
+func (a *nativeApp) applyNoteMetadata(n *models.Note) {
+	if n == nil {
 		return
 	}
-	if done {
-		n.TodoCompleted = 1
-	} else {
-		n.TodoCompleted = 0
-	}
-	if err := a.svc.UpdateNote(n); err != nil {
-		a.saveErr = err.Error()
-		return
-	}
-	if a.note != nil && a.note.ID == id {
+	if a.note != nil && a.note.ID == n.ID {
 		a.note = n
+		a.title, a.body = n.Title, n.Body
 		a.todo = n.IsTodo != 0
 	}
-	for _, row := range a.notes {
-		if row.ID == id {
-			row.TodoCompleted = n.TodoCompleted
-			break
-		}
+	if i := a.rowOf(n.ID); i >= 0 {
+		row := a.notes[i]
+		row.Title, row.Excerpt = n.Title, excerpt(n.Body)
+		row.ParentID, row.UpdatedTime = n.ParentID, n.UpdatedTime
+		row.IsTodo, row.TodoCompleted, row.TodoDue = n.IsTodo, n.TodoCompleted, n.TodoDue
 	}
 }
 
@@ -2008,16 +1954,44 @@ func (a *nativeApp) promptAttachFiles() {
 	}()
 }
 
-// deleteNote removes the open note and loads the next one. Pending edits are
-// discarded rather than written to a note that is going away.
+func (a *nativeApp) openDeleteNote(id string) {
+	if a.note == nil || a.note.ID != id {
+		return
+	}
+	a.deleteNoteID = id
+	a.confirmDelete = true
+}
+
+func (a *nativeApp) deleteCapturedNote() {
+	id := a.deleteNoteID
+	if id != "" && a.note != nil && a.note.ID == id && a.selectedID == id {
+		n, err := a.svc.GetNote(id)
+		if err != nil {
+			a.saveErr = err.Error()
+			return
+		}
+		if n != nil {
+			a.deleteNote()
+			return
+		}
+	}
+	a.queueToast(ui.Toast{
+		ID:      "delete-note-changed",
+		Title:   "The selection changed. Nothing was deleted.",
+		Type:    "info",
+		Timeout: 5 * time.Second,
+	})
+}
+
 func (a *nativeApp) deleteNote() {
 	if a.note == nil {
 		return
 	}
 	// Write the draft first, so the version history keeps when the note goes
 	// holds the text that was on screen, not the save before it.
+	id := a.note.ID
 	a.flush()
-	if err := a.deleteNoteByID(a.note.ID); err != nil {
+	if err := a.deleteNoteByID(id); err != nil {
 		a.saveErr = err.Error()
 		return
 	}
@@ -2029,8 +2003,11 @@ func (a *nativeApp) deleteNote() {
 
 // Discard the draft only once its own deletion succeeds, even in a partial batch.
 func (a *nativeApp) deleteNoteByID(id string) error {
-	a.snapshotBeforeDelete(id)
-	if err := a.svc.DeleteNote(id); err != nil {
+	var draft *models.Note
+	if a.dirty && a.note != nil && a.note.ID == id {
+		draft = &models.Note{ID: id, ParentID: a.note.ParentID, Title: a.title, Body: a.body}
+	}
+	if err := a.svc.DeleteNoteWithDraft(id, draft); err != nil {
 		return err
 	}
 	if a.note == nil || a.note.ID != id {
@@ -2051,26 +2028,6 @@ func (a *nativeApp) deleteNoteByID(id string) error {
 	a.todo = false
 	a.noteTags = nil
 	return nil
-}
-
-// snapshotBeforeDelete keeps a note's last text before it leaves this device.
-// It reads the stored note when the note is not the open one, so a bulk delete
-// keeps each note's text too.
-func (a *nativeApp) snapshotBeforeDelete(id string) {
-	if a.db == nil {
-		return
-	}
-	if a.note != nil && a.note.ID == id {
-		// The editor can hold a draft the store never took: a delete inside
-		// the save window, or one after a failed save. Keep what was on screen.
-		a.snapshotNote(id, a.note.ParentID, a.title, a.body, "delete")
-		return
-	}
-	n, err := a.db.GetNote(id)
-	if err != nil || n == nil {
-		return
-	}
-	a.snapshotNote(id, n.ParentID, n.Title, n.Body, "delete")
 }
 
 // toggleEdit switches between editing and preview, saving first when leaving
@@ -2259,7 +2216,6 @@ func (a *nativeApp) refreshAfterSync() {
 		a.note = fresh
 		return
 	}
-	a.snapshotNote(a.note.ID, a.note.ParentID, a.note.Title, a.note.Body, "sync")
 	a.note = fresh
 	a.title, a.body = fresh.Title, fresh.Body
 	a.todo = fresh.IsTodo != 0
@@ -2291,19 +2247,14 @@ func (a *nativeApp) openSettings() {
 	a.settingsCopied = false
 	a.target, a.targetSet = a.settings.Target, true
 	a.settingsDropboxConnected, a.settingsDropboxAccount = false, ""
-	a.settingsDropboxErr, a.settingsDropboxBusy, a.settingsDropboxCancel = "", false, nil
-	a.settingsDropboxOpen = make(chan string, 1)
-	a.settingsDropboxDone = make(chan dropboxDone, 1)
-	a.settingsDropboxName = make(chan string, 1)
-	a.settingsDropboxHeld, a.settingsHeldKnown, a.settingsSaved = nil, false, false
-	if a.dropbox != nil {
-		if token, err := a.dropbox.Token(context.Background()); err == nil && token != nil {
-			a.settingsDropboxHeld, a.settingsHeldKnown = token, true
-			a.settingsDropboxConnected = true
-			a.settingsDropboxAccount = a.storedDropboxAccount()
-			if a.settingsDropboxAccount == "" {
-				a.nameDropboxAccount(token)
-			}
+	a.cancelDropbox()
+	a.settingsDropboxErr, a.settingsDropboxDraft = "", nil
+	if a.dropbox != nil && !dropboxDisconnected(a.db) {
+		token, err := a.activeDropboxToken()
+		if err != nil {
+			a.settingsDropboxErr = err.Error()
+		} else if token != nil {
+			a.showDropboxAccount(token)
 		}
 	}
 	a.settingsOpen = true
@@ -2313,9 +2264,12 @@ func (a *nativeApp) openSettings() {
 // a profile that connected before the dialog kept the name. A failure leaves
 // the card connected without a name rather than showing an error.
 func (a *nativeApp) nameDropboxAccount(token *jsync.DropboxToken) {
+	ctx, cancel := context.WithCancel(context.Background())
+	a.settingsDropboxCancel = cancel
+	a.settingsDropboxName = make(chan string, 1)
 	done, link := a.settingsDropboxName, a.dropbox
 	go func() {
-		name, err := link.Account(context.Background(), token)
+		name, err := link.Account(ctx, token)
 		if err != nil || name == "" {
 			return
 		}
@@ -2331,8 +2285,12 @@ func (a *nativeApp) nameDropboxAccount(token *jsync.DropboxToken) {
 
 // storedDropboxAccount is the account name the last sign-in reported, so the
 // dialog can name it before it talks to Dropbox again.
-func (a *nativeApp) storedDropboxAccount() string {
-	if a.db == nil {
+func (a *nativeApp) storedDropboxAccount(token *jsync.DropboxToken) string {
+	if a.db == nil || token.AccountID == "" {
+		return ""
+	}
+	id, err := a.db.GetSetting(settingDropboxID)
+	if err != nil || id != token.AccountID {
 		return ""
 	}
 	name, err := a.db.GetSetting(settingDropboxAccount)
@@ -2349,6 +2307,21 @@ func (a *nativeApp) connectDropbox() {
 	if a.settingsDropboxBusy || a.dropbox == nil {
 		return
 	}
+	a.cancelDropbox()
+	if a.officialDropbox() {
+		token, err := a.activeDropboxToken()
+		if err != nil {
+			a.settingsDropboxErr = err.Error()
+			return
+		}
+		if token == nil {
+			a.settingsDropboxErr = "Reconnect Dropbox in Joplin and restart Lite"
+			return
+		}
+		a.settingsDropboxDraft = &dropboxDone{token: token}
+		a.showDropboxAccount(token)
+		return
+	}
 	key := strings.TrimSpace(a.settings.DropboxAppKey)
 	if key == "" {
 		a.settingsDropboxErr = "enter the Dropbox app key"
@@ -2358,17 +2331,23 @@ func (a *nativeApp) connectDropbox() {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.settingsDropboxCancel = cancel
 	a.settingsDropboxBusy, a.settingsDropboxErr = true, ""
+	a.settingsDropboxOpen = make(chan string, 1)
+	a.settingsDropboxDone = make(chan dropboxDone, 1)
+	link := a.dropbox
 	open := a.settingsDropboxOpen
 	done := a.settingsDropboxDone
 	go func() {
-		name, err := a.dropbox.Connect(ctx, key, secret, func(url string) {
+		token, name, err := link.Connect(ctx, key, secret, func(url string) {
 			select {
 			case open <- url:
+				if a.invalidate != nil {
+					a.invalidate()
+				}
 			default:
 			}
 		})
 		select {
-		case done <- dropboxDone{account: name, err: err}:
+		case done <- dropboxDone{token: token, account: name, err: err}:
 		default:
 		}
 		if a.invalidate != nil {
@@ -2385,6 +2364,7 @@ func (a *nativeApp) cancelDropbox() {
 		a.settingsDropboxCancel = nil
 	}
 	a.settingsDropboxBusy = false
+	a.settingsDropboxName, a.settingsDropboxOpen, a.settingsDropboxDone = nil, nil, nil
 }
 
 // pollDropbox drains what the sign-in reported: the authorization URL, which
@@ -2416,7 +2396,7 @@ func (a *nativeApp) pollDropbox(c *ui.Context) {
 	}
 	select {
 	case result := <-a.settingsDropboxDone:
-		a.settingsDropboxBusy, a.settingsDropboxCancel = false, nil
+		a.cancelDropbox()
 		if result.err != nil {
 			if errors.Is(result.err, context.Canceled) {
 				return
@@ -2424,14 +2404,14 @@ func (a *nativeApp) pollDropbox(c *ui.Context) {
 			a.settingsDropboxErr = result.err.Error()
 			return
 		}
+		if result.token == nil {
+			a.settingsDropboxErr = "Dropbox returned no authorization"
+			return
+		}
+		a.settingsDropboxDraft = &result
 		a.settingsDropboxConnected = true
 		a.settingsDropboxAccount = result.account
 		a.settingsDropboxErr = ""
-		if a.db != nil {
-			_ = a.db.SetSetting(settingDropboxAccount, result.account)
-			// A new sign-in ends the local-only run Disconnect started.
-			_ = a.db.SetSetting(settingDropboxOff, "")
-		}
 	default:
 	}
 }
@@ -2477,6 +2457,11 @@ func (a *nativeApp) disconnectDropbox() {
 		return
 	}
 	a.cancelDropbox()
+	if a.settingsOpen {
+		a.settingsDropboxDraft = &dropboxDone{}
+		a.settingsDropboxConnected, a.settingsDropboxAccount, a.settingsDropboxErr = false, "", ""
+		return
+	}
 	// The running engine still holds the old authorization and writes a
 	// refreshed token back to the vault, so stop it before the token goes.
 	if a.be != nil {
@@ -2555,14 +2540,14 @@ func (a *nativeApp) submitSettings() {
 		a.settingsErr = "Settings are unavailable in this build."
 		return
 	}
-	if err := apply(a.settings); err != nil {
+	if err := a.applyDropboxDraft(apply); err != nil {
 		a.settingsErr = err.Error()
 		return
 	}
 	a.dark = a.settings.Dark
 	a.savedDark = a.dark
 	_ = saveDarkSetting(a.db, a.dark)
-	a.settingsSaved, a.settingsHeldKnown = true, false
+	a.settingsDropboxDraft = nil
 	a.settingsOpen = false
 	a.settingsErr = ""
 	// Even when the new target is off, one poll refreshes rows after the
@@ -2787,22 +2772,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		a.cancelDropbox()
 		a.dark = a.savedDark
 		a.settings.Dark = a.savedDark
-		if !a.settingsSaved {
-			a.restoreDropboxToken()
-		}
-	}
-}
-
-// restoreDropboxToken puts back the authorization the dialog opened with, so a
-// cancelled dialog does not leave another account connected.
-func (a *nativeApp) restoreDropboxToken() {
-	if a.dropbox == nil || !a.settingsHeldKnown {
-		return
-	}
-	held := a.settingsDropboxHeld
-	a.settingsHeldKnown = false
-	if err := a.dropbox.Restore(context.Background(), held); err != nil {
-		a.settingsDropboxErr = err.Error()
+		a.settingsDropboxDraft = nil
 	}
 }
 
@@ -2850,33 +2820,46 @@ func (a *nativeApp) moveNotes(ids []string, folderID string) {
 	if target == nil {
 		return
 	}
-	a.flush()
-	if a.dirty {
+	// Check the notebook the user saw, even if a pull moved the note while
+	// the picker was open. A drag can also name a row outside the loaded page.
+	parents := make(map[string]string, len(a.notes))
+	for _, row := range a.notes {
+		parents[row.ID] = row.ParentID
+	}
+	if a.note != nil {
+		parents[a.note.ID] = a.note.ParentID
+	}
+	if !a.flushBeforeTransition() {
 		return
 	}
-	moved := 0
 	var err error
 	var undo []movedNote
 	for _, id := range ids {
+		parent, known := parents[id]
 		var n *models.Note
-		n, err = a.svc.GetNote(id)
+		if !known {
+			n, err = a.svc.GetNote(id)
+			if err != nil {
+				break
+			}
+			if n == nil {
+				continue
+			}
+			parent = n.ParentID
+		}
+		n, err = a.svc.MoveNote(id, parent, folderID)
 		if err != nil {
 			break
 		}
-		if n == nil || n.ParentID == folderID {
+		if n == nil {
 			continue
 		}
-		undo = append(undo, movedNote{id: id, parent: n.ParentID})
-		a.snapshotNote(n.ID, n.ParentID, n.Title, n.Body, "move")
-		n.ParentID = folderID
-		if err = a.svc.UpdateNote(n); err != nil {
-			break
-		}
-		moved++
+		undo = append(undo, movedNote{id: id, parent: parent, destination: folderID})
 		if a.note != nil && a.note.ID == id {
-			a.note = n
+			a.applyNoteMetadata(n)
 		}
 	}
+	moved := len(undo)
 	if err != nil {
 		a.saveErr = err.Error()
 	} else {
@@ -2895,7 +2878,7 @@ func (a *nativeApp) moveNotes(ids []string, folderID string) {
 
 // movedNote is one note of an undoable move: where it is now and where it was.
 type movedNote struct {
-	id, parent string
+	id, parent, destination string
 }
 
 // undoMoveNotes returns the notes of the last move to the notebooks they came
@@ -2909,35 +2892,32 @@ func (a *nativeApp) undoMoveNotes() {
 // seq names the move the caller was made for, so a toast that outlived a newer
 // move reverts its own notes and leaves the newer undo standing.
 func (a *nativeApp) undoMoveOf(undo []movedNote, seq int) {
-	if len(undo) == 0 {
+	if len(undo) == 0 || !a.flushBeforeTransition() {
 		return
 	}
 	if seq == a.undoSeq {
 		a.undoMove = nil
 	}
+	restored := 0
 	for _, m := range undo {
-		n, err := a.svc.GetNote(m.id)
+		n, err := a.svc.MoveNote(m.id, m.destination, m.parent)
 		if err != nil {
-			// The list keeps the state before the half-applied revert: reload
-			// it, so it does not show rows the notes have already left.
+			// A partial undo can already have moved rows out of this list.
 			a.saveErr = err.Error()
 			a.reloadNotebooks()
 			a.reloadNotes()
 			return
 		}
-		if n == nil || n.ParentID == m.parent {
+		if n == nil {
 			continue
 		}
-		n.ParentID = m.parent
-		if err := a.svc.UpdateNote(n); err != nil {
-			a.saveErr = err.Error()
-			a.reloadNotebooks()
-			a.reloadNotes()
-			return
-		}
+		restored++
 		if a.note != nil && a.note.ID == n.ID {
-			a.note = n
+			a.applyNoteMetadata(n)
 		}
+	}
+	if restored == 0 {
+		return
 	}
 	a.moveNotice = "Move undone"
 	a.reloadNotebooks()
@@ -3765,14 +3745,7 @@ func (a *nativeApp) appMenu() *mygo.Menu {
 				{Role: mygo.RolePaste},
 				{Role: mygo.RoleSelectAll},
 				mygo.Separator(),
-				{Label: "Find in Note…", Accelerator: "CmdOrCtrl+F", Click: do(func() {
-					if a.note != nil {
-						a.findOpen = true
-						return
-					}
-					a.focusSearch = true
-					a.focusBody = false
-				})},
+				{Label: "Find in Note…", Accelerator: "CmdOrCtrl+F", Click: do(a.startFind)},
 				{Label: "Command Palette…", Accelerator: "CmdOrCtrl+P", Click: do(a.openPalette)},
 			},
 		},

@@ -137,8 +137,19 @@ func (s *Service) DeleteNote(id string) error {
 	return s.db.DeleteNote(id)
 }
 
+// DeleteNoteWithDraft keeps any unsaved editor text before deletion.
+func (s *Service) DeleteNoteWithDraft(id string, draft *models.Note) error {
+	return s.db.DeleteNoteWithDraft(id, draft)
+}
+
 // RestoreNote writes an older version onto a note. The version it replaces
 // goes into local history in the same transaction, so no text is lost.
 func (s *Service) RestoreNote(n *models.Note, reason string) error {
 	return s.db.RestoreNote(n, reason)
+}
+
+// RestoreNoteIfUnchanged protects the editor draft and checks the stored note
+// against the version seen when history opened.
+func (s *Service) RestoreNoteIfUnchanged(n, base, draft *models.Note) error {
+	return s.db.RestoreNoteIfUnchanged(n, base, draft)
 }

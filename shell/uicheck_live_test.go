@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"image"
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -51,7 +52,7 @@ func uiRunProbes(t *testing.T) []uiProbe {
 			uiProbeFocus(t, tt, &p)
 			uiProbeControls(t, tt, rest, &p)
 			uiProbeBars(t, tt, rest, &p)
-			uiProbeModal(t, tt, rest, &p)
+			uiProbeModal(t, tt, uiNodes(t, tt), &p)
 			if st.name == "delete-confirm" {
 				p.Confirm = uiProbeConfirm(rest, app)
 			}
@@ -259,6 +260,9 @@ func uiProbeModal(t *testing.T, tt *ui.Tester, rest []uiNode, p *uiProbe) {
 	if dialog == nil {
 		return
 	}
+	if !dialog.Overlay {
+		t.Fatalf("%s: the modal was exported as part of the background", p.View)
+	}
 	name := uiName(*dialog)
 	tt.ClickAt(40, 300)
 	tt.Frame()
@@ -270,22 +274,18 @@ func uiProbeModal(t *testing.T, tt *ui.Tester, rest []uiNode, p *uiProbe) {
 			break
 		}
 	}
-	behind := true
-	before := map[uint64]string{}
-	for _, n := range rest {
+	p.Modal = &uiModalProbe{Name: name, StillOpen: still,
+		BehindUnchanged: maps.Equal(uiModalBackground(rest), uiModalBackground(after))}
+}
+
+func uiModalBackground(nodes []uiNode) map[uint64][2]string {
+	visible := make(map[uint64][2]string)
+	for _, n := range nodes {
 		if !n.Overlay && uiShown(n) {
-			before[n.ID] = n.Text + "\x00" + n.Label
+			visible[n.ID] = [2]string{n.Text, n.Label}
 		}
 	}
-	for _, n := range after {
-		if n.Overlay || !uiShown(n) {
-			continue
-		}
-		if was, ok := before[n.ID]; ok && was != n.Text+"\x00"+n.Label {
-			behind = false
-		}
-	}
-	p.Modal = &uiModalProbe{Name: name, StillOpen: still, BehindUnchanged: behind}
+	return visible
 }
 
 // uiProbeConfirm reads the delete-confirm view: a dialog asks, and the note
@@ -547,12 +547,14 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 		tt.Advance(240 * time.Millisecond)
 		tt.Frame()
 		menu := &uiMenuProbe{View: "note-menu"}
-		rest := uiNodes(t, tt)
+		click(t, tt, "Note actions")
+		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
 		img := tt.Image()
 		for _, name := range []string{"Mark as To-do", "Note history…", "Delete note…"} {
 			item, ok := tt.AccessByRole(ui.RoleButton, name)
 			if !ok || item.Bounds.W < 4 {
-				continue
+				t.Fatalf("note-menu probe could not reach %q", name)
 			}
 			before := uiHashRect(img, float32(img.Bounds().Dx())/1280, item.Bounds.X, item.Bounds.Y, item.Bounds.W, item.Bounds.H)
 			tt.Move(item.Bounds.X+item.Bounds.W/2, item.Bounds.Y+item.Bounds.H/2)
@@ -563,7 +565,8 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 			tt.Move(2, 2)
 			tt.Frame()
 		}
-		_ = rest
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
 		// A menu whose anchor is taken away closes with it.
 		app.savedSearches = []savedSearch{{Name: "Reading", Query: "reading"}}
 		app.savedMenuOpen = true
@@ -576,12 +579,6 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 		// A dialog opened over a menu leaves one surface that takes the pointer.
 		app.noteMenuOpen = true
 		tt.Frame()
-		menu.ClosedUnderDialog = true
-		for _, n := range uiNodes(t, tt) {
-			if n.Modal && uiShown(n) {
-				menu.ClosedUnderDialog = false
-			}
-		}
 		app.openSettings()
 		tt.Frame()
 		tt.Advance(240 * time.Millisecond)
@@ -598,6 +595,11 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 		app.openSettings()
 		tt.Frame()
 		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
+		if !app.settingsOpen {
+			t.Fatal("note-menu probe failed to open Settings")
+		}
+		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
 		menu.EscapeCloses = !app.settingsOpen
 		out = append(out, uiProbe{View: "note-menu", Size: "1280x800", Theme: "light", Menu: menu})
@@ -627,13 +629,15 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 		if found {
 			hit.W, hit.H = box.W, box.H
 			cx, cy := box.X+box.W/2, box.Y+box.H/2
-			for i, dx := range []float32{0, -10, 10} {
-				tt.Move(cx+dx, cy)
+			// Rect.Contains includes the left and top edges and excludes the
+			// right and bottom. Sample the 20 pixels in [center-10, center+10).
+			for i := range hit.Hits {
+				tt.Move(cx+float32(i)-10, cy)
 				tt.Frame()
 				hit.Hits[i] = uiHovered(uiNodes(t, tt), "splitter:list")
 			}
-			for i, dy := range []float32{0, -10, 10} {
-				tt.Move(cx, cy+dy)
+			for i := range hit.HitsY {
+				tt.Move(cx, cy+float32(i)-10)
 				tt.Frame()
 				hit.HitsY[i] = uiHovered(uiNodes(t, tt), "splitter:list")
 			}

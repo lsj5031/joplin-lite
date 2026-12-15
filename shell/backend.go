@@ -20,6 +20,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/lsj5031/joplin-lite/internal/clipper"
 	"github.com/lsj5031/joplin-lite/internal/config"
+	"github.com/lsj5031/joplin-lite/internal/s3"
 	"github.com/lsj5031/joplin-lite/internal/store"
 	jsync "github.com/lsj5031/joplin-lite/internal/sync"
 )
@@ -334,7 +335,7 @@ func startBackend(cfgPath, dataDir string, noSync bool, addrOverride string, lau
 	// writes a token again. The target is skipped, not switched off: the footer
 	// then reads "Not synced yet" instead of naming a failure, and Settings
 	// still shows the card that offers the sign-in.
-	disconnected := dropboxDisconnected(db)
+	disconnected := cfg.SyncTarget == targetDropbox && dropboxDisconnected(db)
 	if disconnected {
 		slog.Info("Disconnect was used; starting without sync")
 		_ = db.SetSetting(syncSuccessKey(cfg, launch.ReuseOfficialKeychain), "")
@@ -344,7 +345,18 @@ func startBackend(cfgPath, dataDir string, noSync bool, addrOverride string, lau
 	// error (and a settings-save error), not a loop that fails later.
 	var remote jsync.SyncBackend
 	var authErr error
-	if !cfg.NoSync && cfg.SyncTarget != 0 && !disconnected {
+	if !cfg.NoSync && cfg.SyncTarget == targetS3 {
+		savedHash, err := db.GetSetting(settingS3KeyHash)
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		authErr = validateS3Credentials(cfg.S3AccessKey, cfg.S3SecretKey, savedHash)
+		if authErr != nil {
+			slog.Warn("S3 credentials unavailable; starting without sync", "error", authErr)
+		}
+	}
+	if !cfg.NoSync && cfg.SyncTarget != 0 && !disconnected && authErr == nil {
 		remote, err = newSyncBackend(cfg, launch.ReuseOfficialKeychain)
 		if err != nil {
 			if !errors.Is(err, jsync.ErrDropboxReauthorize) {
@@ -401,6 +413,12 @@ func startBackend(cfgPath, dataDir string, noSync bool, addrOverride string, lau
 	b.baseURL = base
 	slog.Info("desktop API listening", "base", base, "data_dir", cfg.DataDir)
 
+	if authErr != nil {
+		// Selecting a nil remote would quarantine pending deletes and clear
+		// the cursor. Keep the previous selection until credentials return.
+		b.status.finish(authErr)
+		return b, nil
+	}
 	b.syncMu.Lock()
 	startErr := b.startSyncLocked(remote)
 	b.syncMu.Unlock()
@@ -409,9 +427,6 @@ func startBackend(cfgPath, dataDir string, noSync bool, addrOverride string, lau
 		_ = httpSrv.Close()
 		db.Close()
 		return nil, startErr
-	}
-	if authErr != nil {
-		b.status.finish(authErr)
 	}
 
 	return b, nil
@@ -549,7 +564,7 @@ func (b *backend) ApplySettings(s desktopSettings) error {
 	}
 
 	var remote jsync.SyncBackend
-	if !cfg.NoSync && cfg.SyncTarget != 0 && !dropboxDisconnected(b.db) {
+	if !cfg.NoSync && cfg.SyncTarget != 0 && (cfg.SyncTarget != targetDropbox || !dropboxDisconnected(b.db)) {
 		var err error
 		remote, err = newSyncBackend(&cfg, b.launch.ReuseOfficialKeychain)
 		if err != nil {
@@ -707,7 +722,10 @@ func newSyncBackend(cfg *config.Config, memoryOnly ...bool) (jsync.SyncBackend, 
 		}
 		return jsync.NewTracedBackend(b, "webdav"), nil
 	case 8:
-		b, err := jsync.NewS3Backend(cfg)
+		// Scope pending deletes to the same account that signs the requests.
+		resolved := *cfg
+		resolved.S3AccessKey, _ = s3.ResolveCredentials(cfg.S3AccessKey, cfg.S3SecretKey)
+		b, err := jsync.NewS3Backend(&resolved)
 		if err != nil {
 			return nil, fmt.Errorf("S3 backend: %w", err)
 		}
@@ -760,7 +778,8 @@ func syncSuccessKey(cfg *config.Config, memoryOnly bool) string {
 	case 5, 6:
 		identity = []any{cfg.SyncTarget, cfg.WebDAVURL, cfg.WebDAVUsername}
 	case 8:
-		identity = []any{8, cfg.S3URL, cfg.S3Bucket, cfg.S3Region, cfg.S3AccessKey, cfg.S3ForcePathStyle}
+		key, _ := s3.ResolveCredentials(cfg.S3AccessKey, cfg.S3SecretKey)
+		identity = []any{8, cfg.S3URL, cfg.S3Bucket, cfg.S3Region, key, cfg.S3ForcePathStyle}
 	default:
 		identity = []any{cfg.SyncTarget, cfg.ServerURL, cfg.Username}
 	}

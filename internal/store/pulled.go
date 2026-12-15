@@ -22,6 +22,9 @@ func (db *DB) ApplyPulledItem(item any, syncTarget int, raw []byte) error {
 
 		switch v := item.(type) {
 		case *models.Note:
+			if err := snapshotReplacedNoteTx(ex, v.ID, v, "sync"); err != nil {
+				return err
+			}
 			upsertErr = UpsertNoteTx(ex, v)
 			id, itemType, updated = v.ID, models.TypeNote, v.UpdatedTime
 		case *models.Folder:

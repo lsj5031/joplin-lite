@@ -2,8 +2,6 @@ package main
 
 import (
 	"cmp"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -13,7 +11,7 @@ import (
 
 	"github.com/lsj5031/joplin-lite/internal/mdimport"
 	"github.com/lsj5031/joplin-lite/internal/models"
-	"github.com/lsj5031/joplin-lite/service"
+	"github.com/lsj5031/joplin-lite/internal/store"
 )
 
 // Onboarding is three small pieces: a first-run card that offers three ways
@@ -226,7 +224,7 @@ func (a *nativeApp) createSampleNotebook() (*models.Folder, error) {
 		if err := a.svc.CreateNote(note); err != nil {
 			return folder, err
 		}
-		records = append(records, sampleNoteRecord{ID: note.ID, Hash: sampleHash(note.Title, note.Body)})
+		records = append(records, sampleNoteRecord{ID: note.ID, Hash: store.SampleHash(note.Title, note.Body)})
 	}
 	a.recordSample(folder.ID, records)
 	return folder, nil
@@ -252,18 +250,12 @@ func (a *nativeApp) recordSample(notebookID string, notes []sampleNoteRecord) {
 	}
 }
 
-// sampleHash fingerprints a generated note. A note whose text no longer
-// matches was edited here, and removal leaves it alone.
-func sampleHash(title, body string) string {
-	sum := sha256.Sum256([]byte(title + "\x00" + body))
-	return hex.EncodeToString(sum[:])
-}
-
 // sampleRemovalPlan is what the confirmation will delete. It comes from the
 // ids this install recorded when it made the notebook, never from a title.
 type sampleRemovalPlan struct {
 	NotebookID string
 	NoteIDs    []string
+	Hashes     map[string]string
 	Kept       int // recorded notes that stay: they were edited here
 }
 
@@ -286,7 +278,7 @@ func (a *nativeApp) planSampleRemoval() (*sampleRemovalPlan, string, error) {
 	if notebook.ID == "" {
 		return nil, "This device has no record of the sample notebook, so nothing was removed.", nil
 	}
-	plan := &sampleRemovalPlan{NotebookID: notebook.ID}
+	plan := &sampleRemovalPlan{NotebookID: notebook.ID, Hashes: make(map[string]string)}
 	var records []sampleNoteRecord
 	if rawNotes, err := a.db.GetSetting(settingSampleNotes); err != nil {
 		return nil, "", err
@@ -300,13 +292,14 @@ func (a *nativeApp) planSampleRemoval() (*sampleRemovalPlan, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
-		if n == nil {
+		if n == nil || n.ParentID != notebook.ID {
 			continue // already gone: nothing to delete, and nothing to push
 		}
-		if sampleHash(n.Title, n.Body) != rec.Hash {
+		if store.SampleHash(n.Title, n.Body) != rec.Hash {
 			plan.Kept++
 			continue
 		}
+		plan.Hashes[n.ID] = rec.Hash
 		plan.NoteIDs = append(plan.NoteIDs, n.ID)
 	}
 	return plan, "", nil
@@ -314,6 +307,10 @@ func (a *nativeApp) planSampleRemoval() (*sampleRemovalPlan, string, error) {
 
 // openRemoveSample works out what removal would delete, then asks.
 func (a *nativeApp) openRemoveSample() {
+	if !a.flushBeforeTransition() {
+		a.backupErr = a.saveErr
+		return
+	}
 	plan, message, err := a.planSampleRemoval()
 	if err != nil {
 		a.backupErr = err.Error()
@@ -351,7 +348,7 @@ func (a *nativeApp) sampleRemovalMessage() string {
 			message += " " + strconv.Itoa(plan.Kept) + " notes you edited stay."
 		}
 	}
-	return message + " Notes you added or edited stay, and the notebook goes only when nothing else is left in it."
+	return message + " Notes you added, moved or edited stay, and the notebook goes only when nothing else is left in it."
 }
 
 // removeSampleNotebook deletes the recorded notes that still hold their
@@ -364,56 +361,37 @@ func (a *nativeApp) removeSampleNotebook() {
 	if plan == nil || a.db == nil {
 		return
 	}
-	if a.note != nil && a.note.ParentID == plan.NotebookID {
-		a.flush()
+	if !a.flushBeforeTransition() {
+		a.backupErr = a.saveErr
+		return
 	}
-	removed := 0
-	for _, id := range plan.NoteIDs {
-		n, err := a.db.GetNote(id)
-		if err != nil {
-			a.backupErr = err.Error()
-			return
-		}
-		if n == nil {
-			continue
-		}
-		if err := a.deleteNoteByID(id); err != nil {
-			a.backupErr = err.Error()
-			return
-		}
-		removed++
-	}
-	folder, err := a.db.GetFolder(plan.NotebookID)
+	result, err := a.db.RemoveSamples(plan.NotebookID, plan.Hashes)
 	if err != nil {
 		a.backupErr = err.Error()
 		return
 	}
-	left := 0
-	if folder != nil {
-		page, err := a.svc.ListNoteSummaries(service.NoteFilter{FolderID: folder.ID, Page: service.Page{Limit: 1}})
-		if err != nil {
-			a.backupErr = err.Error()
-			return
+	for _, id := range result.DeletedIDs {
+		for i := len(a.history) - 1; i >= 0; i-- {
+			if a.history[i] == id {
+				a.dropFromHistory(i)
+			}
 		}
-		left = len(page.Notes)
+		if a.note != nil && a.note.ID == id {
+			a.note, a.selectedID, a.noteMenuOpen = nil, "", false
+			a.title, a.body, a.todo, a.noteTags = "", "", false, nil
+		}
 	}
+	removed := len(result.DeletedIDs)
 	notice := "Removed " + strconv.Itoa(removed) + " " + plural(removed, "note") + "."
-	if folder != nil && left == 0 {
-		if err := a.svc.DeleteNotebook(folder.ID); err != nil {
-			a.backupErr = err.Error()
-			return
-		}
-		if a.selectedNotebook == folder.ID {
+	if result.FolderDeleted {
+		if a.selectedNotebook == plan.NotebookID {
 			a.selectedNotebook = ""
-			a.note = nil
-			a.title, a.body = "", ""
 		}
-		a.history, a.histPos = nil, 0
 		a.db.SetSetting(settingSampleNotebook, "")
 		a.db.SetSetting(settingSampleNotes, "")
 		notice += " The notebook is gone too."
-	} else if folder != nil {
-		notice += " The notebook stays, because it still holds " + strconv.Itoa(left) + " " + plural(left, "note") + "."
+	} else if result.FolderKept {
+		notice += " The notebook stays because it still contains notes or notebooks."
 	}
 	a.backupErr, a.backupNotice = "", notice
 	a.reloadNotebooks()

@@ -2,7 +2,11 @@
 
 package main
 
-import "testing"
+import (
+	"maps"
+	"strings"
+	"testing"
+)
 
 // TestUIRulesFireOnABrokenTree proves the rules can fail: a synthetic tree
 // with one known break per group must produce a finding with the rule's own
@@ -97,5 +101,45 @@ func TestUIStateRulesFireOnABadProbe(t *testing.T) {
 		if !got[r] {
 			t.Errorf("rule %s did not fire on the broken probe", r)
 		}
+	}
+}
+
+func TestUIThemeParityMissingDarkAssignment(t *testing.T) {
+	tokens := uiThemeTokens(t)
+	if _, ok := tokens.Dark["paperCard"]; !ok {
+		t.Fatal("missing paperCard in real dark palette")
+	}
+	broken := strings.Replace(uiDesignSource, "paperCard =", "// paperCard =", 1)
+	tokens.Light, tokens.Dark = uiPaletteAssignments(t, broken)
+	var res uiRuleResult
+	ruleThemeParity(&res, tokens)
+	if len(res.Findings) != 1 || res.Findings[0].Node != "paperCard" || res.Findings[0].Severity != "E" {
+		t.Fatalf("expected a missing paperCard error, got %+v", res.Findings)
+	}
+}
+
+func TestUIRestMatchesPress(t *testing.T) {
+	var res uiRuleResult
+	ruleStateDistinct(&res, []uiProbe{{Hover: []uiHoverStep{
+		{Name: "flat", Rest: "a", Hover: "b", Press: "a"},
+		{Name: "distinct", Rest: "a", Hover: "b", Press: "c"},
+	}}})
+	if len(res.Findings) != 1 || res.Findings[0].Node != "flat" || res.Findings[0].Severity != "W" {
+		t.Fatalf("expected one rest/press warning, got %+v", res.Findings)
+	}
+}
+
+func TestUIModalBackgroundChanges(t *testing.T) {
+	row := uiNode{ID: 1, Text: "note"}
+	before := []uiNode{row}
+	for _, after := range [][]uiNode{
+		nil, {row, {ID: 2}}, {{ID: 2, Text: "note"}}, {{ID: 1, Text: "changed"}},
+	} {
+		if maps.Equal(uiModalBackground(before), uiModalBackground(after)) {
+			t.Errorf("missed background change to %+v", after)
+		}
+	}
+	if !maps.Equal(uiModalBackground(before), uiModalBackground([]uiNode{row, {ID: 2, Overlay: true}, {ID: 3, Hidden: true}})) {
+		t.Error("overlay and hidden controls should be ignored")
 	}
 }

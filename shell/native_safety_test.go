@@ -941,8 +941,7 @@ func TestStartupWithoutADropboxTokenStartsLocal(t *testing.T) {
 	}
 }
 
-// TestCancelAfterSignInKeepsTheOldAccount covers Cancel: the sign-in already
-// stored the new token, so the dialog must put the old one back.
+// TestCancelAfterSignInKeepsTheOldAccount covers a staged account switch.
 func TestCancelAfterSignInKeepsTheOldAccount(t *testing.T) {
 	app, _ := openNativeTestApp(t)
 	draft := desktopSettings{Target: targetDropbox, DropboxAppKey: "fixture-key", APIToken: "token-1"}
@@ -967,8 +966,8 @@ func TestCancelAfterSignInKeepsTheOldAccount(t *testing.T) {
 	link.account = "Grace Hopper"
 	click(t, tt, "Connect Dropbox")
 	waitForText(t, tt, "Connected as Grace Hopper")
-	if link.token == nil || link.token.AccessToken != "fixture-access" {
-		t.Fatalf("the sign-in did not store its token: %+v", link.token)
+	if link.token != old {
+		t.Fatal("sign-in changed the saved account before Save")
 	}
 
 	click(t, tt, "Cancel")
@@ -1019,5 +1018,137 @@ func TestLateAccountLookupDoesNotReconnect(t *testing.T) {
 	}
 	if got, _ := db.GetSetting(settingDropboxAccount); got != "" {
 		t.Fatalf("a late lookup wrote the account back: %q", got)
+	}
+}
+
+func TestCancelFirstDropboxSignIn(t *testing.T) {
+	a, db := openNativeTestApp(t)
+	a.loadSettings = func() desktopSettings {
+		return desktopSettings{Target: targetDropbox, DropboxAppKey: "fixture-key", APIToken: "test"}
+	}
+	link := &fakeDropbox{account: "New account"}
+	a.dropbox = link
+	a.openURL = func(*ui.Context, string) {}
+	tt := ui.NewTester(a.view, 1280, 800)
+	click(t, tt, "Settings")
+	click(t, tt, "Connect Dropbox")
+	waitForText(t, tt, "Connected as New account")
+	click(t, tt, "Cancel")
+	tt.Frame()
+	name, err := db.GetSetting(settingDropboxAccount)
+	if err != nil || name != "" || link.token != nil || a.settingsDropboxDraft != nil {
+		t.Fatalf("cancel retained first sign-in, name=%q err=%v", name, err)
+	}
+}
+
+func TestCancelPreservesRefreshedDropboxToken(t *testing.T) {
+	a, db := openNativeTestApp(t)
+	dir := t.TempDir()
+	a.dropbox = vaultDropbox{dataDir: func() string { return dir }}
+	for key, value := range map[string]string{settingDropboxAccount: "account", settingDropboxID: "dbid:1"} {
+		if err := db.SetSetting(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put := func(value string) {
+		t.Helper()
+		if err := jsync.SaveDropboxToken(dir, &jsync.DropboxToken{AccountID: "dbid:1", AccessToken: value, RefreshToken: value}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("prior")
+	tt := ui.NewTester(a.view, 1280, 800)
+	click(t, tt, "Settings")
+	put("rotated")
+	click(t, tt, "Cancel")
+	tt.Frame()
+	tok, err := jsync.LoadDropboxToken(dir, "")
+	if err != nil || tok == nil || tok.RefreshToken != "rotated" {
+		t.Fatalf("Cancel lost the rotated token: %v", err)
+	}
+}
+
+type delayedDropbox struct {
+	fakeDropbox
+	release chan struct{}
+}
+
+func (d *delayedDropbox) Connect(ctx context.Context, key, secret string, open func(string)) (*jsync.DropboxToken, string, error) {
+	<-d.release // Deliberately ignore cancellation, including a late browser URL.
+	return d.fakeDropbox.Connect(ctx, key, secret, open)
+}
+func TestDropboxLateSignInAfterCancel(t *testing.T) {
+	a, _ := openNativeTestApp(t)
+	link := &delayedDropbox{release: make(chan struct{})}
+	a.dropbox = link
+	a.openURL = func(*ui.Context, string) { t.Fatal("opened cancelled sign-in") }
+	a.openSettings()
+	a.settings.DropboxAppKey = "key"
+	a.connectDropbox()
+	reply := a.settingsDropboxDone
+	a.cancelDropbox()
+	close(link.release)
+	select {
+	case <-reply:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no reply")
+	}
+	a.pollDropbox(nil)
+	if link.token != nil || a.settingsDropboxDraft != nil || a.settingsDropboxConnected {
+		t.Fatal("cancelled authorization replaced credentials")
+	}
+}
+
+func TestDropboxKeychainAccountIdentity(t *testing.T) {
+	a, db := openNativeTestApp(t)
+	cached := &jsync.DropboxToken{AccountID: "old"}
+	link := &fakeDropbox{token: cached, account: "Official"}
+	a.dropbox = link
+	a.be = &backend{launch: launchSettings{ReuseOfficialKeychain: true}, cfg: &config.Config{DropboxAuth: `{"access_token":"synthetic","account_id":"official"}`}}
+	if err := db.SetSetting(settingDropboxID, "old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetSetting(settingDropboxAccount, "Old"); err != nil {
+		t.Fatal(err)
+	}
+	a.openSettings()
+	if !a.settingsDropboxConnected || a.settingsDropboxAccount == "Old" {
+		t.Fatal("used cached account instead of Keychain")
+	}
+	stale := a.settingsDropboxName
+	a.disconnectDropbox()
+	a.connectDropbox()
+	if a.settingsDropboxDraft == nil || a.settingsDropboxDraft.token.AccountID != "official" || link.url != "" {
+		t.Fatal("reconnect did not use official identity")
+	}
+	if stale == a.settingsDropboxName {
+		t.Fatal("reused old lookup channel")
+	}
+	a.cancelDropbox()
+	if link.token != cached {
+		t.Fatal("Keychain mode changed the on-disk credential")
+	}
+}
+
+func TestDropboxFailedSaveKeepsLatestCredentials(t *testing.T) {
+	a, db := openNativeTestApp(t)
+	if err := db.SetSetting(settingDropboxOff, "1"); err != nil {
+		t.Fatal(err)
+	}
+	link := &fakeDropbox{}
+	a.dropbox = link
+	a.openSettings()
+	a.settings = desktopSettings{Target: targetDropbox, DropboxAppKey: "key", APIToken: "test"}
+	a.settingsDropboxDraft = &dropboxDone{token: &jsync.DropboxToken{AccountID: "new"}}
+	rotated := &jsync.DropboxToken{RefreshToken: "rotated"}
+	link.token = rotated
+	err := a.applyDropboxDraft(func(desktopSettings) error {
+		if link.token.AccountID != "new" || dropboxDisconnected(db) {
+			t.Fatal("apply did not see the new credentials")
+		}
+		return fmt.Errorf("save failed")
+	})
+	if err == nil || link.token != rotated || !dropboxDisconnected(db) {
+		t.Fatal("failed Save lost the prior authorization state")
 	}
 }
