@@ -212,6 +212,16 @@ type uiMenuProbe struct {
 	EscapeCloses      bool
 }
 
+// uiHitProbe is a control hovered at its centre and 10px either side of it.
+// A hit region under 20px in either direction misses one of the three.
+type uiHitProbe struct {
+	View  string
+	Key   string
+	W, H  float32
+	Hits  [3]bool // centre, left, right
+	HitsY [3]bool // centre, up, down
+}
+
 // uiOutsideProbe is a destructive confirm with a press outside it, then an
 // Escape: it stays open for the miss and closes for the key.
 type uiOutsideProbe struct {
@@ -244,6 +254,7 @@ type uiProbe struct {
 	Stack             *uiStackProbe
 	Outside           *uiOutsideProbe
 	Menu              *uiMenuProbe
+	Hit               *uiHitProbe
 }
 
 // uiRule is one rule of uicheck-rules.md: its id, its severity and the
@@ -324,6 +335,7 @@ var uiRules = []uiRule{
 	{"state/dialog-stack", "W", "one can"},
 	{"state/confirm-destructive", "E", "it does not"},
 	{"state/confirm-outside", "E", "a miss answers it"},
+	{"target/hit-area", "E", "a hit region under 20px in either direction"},
 	{"state/busy-fighters", "E", "a control that starts a second sync stays live"},
 	{"state/menu-item", "E", "any missing or a dead item that looks live"},
 	{"state/menu-anchor", "E", "it stays"},

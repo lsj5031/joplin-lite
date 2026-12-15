@@ -239,6 +239,32 @@ func ruleBusy(res *uiRuleResult, probes []uiProbe) {
 	}
 }
 
+// target/hit-area: a control's hit region, not its drawn size, is at least
+// 20px in both directions. A control that draws 8px but takes the pointer
+// across 20 passes; one that draws 20 and takes the pointer across 8 does not.
+func ruleHitArea(res *uiRuleResult, probes []uiProbe) {
+	for _, p := range probes {
+		if p.Hit == nil {
+			continue
+		}
+		h := p.Hit
+		for i, ok := range h.Hits {
+			if !ok {
+				uiAdd(res, uiProbeTree(p), "target/hit-area", h.Key,
+					fmt.Sprintf("the pointer misses %s of the centre", [3]string{"the centre", "10px left", "10px right"}[i]),
+					"a hit region under 20px in either direction")
+			}
+		}
+		for i, ok := range h.HitsY {
+			if !ok {
+				uiAdd(res, uiProbeTree(p), "target/hit-area", h.Key,
+					fmt.Sprintf("the pointer misses %s of the centre", [3]string{"the centre", "10px up", "10px down"}[i]),
+					"a hit region under 20px in either direction")
+			}
+		}
+	}
+}
+
 // state/busy-fighters: a sync in flight disables the control that would start
 // a second one.
 func ruleBusyFighters(res *uiRuleResult, probes []uiProbe) {
@@ -397,7 +423,7 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 			"motion/no-shift", "feedback/action-ack", "state/busy", "state/persist",
 			"state/dialog-modal", "state/dialog-stack", "state/confirm-destructive",
 			"state/confirm-outside", "state/menu-item", "state/menu-anchor",
-			"state/menu-dialog", "state/busy-fighters",
+			"state/menu-dialog", "state/busy-fighters", "target/hit-area",
 		} {
 			uiUnmeasured(res, r, "needs the live pass: run bash shell/uicheck.sh without --fast")
 		}
@@ -418,4 +444,5 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 	ruleMenuItem(res, probes)
 	ruleMenuAnchor(res, probes)
 	ruleMenuDialog(res, probes)
+	ruleHitArea(res, probes)
 }

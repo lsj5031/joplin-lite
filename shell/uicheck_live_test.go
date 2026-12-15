@@ -604,6 +604,44 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 		_ = db.Close()
 	}
 
+	// target/hit-area: the splitter draws 8px but must take the pointer across
+	// 20, centred on the same line.
+	{
+		app, db := openNativeTestApp(t)
+		svc := service.New(db)
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		tt := ui.NewTesterWith(app.view, 1280, 800, ui.TesterOptions{Now: uiProbeNow()})
+		tt.Frame()
+		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
+		hit := &uiHitProbe{View: "splitter", Key: "splitter:list"}
+		var box uiNode
+		found := false
+		for _, n := range uiNodes(t, tt) {
+			if n.Key == "splitter:list" {
+				box, found = n, true
+			}
+		}
+		if found {
+			hit.W, hit.H = box.W, box.H
+			cx, cy := box.X+box.W/2, box.Y+box.H/2
+			for i, dx := range []float32{0, -10, 10} {
+				tt.Move(cx+dx, cy)
+				tt.Frame()
+				hit.Hits[i] = uiHovered(uiNodes(t, tt), "splitter:list")
+			}
+			for i, dy := range []float32{0, -10, 10} {
+				tt.Move(cx, cy+dy)
+				tt.Frame()
+				hit.HitsY[i] = uiHovered(uiNodes(t, tt), "splitter:list")
+			}
+		}
+		out = append(out, uiProbe{View: "splitter", Size: "1280x800", Theme: "light", Hit: hit})
+		_ = db.Close()
+	}
+
 	// state/confirm-outside: a miss on a destructive confirm does nothing, and
 	// Escape answers it.
 	{

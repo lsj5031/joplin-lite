@@ -151,6 +151,16 @@ func uiName(n uiNode) string {
 	return fmt.Sprintf("%s#%d", n.Role, n.ID)
 }
 
+// uiHovered reports whether the node with this key is under the pointer.
+func uiHovered(nodes []uiNode, key string) bool {
+	for _, n := range nodes {
+		if n.Key == key && n.Hovered {
+			return true
+		}
+	}
+	return false
+}
+
 // uiOnScreen reports whether a node's box lies inside every scroll container
 // above it: a row scrolled past its list's edge is in the tree but the pointer
 // cannot reach it, so a hover probe on it would measure nothing and mean

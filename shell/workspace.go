@@ -312,7 +312,12 @@ func (a *nativeApp) view(c *ui.Context) {
 // shows a short grip, as Kero's dividers do. Double-clicking resets the column
 // width to its default.
 func (a *nativeApp) paneSplitter(c *ui.Context, key string, w *float32, actual, def, minW, maxW float32) {
-	split := ui.Column(c.Key("splitter:" + key)).Width(cardGap).Shrink(0).
+	// The drawn gap stays cardGap wide, but the grab area is 20: the column is
+	// 20 wide and pulls 6 back on each side, so neither pane moves by a pixel
+	// and the pointer takes the divider across the whole 20. ZIndex keeps the
+	// neighbours from covering the outer 6 on each side.
+	split := ui.Column(c.Key("splitter:" + key)).Width(20).MarginLeft(-6).MarginRight(-6).
+		Shrink(0).ZIndex(2).
 		Cursor(ui.CursorResizeColumn).Focusable().Role(ui.RoleSplitter).
 		Label(map[string]string{"rail": "Notebook pane width", "list": "Note list width"}[key]).
 		Description("Left and Right resize; Home resets the width")
