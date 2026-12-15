@@ -2497,12 +2497,8 @@ func (a *nativeApp) disconnectDropbox() {
 func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 	sel := ui.SelectBase(c.Key("settings-target"), &a.settings.Target)
 	trigger := sel.Trigger.Height(32).Padding(space2, space3).Gap(space2).Width(454).
-		AlignItems(ui.Center).Label("Sync target").Background(paperRaised).Radius(radiusControl)
-	if sel.Open() || sel.Trigger.Focused() {
-		trigger.Border(1, outlineControl)
-	} else {
-		trigger.Border(1, hairline)
-	}
+		AlignItems(ui.Center).Label("Sync target").Background(paperRaised).Radius(radiusControl).
+		Border(1, outlineControl)
 	trigger.Children(func() {
 		ui.Text(c, targetChoiceLabel(a.settings.Target)).FontSize(scaledText(c, 13)).TextColor(inkNavy).
 			Grow(1).MinWidth(0).SingleLine()
@@ -3408,7 +3404,7 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 			Rule:          hairline,
 			QuoteBar:      routeBlue.Alpha(0.55),
 			QuoteText:     inkSoft,
-			QuoteBarWidth: 3,
+			QuoteBarWidth: 4,
 			Headings: [6]markdown.HeadingStyle{
 				// Size carries the hierarchy; a 700 weight at 1.55em
 				// outweighed the paragraphs and, in CJK, looked blocky.

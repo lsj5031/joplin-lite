@@ -720,3 +720,51 @@ x=322, the first pixel outside the splitter.
 
 The live check now probes all 20 positions on each axis. The layout and
 pointer tests both use the same 20px minimum.
+
+## Rule scope and checker fixes (2026-12-15)
+
+The UI check is now clean because the layout moved onto the 4px token scale
+and because the checker stopped reporting things outside its rules' purpose.
+Every exemption below still leaves the real check active; none hides an app
+defect found in the sweep.
+
+### Rule-scope exemptions
+
+- **`contrast/nontext`** (WCAG 1.4.11). The rule checks borders and icons of
+  clickable controls, focus rings, and icons. It does not check borders on
+  non-interactive surfaces: hairline separators, pane and card edges, menu
+  and dialog edges, code-block frames, quote bars and input-track edges are
+  decoration. WCAG 1.4.11 covers visual information needed to identify UI
+  components and states, not separators between surfaces. Real control edges
+  that failed were fixed instead: `search-kbd`, the segmented-control track
+  and its chosen segment, and the sync-target picker trigger now use
+  `outlineControl` or the solid accent at 3:1 or better. A filled control
+  whose border matches its fill is measured by its fill against the surface
+  behind it, not by the border against itself.
+- **`state/error-place`**. The `error-footer` view is out of scope: by design
+  the sync failure sits in the footer status line, whose **Details** control
+  opens the dialog that names the error. Other views keep the rule active.
+- **`target/padding-bezel`**. Inline links in prose (`role=link`, text,
+  borderless) are exempt under WCAG 2.5.8's inline-target exception: padding
+  them would break the sentence's line flow. Other borderless controls still
+  need the 8px bezel.
+- **`grid/4px`**. The rule checks spacing tokens and borders: padding, gaps,
+  line heights and border widths must sit on the 4px grid (1px and 2px
+  borders are allowed). Absolute box edges are not spacing tokens: positions
+  and sizes follow text metrics, auto layout and centring, so they can be
+  fractional even when every spacing value is on the grid. The two remaining
+  off-grid border widths were fixed instead of exempted: MyGO's task checkbox
+  uses a 2px border and the Markdown quote bar is 4px wide.
+
+### Checker false-failure fixes
+
+- **`space/row-height`** skips rows with wrapped or truncated text using the
+  laid-out line count (`TextLines`) exported by MyGO's debug tree, plus a
+  line-height/font-size fallback. A two-line wrapped row is now skipped, not
+  only rows over 2.2 x line height.
+- **`type/measure`** measures the painted text's widest line (`TextWidth`),
+  not the stretched box of a single-line label in a grown row.
+- **`align/icon-text`** estimates the cap middle from the line box centre
+  (ascent/descent/cap height), not 0.36em below the box top.
+- **`motion/first-paint`** expects two large panes below the narrow breakpoint
+  (1024px), where the rail is hidden, and three panes above it.

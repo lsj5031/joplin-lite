@@ -747,7 +747,7 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 	parts := ui.SegmentedBase(c.Key("seg-track:"+groupLabel), selected, len(labels))
 	track := parts.Track.FillWidth().Wrap().AlignItems(ui.Stretch).
 		Padding(space1).Gap(space1).Radius(radiusControl+2).
-		Background(paperSunken).Border(1, hairline).Label(groupLabel)
+		Background(paperSunken).Border(1, outlineControl).Label(groupLabel)
 	track.Children(func() {
 		for i, text := range labels {
 			i, text := i, text
@@ -771,7 +771,7 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 			}
 			seg.Background(target).Border(1, ui.Transparent).Transition(motionPress)
 			if active {
-				seg.Border(1, violet.Alpha(0.50))
+				seg.Border(1, violet)
 			}
 			seg.Children(func() {
 				lbl := ui.Text(c, text)

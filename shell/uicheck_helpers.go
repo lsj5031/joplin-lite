@@ -32,6 +32,13 @@ func uiRGBA(s string) (r, g, b, a uint8, ok bool) {
 	return uint8(v >> 24), uint8(v >> 16), uint8(v >> 8), uint8(v), true
 }
 
+// uiSameRGB reports whether two colours have the same RGB channels.
+func uiSameRGB(a, b string) bool {
+	ar, ag, ab, _, aok := uiRGBA(a)
+	br, bg, bb, _, bok := uiRGBA(b)
+	return aok && bok && ar == br && ag == bg && ab == bb
+}
+
 // uiLuminance is WCAG 2.2's relative luminance of a colour over white.
 func uiLuminance(r, g, b uint8) float64 {
 	lin := func(v uint8) float64 {

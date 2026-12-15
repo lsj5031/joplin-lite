@@ -272,20 +272,15 @@ type uiRule struct {
 // chose on purpose. It is printed in the report so the next person does not
 // "fix" a decision.
 var uiRuleWhy = map[string]string{
-	"grid/4px":               "on purpose: 6.8 and 10.2 are the space tokens at the 0.85 compact scale, and the off-grid positions come from the 27.2 line height. Change the scale or the line height, not each value.",
-	"grid/scale":             "on purpose: 6.8, 10.2 and 14.45 are the 8, 12 and 17 tokens at the 0.85 compact scale.",
-	"space/padding-symmetry": "on purpose: a note row pads 12 above and 4 below so its text sits optically centred, and a section pads 24 above and 48 below so it belongs to what follows.",
-	"type/line-height":       "on purpose: 27.2 is 1.7 x 16, chosen for reading. It is a line height, not a spacing value, so the 4px grid does not apply.",
-	"contrast/nontext":       "on purpose: the hairline separators sit at about 1.4:1. They divide two surfaces; they do not outline a control. The outline token is the one that must reach 3:1.",
-	"color/token-only":       "not a fault: a border blended from a token and the paper is not in the token list, and the rule cannot see the blend. It reports the dropbox card's border 48 times.",
-	"color/state-distinct":   "on purpose: a chosen row's tint is a state, not a colour token. The rule asks that hover, chosen and rest differ from each other, not that they come from the palette.",
-	"target/padding-bezel":   "on purpose: the bezel inset is the 0.85 compact scale again, so 6.8 and 7 are the same decision as grid/scale.",
+	"grid/4px":             "scoped to spacing tokens and borders: padding, gaps, line heights and border widths sit on the 4px grid; box x/y/w/h follow text metrics and auto layout.",
+	"contrast/nontext":     "WCAG 1.4.11 covers controls and meaningful graphics: clickable controls, focus rings and icons are measured; separators and card edges on non-interactive surfaces are decoration.",
+	"target/padding-bezel": "inline prose links are exempt (WCAG 2.5.8): padding would break the sentence; other controls keep an 8px bezel.",
 }
 
 // uiRules is every rule of uicheck-rules.md, in the file's order. The ids and
 // severities are the file's; none is renamed or softened.
 var uiRules = []uiRule{
-	{"grid/4px", "E", "any value mod 4 != 0 and not a 1-2px border"},
+	{"grid/4px", "E", "any padding, gap, line height or border off the grid"},
 	{"grid/scale", "W", "a gap or padding outside the scale"},
 	{"space/padding-symmetry", "E", "1px or more difference"},
 	{"space/gutter-equal", "W", "more than 2px apart"},

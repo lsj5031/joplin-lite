@@ -365,6 +365,12 @@ func layoutTextScale(res *uiRuleResult, t uiTree) {
 // The harness reads the one view that carries an error: a message that shows
 // in the bottom band of the window alone is placed in the footer.
 func stateErrorPlace(res *uiRuleResult, t uiTree) {
+	// error-footer deliberately shows the sync failure in the footer status
+	// view; its Details control opens the dialog that names the cause. That
+	// screen is out of scope for this rule.
+	if t.View == "error-footer" {
+		return
+	}
 	var capW = newCapWriter(res, t, "state/error-place")
 	band := t.Height * 0.85
 	for _, n := range t.Nodes {

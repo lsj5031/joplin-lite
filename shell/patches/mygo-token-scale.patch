@@ -153,11 +153,30 @@ diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/markdown/table.go b/ui/mar
  	widths := make([]float32, cols)
 diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/markdown/theme.go b/ui/markdown/theme.go
 --- a/ui/markdown/theme.go	2026-12-15 18:16:43
-+++ b/ui/markdown/theme.go	2026-12-15 18:16:44
-@@ -242,6 +242,31 @@
++++ b/ui/markdown/theme.go	2026-12-15 18:38:04
+@@ -55,7 +55,7 @@
+ 	ListIndent float32
+ 
+ 	// QuoteBar colors the bar along block quotes, QuoteBarWidth DIPs
+-	// wide (3), and QuoteText their text.
++	// wide (4), and QuoteText their text.
+ 	QuoteBar, QuoteText Color
+ 	QuoteBarWidth       float32
+ 	// Alerts color the bar, icon and title of GitHub's alerts, by kind:
+@@ -130,7 +130,7 @@
+ 		ListIndent:          1.6,
+ 		QuoteBar:            t.Border,
+ 		QuoteText:           t.TextMuted,
+-		QuoteBarWidth:       3,
++		QuoteBarWidth:       4,
+ 		Alerts:              alertColors(t.Dark),
+ 		Rule:                t.Border,
+ 		CodeBlockBackground: t.Text.Alpha(0.04),
+@@ -241,6 +241,31 @@
+ 
  // em returns v ems in DIPs.
  func (th *Theme) em(v float32) float32 { return v * th.FontSize }
- 
++
 +// space returns v ems snapped to the nearest spacing token in DIPs: 4, 8,
 +// 12, 16, 24, 32 or 48. Markdown padding and gaps use it so they stay on
 +// the app's spacing scale at every text size.
@@ -182,13 +201,12 @@ diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/markdown/theme.go b/ui/mar
 +	}
 +	return best
 +}
-+
+ 
  // alertColors are GitHub's colors of alerts (Primer's fg.accent, success,
  // done, attention and danger), in light or dark.
- func alertColors(dark bool) [5]Color {
 diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/markdown/view.go b/ui/markdown/view.go
 --- a/ui/markdown/view.go	2026-12-15 18:16:43
-+++ b/ui/markdown/view.go	2026-12-15 18:23:55
++++ b/ui/markdown/view.go	2026-12-15 18:38:04
 @@ -500,7 +500,7 @@
  		s.weight, s.size, s.color = h.Weight, th.em(h.Size), h.Color
  		el := st.paragraph(c, i, s).Role(ui.RoleHeading).Level(b.Level)
@@ -219,6 +237,15 @@ diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/markdown/view.go b/ui/mark
  		title.Children(func() {
  			if icon := alertIcon(a); icon != nil {
  				ui.Icon(c, icon)
+@@ -1010,7 +1010,7 @@
+ 					p.StrokePath(path, max(1.5, r.W/9), ui.RGB(255, 255, 255))
+ 				})
+ 			} else {
+-				cb.Border(1.5, th.Muted)
++				cb.Border(2, th.Muted)
+ 			}
+ 		case list.Ordered:
+ 			ui.Text(c, itoa(n)+string(list.Marker)).TextColor(th.Muted).Width(width - th.em(0.4)).TextAlign(ui.End).FontFeatures("tnum")
 @@ -1108,7 +1108,7 @@
  			st.scrollTo = -1
  		}
@@ -270,7 +297,7 @@ diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/theme.go b/ui/theme.go
  // inactiveAccent returns what the accent fades to in a window that is not
 diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/uicheck_debug.go b/ui/uicheck_debug.go
 --- a/ui/uicheck_debug.go	2026-12-15 18:16:43
-+++ b/ui/uicheck_debug.go	2026-12-15 18:34:08
++++ b/ui/uicheck_debug.go	2026-12-15 18:38:04
 @@ -31,6 +31,11 @@
  	FontFamily string
  	LineHeight float32

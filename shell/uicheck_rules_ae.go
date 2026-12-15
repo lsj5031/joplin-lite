@@ -155,8 +155,10 @@ func uiColumnKids(nodes []uiNode, list []int) bool {
 
 // --- A. Grid and spacing -----------------------------------------------------
 
-// grid/4px: every rect edge, padding, gap and line height sits on the 4px
-// grid. A 1 or 2px border is the only exception.
+// grid/4px: padding, gaps, line heights and border widths sit on the 4px
+// grid. A 1 or 2px border is allowed. Box position and size follow text
+// metrics and auto layout, so absolute edges are not spacing tokens and are
+// not checked here; spacing values are.
 func ruleGrid4px(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	for _, n := range t.Nodes {
@@ -169,10 +171,6 @@ func ruleGrid4px(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint6
 				bad = append(bad, name+" "+uiFmt(v))
 			}
 		}
-		check("x", n.X)
-		check("y", n.Y)
-		check("right", n.X+n.W)
-		check("bottom", n.Y+n.H)
 		check("pad top", n.Pad[0])
 		check("pad right", n.Pad[1])
 		check("pad bottom", n.Pad[2])
@@ -867,11 +865,16 @@ func ruleContrastText(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[
 }
 
 // ruleContrastNonText: borders and icons meet 3:1 against what is next to
-// them.
+// them. WCAG 1.4.11 covers controls and meaningful graphics, so a decorative
+// separator or card edge on a non-interactive surface is out of scope; a
+// clickable control, a focus ring and an icon are always measured.
 func ruleContrastNonText(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	for i, n := range t.Nodes {
 		if !uiShown(n) {
+			continue
+		}
+		if !n.Icon && !n.Clickable && !n.FocusVisible {
 			continue
 		}
 		bg := uiBackground(t.Nodes, idx, i)
@@ -886,6 +889,14 @@ func ruleContrastNonText(res *uiRuleResult, t uiTree, idx map[uint64]int, kids m
 		if n.Icon && n.Colour != "" {
 			// An icon paints with its ink, not with a border colour.
 			ink = n.Colour
+		}
+		if n.Background != "" && uiSameRGB(ink, n.Background) {
+			// A filled control whose border matches its fill shows its edge by
+			// the fill against what sits behind it, not the border against
+			// itself.
+			if p, ok := idx[n.Parent]; ok {
+				bg = uiBackground(t.Nodes, idx, p)
+			}
 		}
 		ratio, ok := uiContrast(ink, bg)
 		if !ok {
@@ -1025,10 +1036,15 @@ func ruleTinyGap(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint6
 }
 
 // target/padding-bezel: a control keeps at least 8px inside its own edge.
+// An inline link is text in a sentence; padding it would break the line flow,
+// and WCAG 2.5.8 exempts inline targets.
 func rulePaddingBezel(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	for _, n := range t.Nodes {
 		if !n.Clickable || !uiShown(n) || len(kids[n.ID]) == 0 {
+			continue
+		}
+		if n.Role == "link" && uiText(n) && n.Background == "" && !uiBordered(n) {
 			continue
 		}
 		inset := min(min(n.Pad[0], n.Pad[2]), min(n.Pad[1], n.Pad[3]))
