@@ -1392,7 +1392,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 		pane.Grow(1)
 	}
 	pane.Children(func() {
-		ui.Row(c).Padding(space1, 10, space1, 14).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(space1, space3, space1, space3).Gap(space2).AlignItems(ui.Center).Children(func() {
 			a.historyButtons(c)
 			name, scoped := a.searchScopeName()
 			if a.searchApplied != "" && scoped {
@@ -2023,7 +2023,7 @@ func paneBody(c *ui.Context, key string) ui.Element {
 // syntax a notes app uses most, inserted at the caret by the editor itself.
 func (a *nativeApp) writingTools(c *ui.Context) {
 	pad := a.contentPadding()
-	ui.Row(c.Key("writing-tools")).Shrink(0).Padding(2, pad, 0, pad).Gap(space1).
+	ui.Row(c.Key("writing-tools")).Shrink(0).Padding(0, pad, 0, pad).Gap(space1).
 		AlignItems(ui.Center).Children(func() {
 		for _, tool := range []struct {
 			icon          *ui.SVG
@@ -2128,12 +2128,12 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	}
 
 	var move, tags ui.Element
-	row := ui.Row(c).Padding(12, pad, 4, pad).Gap(6).AlignItems(ui.Center).Justify(ui.SpaceBetween)
+	row := 	ui.Row(c).Padding(12, pad, 4, pad).Gap(space2).AlignItems(ui.Center).Justify(ui.SpaceBetween)
 	if a.panes.editor < scaledText(c, 360) {
 		row.Column().AlignItems(ui.Stretch)
 	}
 	row.Children(func() {
-		ui.Row(c).MinWidth(0).Shrink(1).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).MinWidth(0).Shrink(1).Gap(space2).AlignItems(ui.Center).Children(func() {
 			if a.narrow {
 				if iconButton(c, "narrow-back-notes", iconChevronLeft, "Back to notes", "Back to the note list").Clicked() {
 					a.flush()
@@ -2190,7 +2190,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 			}
 
 		})
-		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Justify(ui.End).Children(func() {
+		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(space2).Justify(ui.End).Children(func() {
 			if !a.narrow && a.panes.editor >= scaledText(c, 480) {
 				words := a.bodyWordCount()
 				wordUnit := "words"
@@ -2257,24 +2257,24 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	})
 
 	if a.note.IsConflict != 0 {
-		ui.Row(c).Padding(4, pad, 4, pad).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(4, pad, 4, pad).Wrap().Gap(space2).AlignItems(ui.Center).Children(func() {
 			// The chip and both actions share one height and horizontal padding so
 			// the status reads as part of the row rather than a smaller control.
 			chip := ui.Row(c).Gap(space1).AlignItems(ui.Center).Radius(radiusControl).
-				Border(1, signalRed).Padding(space1, 10).MinHeight(28).Shrink(0)
+				Border(1, signalRed).Padding(space1, space2).MinHeight(28).Shrink(0)
 			chip.Children(func() {
 				ui.Text(c, "Conflict").FontSize(sizeMonoSm).Bold().TextColor(signalRed)
 			})
 			resolve := actionButton(c, "Resolve conflict").
 				Tooltip("Compare versions and resolve this conflict").
-				Padding(4, 10).MinHeight(28)
+				Padding(space1, space2).MinHeight(28)
 			if resolve.Clicked() {
 				a.openResolveConflict()
 			}
 			if a.note.ConflictOriginalID != "" {
 				view := actionButton(c, "View original").
 					Tooltip("Inspect the original; return with "+historyHint(false)).
-					Padding(4, 10).MinHeight(28)
+					Padding(space1, space2).MinHeight(28)
 				if view.Clicked() {
 					id := a.note.ConflictOriginalID
 					if original, err := a.svc.GetNote(id); err != nil {
@@ -2383,7 +2383,7 @@ func (a *nativeApp) noteActionsMenu(c *ui.Context, t *ui.Theme) {
 func (a *nativeApp) emptyEditor(c *ui.Context, t *ui.Theme) {
 	paneBody(c, "empty-editor").AlignItems(ui.Center).Justify(ui.Center).Padding(space5).Children(func() {
 		emptyVault := len(a.notes) == 0 && a.query == "" && a.selectedNotebook == "" && a.selectedTag == ""
-		ui.Column(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Gap(space3).AlignItems(ui.Center).Children(func() {
 			if emptyVault {
 				markSized(c, 52)
 				ui.Text(c, "Your notes start here.").Font(fontHeading).FontSize(sizeTitle).
@@ -2394,7 +2394,7 @@ func (a *nativeApp) emptyEditor(c *ui.Context, t *ui.Theme) {
 				ui.Text(c, "Pick a note from the list, or start a new one.").
 					MaxWidth(360).FontSize(sizeUI).TextColor(inkSoft).TextAlign(ui.Center)
 			}
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(space3).AlignItems(ui.Center).Children(func() {
 				if primaryAction(c, "+ New note").Label("Create note").Clicked() {
 					a.newNote()
 				}

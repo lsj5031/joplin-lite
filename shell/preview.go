@@ -37,12 +37,12 @@ func (a *nativeApp) previewContent(c *ui.Context) {
 					a.previewMarkdown(c, a.previewChunks[row], a.previewChunkStarts[row], top)
 				})
 			})
-		}).Fill().Gap(0).Padding(20, a.contentPadding(), 48, a.contentPadding()).Label("Note preview")
+		}).Fill().Gap(0).Padding(space5, a.contentPadding(), 48, a.contentPadding()).Label("Note preview")
 		return
 	}
-	ui.Scroll(c).Fill().TrackScroll(&a.previewScroll).Padding(20, a.contentPadding(), 48, a.contentPadding()).Children(func() {
+	ui.Scroll(c).Fill().TrackScroll(&a.previewScroll).Padding(space5, a.contentPadding(), 48, a.contentPadding()).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
-			ui.Column(c).Grow(1).MaxWidth(contentMeasure).Gap(20).Children(func() {
+			ui.Column(c).Grow(1).MaxWidth(contentMeasure).Gap(space4).Children(func() {
 				if body == "" {
 					ui.Text(c, "This note is empty.").FontSize(sizeBody).TextColor(inkSoft)
 					return
