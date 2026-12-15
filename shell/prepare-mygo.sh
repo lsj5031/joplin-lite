@@ -18,6 +18,7 @@ patches=(
   "$root/shell/patches/mygo-r3-fixes.patch"
   "$root/shell/patches/mygo-r4-textscale.patch"
   "$root/shell/patches/mygo-r5-preview-groups.patch"
+  "$root/shell/patches/mygo-r9-menu-recipe.patch"
 )
 dest="$root/tmp/mygo-patched"
 stamp="$version:$(git hash-object "${patches[@]}")"

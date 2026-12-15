@@ -50,6 +50,9 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		rulePaddingSymmetry(res, t, idx, kids)
 		ruleGutterEqual(res, t, idx, kids)
 		rulePaneInner(res, t, idx, kids)
+		ruleNoteListInset(res, t, idx, kids)
+		ruleEditorMetaBar(res, t, idx, kids)
+		ruleMenuSpacing(res, t, idx, kids)
 		ruleRowHeight(res, t, idx, kids)
 		ruleControlHeight(res, t, idx, kids)
 
@@ -311,6 +314,478 @@ func rulePaneInner(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uin
 		if !uiNear(p.pad, first, 0.5) {
 			uiFail(res, t, "space/pane-inner", p.name,
 				fmt.Sprintf("inner pad %s, %s has %s", uiFmt(p.pad), panes[0].name, uiFmt(first)), "0", &c)
+		}
+	}
+}
+
+// uiKeyNode returns the first shown node with key.
+func uiKeyNode(t uiTree, key string) (uiNode, bool) {
+	for _, n := range t.Nodes {
+		if n.Key == key && uiShown(n) {
+			return n, true
+		}
+	}
+	return uiNode{}, false
+}
+
+// uiSubtree returns the places of every descendant of id.
+func uiSubtree(nodes []uiNode, kids map[uint64][]int, id uint64) []int {
+	var out []int
+	stack := append([]int(nil), kids[id]...)
+	for len(stack) > 0 {
+		i := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		out = append(out, i)
+		stack = append(stack, kids[nodes[i].ID]...)
+	}
+	return out
+}
+
+// uiLeftText returns the leftmost visible text descendant of id.
+func uiLeftText(nodes []uiNode, kids map[uint64][]int, id uint64) (uiNode, bool) {
+	var best uiNode
+	found := false
+	for _, i := range uiSubtree(nodes, kids, id) {
+		n := nodes[i]
+		if !uiText(n) || !uiShown(n) {
+			continue
+		}
+		if !found || n.X < best.X {
+			best, found = n, true
+		}
+	}
+	return best, found
+}
+
+// align/note-list-inset: the note list's search field, header controls, rows
+// (and their pills) and footer share one left/right inset, written down as
+// noteListInset. In the narrow layout the search field lives in the window
+// bar, so only the pill and the badge fit are checked there;
+// header/list/footer still share the pane inset.
+func ruleNoteListInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	pane, pok := uiKeyNode(t, "notes-pane")
+	if !pok {
+		return
+	}
+	header, hok := uiKeyNode(t, "notes-header")
+	list, lok := uiKeyNode(t, "note-list")
+	footer, fok := uiKeyNode(t, "notes-footer")
+	if !hok || !lok || !fok {
+		return
+	}
+	_ = pane
+	inner := func(n uiNode) (float32, float32) {
+		return n.X + n.Border[3] + n.Pad[3], n.X + n.W - n.Border[1] - n.Pad[1]
+	}
+	for _, item := range []struct {
+		name string
+		n    uiNode
+	}{{"notes-header", header}, {"note-list", list}, {"notes-footer", footer}} {
+		if !uiNear(item.n.Pad[3], noteListInset, 0.5) || !uiNear(item.n.Pad[1], noteListInset, 0.5) {
+			uiFail(res, t, "align/note-list-inset", item.name,
+				fmt.Sprintf("pad left %s, right %s", uiFmt(item.n.Pad[3]), uiFmt(item.n.Pad[1])),
+				fmt.Sprintf("shared inset %s", uiFmt(noteListInset)), &c)
+		}
+	}
+	left, right := inner(header)
+	for _, item := range []struct {
+		name string
+		n    uiNode
+	}{{"note-list", list}, {"notes-footer", footer}} {
+		l, r := inner(item.n)
+		if !uiNear(l, left, 1) || !uiNear(r, right, 1) {
+			uiFail(res, t, "align/note-list-inset", item.name,
+				fmt.Sprintf("content edges %s..%s, header %s..%s", uiFmt(l), uiFmt(r), uiFmt(left), uiFmt(right)),
+				"the shared header edge", &c)
+		}
+	}
+	rowW := right - left
+	for _, di := range uiSubtree(t.Nodes, kids, list.ID) {
+		n := t.Nodes[di]
+		if !uiShown(n) || n.Key == "" || !uiNear(n.H, rowHeight, 0.5) || !uiNear(n.W, rowW, 1) {
+			continue
+		}
+		if !uiNear(n.X, left, 1) || !uiNear(n.X+n.W, right, 1) {
+			uiFail(res, t, "align/note-list-inset", uiName(n),
+				fmt.Sprintf("row pill %s..%s, shared %s..%s", uiFmt(n.X), uiFmt(n.X+n.W), uiFmt(left), uiFmt(right)),
+				"the note-list inset", &c)
+		}
+	}
+	search, sok := uiKeyNode(t, "search-field")
+	if sok {
+		if _, wide := uiKeyNode(t, "list-column"); wide {
+			if !uiNear(search.X, left, 1) || !uiNear(search.X+search.W, right, 1) {
+				uiFail(res, t, "align/note-list-inset", "search-field",
+					fmt.Sprintf("search %s..%s, header %s..%s", uiFmt(search.X), uiFmt(search.X+search.W), uiFmt(left), uiFmt(right)),
+					"the note-list inset", &c)
+			}
+		}
+		if kbd, ok := uiKeyNode(t, "search-kbd"); ok {
+			if kbd.X < search.X-0.5 || kbd.X+kbd.W > search.X+search.W+0.5 || kbd.Y < search.Y-0.5 || kbd.Y+kbd.H > search.Y+search.H+0.5 {
+				uiFail(res, t, "align/note-list-inset", "search-kbd",
+					fmt.Sprintf("badge %s..%s x %s..%s inside field %s..%s x %s..%s",
+						uiFmt(kbd.X), uiFmt(kbd.X+kbd.W), uiFmt(kbd.Y), uiFmt(kbd.Y+kbd.H),
+						uiFmt(search.X), uiFmt(search.X+search.W), uiFmt(search.Y), uiFmt(search.Y+search.H)),
+					"inside the search field", &c)
+			}
+		}
+	}
+}
+
+// align/editor-meta-bar: the editor meta bar starts on the title/body spine and
+// every item in it (the notebook, tags, todo, timestamp, Edit/Preview and the
+// actions trigger) is the same 28 DIP flat pill from metaPill. A bare text or
+// control outside a pill, or a pill with another height, radius or inset,
+// fails.
+func ruleEditorMetaBar(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	bar, ok := uiKeyNode(t, "editor-meta-bar")
+	if !ok {
+		return
+	}
+	context, cok := uiKeyNode(t, "editor-meta-context")
+	if !cok {
+		uiFail(res, t, "align/editor-meta-bar", "editor-meta-context", "missing", "the meta bar's context row", &c)
+		return
+	}
+	if title, tok := uiKeyNode(t, "title-field"); tok && !uiNear(context.X, title.X, 0.5) {
+		uiFail(res, t, "align/editor-meta-bar", "editor-meta-context",
+			fmt.Sprintf("meta left %s, title left %s", uiFmt(context.X), uiFmt(title.X)),
+			"the title and body spine", &c)
+	}
+	if start := bar.X + bar.Border[3] + bar.Pad[3]; !uiNear(context.X, start, 0.5) {
+		uiFail(res, t, "align/editor-meta-bar", "editor-meta-context",
+			fmt.Sprintf("meta left %s, bar inset %s", uiFmt(context.X), uiFmt(start)),
+			"the bar's own content start", &c)
+	}
+	pillKeys := []string{"hdr-move", "hdr-tags", "hdr-todo", "hdr-meta", "hdr-mode", "note-actions"}
+	wanted := map[string]bool{}
+	for _, k := range pillKeys {
+		wanted[k] = true
+	}
+	pills := map[uint64]string{}
+	byKey := map[string]uiNode{}
+	for _, di := range uiSubtree(t.Nodes, kids, bar.ID) {
+		n := t.Nodes[di]
+		if !uiShown(n) || !wanted[n.Key] {
+			continue
+		}
+		pills[n.ID] = n.Key
+		byKey[n.Key] = n
+	}
+	for _, k := range []string{"hdr-move", "hdr-tags", "hdr-mode", "note-actions"} {
+		if _, ok := byKey[k]; !ok {
+			uiFail(res, t, "align/editor-meta-bar", k, "missing", "one pill of the meta bar", &c)
+		}
+	}
+	minX, haveChild := float32(0), false
+	for _, ci := range kids[context.ID] {
+		child := t.Nodes[ci]
+		if !uiShown(child) {
+			continue
+		}
+		if !haveChild || child.X < minX {
+			minX, haveChild = child.X, true
+		}
+	}
+	if haveChild && !uiNear(minX, context.X, 0.5) {
+		uiFail(res, t, "align/editor-meta-bar", "editor-meta-context",
+			fmt.Sprintf("first control left %s, context left %s", uiFmt(minX), uiFmt(context.X)),
+			"the meta bar's content start", &c)
+	}
+	for _, k := range pillKeys {
+		n, ok := byKey[k]
+		if !ok {
+			continue
+		}
+		var bad []string
+		if !uiNear(n.H, metaPillHeight, 0.5) {
+			bad = append(bad, "height "+uiFmt(n.H))
+		}
+		if !uiNear(n.Radius, radiusControl, 0.01) {
+			bad = append(bad, "radius "+uiFmt(n.Radius))
+		}
+		if !uiNear(n.Pad[0], metaPillPadY, 0.5) || !uiNear(n.Pad[2], metaPillPadY, 0.5) ||
+			!uiNear(n.Pad[1], metaPillPadX, 0.5) || !uiNear(n.Pad[3], metaPillPadX, 0.5) {
+			bad = append(bad, fmt.Sprintf("pad [%s %s %s %s]", uiFmt(n.Pad[0]), uiFmt(n.Pad[1]), uiFmt(n.Pad[2]), uiFmt(n.Pad[3])))
+		}
+		if n.Border[0] != 0 || n.Border[1] != 0 || n.Border[2] != 0 || n.Border[3] != 0 {
+			bad = append(bad, "border")
+		}
+		if n.Background == "" {
+			bad = append(bad, "no pill fill")
+		}
+		if !uiNear(n.GapX, metaPillGap, 0.5) {
+			bad = append(bad, "gap "+uiFmt(n.GapX))
+		}
+		if len(bad) > 0 {
+			uiFail(res, t, "align/editor-meta-bar", uiName(n), strings.Join(bad, ", "), "the shared meta pill recipe", &c)
+		}
+	}
+	for _, di := range uiSubtree(t.Nodes, kids, bar.ID) {
+		if !uiText(t.Nodes[di]) || !uiShown(t.Nodes[di]) {
+			continue
+		}
+		inside := false
+		for cur := t.Nodes[di]; ; {
+			if _, ok := pills[cur.ID]; ok {
+				inside = true
+				break
+			}
+			if cur.ID == bar.ID || cur.Parent == 0 || cur.Parent == cur.ID {
+				break
+			}
+			pi, ok := idx[cur.Parent]
+			if !ok || pi == di {
+				break
+			}
+			cur = t.Nodes[pi]
+		}
+		if !inside {
+			uiFail(res, t, "align/editor-meta-bar", uiName(t.Nodes[di]), "bare text outside a pill", "one of the shared meta pills", &c)
+		}
+	}
+}
+
+// space/menu-spacing: every menu panel, heading, row, separator, palette row
+// and drawn context menu uses the same recipe: 8 DIP panel inset, 4 DIP panel
+// gap, 36 DIP rows with 8/12 padding and 6 DIP radius, a 12 DIP heading inset
+// aligned with the labels, and a separator with air on both sides.
+func ruleMenuSpacing(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	rowShape := func(n uiNode) bool {
+		return uiNear(n.H, menuRowHeight, 0.5) &&
+			uiNear(n.Pad[0], menuRowPadY, 0.5) && uiNear(n.Pad[2], menuRowPadY, 0.5) &&
+			uiNear(n.Pad[1], menuRowPadX, 0.5) && uiNear(n.Pad[3], menuRowPadX, 0.5) &&
+			uiNear(n.Radius, radiusControl, 0.01) && uiNear(n.GapX, menuRowGap, 0.5)
+	}
+	// drawnRow recognizes a row of a toolkit-drawn menu without depending on
+	// every value the rule checks, so a drifted row is still measured.
+	drawnRow := func(n uiNode) bool {
+		return uiShown(n) && n.Pad[3] > 0 && n.Radius > 0 &&
+			(uiNear(n.Radius, radiusControl, 0.01) || (n.H >= 24 && n.H <= 48))
+	}
+	isMenuKey := func(key string) bool {
+		if key == "menu-heading" || key == "menu-separator" {
+			return true
+		}
+		for _, p := range []string{"sort:", "note-action:", "note-tag:", "move:", "saved:", "saved-apply:", "save-current-search"} {
+			if strings.HasPrefix(key, p) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, p := range t.Nodes {
+		if !uiShown(p) || !p.Overlay || !uiNear(p.Radius, radiusPanel, 0.01) || p.Border[0] == 0 || len(p.Shadows) == 0 || p.Role == "dialog" {
+			continue
+		}
+		desc := uiSubtree(t.Nodes, kids, p.ID)
+		menu := false
+		for _, di := range desc {
+			if isMenuKey(t.Nodes[di].Key) {
+				menu = true
+				break
+			}
+		}
+		// Menus drawn by the toolkit (context menus, the sync-target picker)
+		// have no app key; their panel is recognised by the shared row shape.
+		if !menu {
+			for _, ci := range kids[p.ID] {
+				child := t.Nodes[ci]
+				if !drawnRow(child) {
+					continue
+				}
+				if _, ok := uiDescText(t.Nodes, kids, child.ID); ok {
+					menu = true
+					break
+				}
+			}
+		}
+		if !menu {
+			continue
+		}
+		var panelBad []string
+		if !uiNear(p.Pad[0], menuPanelInset, 0.5) || !uiNear(p.Pad[1], menuPanelInset, 0.5) ||
+			!uiNear(p.Pad[2], menuPanelInset, 0.5) || !uiNear(p.Pad[3], menuPanelInset, 0.5) {
+			panelBad = append(panelBad, fmt.Sprintf("pad [%s %s %s %s]", uiFmt(p.Pad[0]), uiFmt(p.Pad[1]), uiFmt(p.Pad[2]), uiFmt(p.Pad[3])))
+		}
+		if !uiNear(p.GapX, menuPanelGap, 0.5) || !uiNear(p.GapY, menuPanelGap, 0.5) {
+			panelBad = append(panelBad, fmt.Sprintf("gap %s x %s", uiFmt(p.GapX), uiFmt(p.GapY)))
+		}
+		if len(panelBad) > 0 {
+			uiFail(res, t, "space/menu-spacing", uiName(p), strings.Join(panelBad, ", "), "the shared menu panel recipe", &c)
+		}
+		var rows []uiNode
+		var heading *uiNode
+		var seps []uiNode
+		for _, di := range desc {
+			n := t.Nodes[di]
+			if !uiShown(n) {
+				continue
+			}
+			switch n.Key {
+			case "menu-heading":
+				copy := n
+				heading = &copy
+			case "menu-separator":
+				seps = append(seps, n)
+			default:
+				if n.Parent == p.ID && n.H > 0 && n.H <= 1.5 && n.W > 0 && n.Background != "" && !n.Clickable {
+					seps = append(seps, n)
+					continue
+				}
+			}
+			if !(n.Clickable || drawnRow(n) || rowShape(n)) || n.Key == "menu-separator" || n.Role == "textbox" || strings.Contains(n.Key, "filter") || n.W <= 0 || n.H <= 0 {
+				continue
+			}
+			if _, ok := uiDescText(t.Nodes, kids, n.ID); ok {
+				rows = append(rows, n)
+			}
+		}
+		sort.SliceStable(rows, func(a, b int) bool {
+			if rows[a].Y != rows[b].Y {
+				return rows[a].Y < rows[b].Y
+			}
+			return rows[a].X < rows[b].X
+		})
+		if heading != nil {
+			var bad []string
+			if !uiNear(heading.Pad[0], menuHeadPadY, 0.5) || !uiNear(heading.Pad[2], menuHeadPadY, 0.5) ||
+				!uiNear(heading.Pad[1], menuHeadPadX, 0.5) || !uiNear(heading.Pad[3], menuHeadPadX, 0.5) {
+				bad = append(bad, fmt.Sprintf("pad [%s %s %s %s]", uiFmt(heading.Pad[0]), uiFmt(heading.Pad[1]), uiFmt(heading.Pad[2]), uiFmt(heading.Pad[3])))
+			}
+			if len(rows) > 0 {
+				if ht, hok := uiLeftText(t.Nodes, kids, heading.ID); hok {
+					if rt, rok := uiLeftText(t.Nodes, kids, rows[0].ID); rok && !uiNear(ht.X, rt.X, 0.5) {
+						bad = append(bad, fmt.Sprintf("heading left %s, row label left %s", uiFmt(ht.X), uiFmt(rt.X)))
+					}
+				}
+			}
+			if len(bad) > 0 {
+				uiFail(res, t, "space/menu-spacing", uiName(*heading), strings.Join(bad, ", "), "the shared menu heading recipe", &c)
+			}
+		}
+		innerLeft := p.X + p.Border[3] + p.Pad[3]
+		innerRight := p.X + p.W - p.Border[1] - p.Pad[1]
+		for _, s := range seps {
+			var bad []string
+			if s.H > 1.5 {
+				bad = append(bad, "height "+uiFmt(s.H))
+			}
+			if !uiNear(s.X, innerLeft, 1) || !uiNear(s.X+s.W, innerRight, 1) {
+				bad = append(bad, fmt.Sprintf("edges %s..%s, panel inset %s..%s", uiFmt(s.X), uiFmt(s.X+s.W), uiFmt(innerLeft), uiFmt(innerRight)))
+			}
+			sibs := append([]int(nil), kids[s.Parent]...)
+			sort.SliceStable(sibs, func(a, b int) bool { return t.Nodes[sibs[a]].Y < t.Nodes[sibs[b]].Y })
+			for k, si := range sibs {
+				if t.Nodes[si].ID != s.ID {
+					continue
+				}
+				if k > 0 {
+					prev := t.Nodes[sibs[k-1]]
+					if uiShown(prev) && s.Y-(prev.Y+prev.H) < menuPanelGap-0.5 {
+						bad = append(bad, "cramped after separator")
+					}
+				}
+				if k+1 < len(sibs) {
+					next := t.Nodes[sibs[k+1]]
+					if uiShown(next) && next.Y-(s.Y+s.H) < menuPanelGap-0.5 {
+						bad = append(bad, "cramped before separator")
+					}
+				}
+				break
+			}
+			if len(bad) > 0 {
+				uiFail(res, t, "space/menu-spacing", "menu-separator", strings.Join(bad, ", "), "the shared menu separator recipe", &c)
+			}
+		}
+		for _, r := range rows {
+			var bad []string
+			if !uiNear(r.H, menuRowHeight, 0.5) {
+				bad = append(bad, "height "+uiFmt(r.H))
+			}
+			if !uiNear(r.Pad[0], menuRowPadY, 0.5) || !uiNear(r.Pad[2], menuRowPadY, 0.5) ||
+				!uiNear(r.Pad[1], menuRowPadX, 0.5) || !uiNear(r.Pad[3], menuRowPadX, 0.5) {
+				bad = append(bad, fmt.Sprintf("pad [%s %s %s %s]", uiFmt(r.Pad[0]), uiFmt(r.Pad[1]), uiFmt(r.Pad[2]), uiFmt(r.Pad[3])))
+			}
+			if !uiNear(r.Radius, radiusControl, 0.01) {
+				bad = append(bad, "radius "+uiFmt(r.Radius))
+			}
+			if !uiNear(r.GapX, menuRowGap, 0.5) {
+				bad = append(bad, "gap "+uiFmt(r.GapX))
+			}
+			if r.X < innerLeft-0.5 || r.X+r.W > innerRight+0.5 {
+				bad = append(bad, fmt.Sprintf("row %s..%s outside panel inset %s..%s", uiFmt(r.X), uiFmt(r.X+r.W), uiFmt(innerLeft), uiFmt(innerRight)))
+			}
+			if len(bad) > 0 {
+				uiFail(res, t, "space/menu-spacing", uiName(r), strings.Join(bad, ", "), "the shared menu row recipe", &c)
+			}
+		}
+		for k := 1; k < len(rows); k++ {
+			prev, cur := rows[k-1], rows[k]
+			gap := cur.Y - (prev.Y + prev.H)
+			if gap < -1 {
+				continue
+			}
+			if gap < menuPanelGap-0.5 {
+				uiFail(res, t, "space/menu-spacing", uiName(cur),
+					fmt.Sprintf("gap %s after %q", uiFmt(gap), uiShort(prev.Label+prev.Text, 24)),
+					fmt.Sprintf("at least %s", uiFmt(menuPanelGap)), &c)
+			}
+		}
+	}
+	// The palette's command rows use the same menu row geometry and rhythm.
+	var paletteRows []uiNode
+	var paletteList *uiNode
+	if pl, ok := uiKeyNode(t, "palette-list"); ok {
+		copy := pl
+		paletteList = &copy
+	}
+	for _, n := range t.Nodes {
+		if uiShown(n) && strings.HasPrefix(n.Key, "palette:") && n.Clickable {
+			paletteRows = append(paletteRows, n)
+		}
+	}
+	if len(paletteRows) > 0 {
+		if paletteList != nil {
+			if !uiNear(paletteList.GapX, menuPanelGap, 0.5) || !uiNear(paletteList.GapY, menuPanelGap, 0.5) {
+				uiFail(res, t, "space/menu-spacing", "palette-list",
+					fmt.Sprintf("gap %s x %s", uiFmt(paletteList.GapX), uiFmt(paletteList.GapY)),
+					fmt.Sprintf("at least %s", uiFmt(menuPanelGap)), &c)
+			}
+		}
+		sort.SliceStable(paletteRows, func(a, b int) bool { return paletteRows[a].Y < paletteRows[b].Y })
+		for _, r := range paletteRows {
+			var bad []string
+			if !uiNear(r.H, menuRowHeight, 0.5) {
+				bad = append(bad, "height "+uiFmt(r.H))
+			}
+			if !uiNear(r.Pad[0], menuRowPadY, 0.5) || !uiNear(r.Pad[2], menuRowPadY, 0.5) ||
+				!uiNear(r.Pad[1], menuRowPadX, 0.5) || !uiNear(r.Pad[3], menuRowPadX, 0.5) {
+				bad = append(bad, fmt.Sprintf("pad [%s %s %s %s]", uiFmt(r.Pad[0]), uiFmt(r.Pad[1]), uiFmt(r.Pad[2]), uiFmt(r.Pad[3])))
+			}
+			if !uiNear(r.Radius, radiusControl, 0.01) {
+				bad = append(bad, "radius "+uiFmt(r.Radius))
+			}
+			if !uiNear(r.GapX, menuRowGap, 0.5) {
+				bad = append(bad, "gap "+uiFmt(r.GapX))
+			}
+			if paletteList != nil && !uiNear(r.X, paletteList.X, 1) {
+				bad = append(bad, fmt.Sprintf("row left %s, list left %s", uiFmt(r.X), uiFmt(paletteList.X)))
+			}
+			if len(bad) > 0 {
+				uiFail(res, t, "space/menu-spacing", uiName(r), strings.Join(bad, ", "), "the shared menu row recipe", &c)
+			}
+		}
+		for k := 1; k < len(paletteRows); k++ {
+			prev, cur := paletteRows[k-1], paletteRows[k]
+			if gap := cur.Y - (prev.Y + prev.H); gap >= -1 && gap < menuPanelGap-0.5 {
+				uiFail(res, t, "space/menu-spacing", uiName(cur),
+					fmt.Sprintf("gap %s after palette row", uiFmt(gap)),
+					fmt.Sprintf("at least %s", uiFmt(menuPanelGap)), &c)
+			}
 		}
 	}
 }

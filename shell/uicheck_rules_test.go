@@ -88,6 +88,121 @@ func TestUIRulesFireOnABrokenTree(t *testing.T) {
 	}
 }
 
+// TestUISharedRecipeRulesFireOnDrift builds one correct frame for the shared
+// note-list inset, editor meta pill and menu recipes, proves the rules pass on
+// it, then breaks one value at a time and proves each rule fails.
+func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
+	shadow := uiShadow{Y: 8, Blur: 22, Colour: "#0F1D142E"}
+	good := uiTree{
+		View: "synthetic-recipes", Size: "1280x800", Theme: "light", Width: 1280, Height: 800,
+		Nodes: []uiNode{
+			{ID: 1, Key: "notes-pane", X: 100, Y: 50, W: 300, H: 600, Border: [4]float32{1, 1, 1, 1}},
+			{ID: 2, Key: "list-column", X: 100, W: 300, H: 50},
+			{ID: 3, Parent: 2, Key: "search-field", X: 113, W: 274, H: 34, Border: [4]float32{1, 1, 1, 1}},
+			{ID: 4, Parent: 3, Key: "search-kbd", X: 352, Y: 7, W: 28, H: 20},
+			{ID: 5, Parent: 1, Key: "notes-header", X: 101, Y: 51, W: 298, H: 36, Pad: [4]float32{4, 12, 4, 12}},
+			{ID: 6, Parent: 1, Key: "note-list", Role: "list", X: 101, Y: 87, W: 298, H: 460, Pad: [4]float32{4, 12, 4, 12}},
+			{ID: 7, Parent: 6, Key: "note-a", X: 113, Y: 91, W: 274, H: 36, Pad: [4]float32{0, 12, 0, 12}, Radius: 6, Background: "#34423812"},
+			{ID: 8, Parent: 1, Key: "notes-footer", X: 101, Y: 547, W: 298, H: 36, Pad: [4]float32{4, 12, 4, 12}},
+
+			{ID: 20, Key: "editor-meta-bar", X: 500, W: 600, H: 44, Pad: [4]float32{8, 48, 8, 48}},
+			{ID: 21, Parent: 20, Key: "editor-meta-context", X: 548, Y: 8, W: 200, H: 28},
+			{ID: 22, Parent: 21, Key: "hdr-move", X: 548, Y: 8, W: 80, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Clickable: true},
+			{ID: 23, Parent: 22, Text: "Notebook", X: 568, Y: 14, W: 50, H: 15},
+			{ID: 24, Parent: 21, Key: "hdr-tags", X: 636, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Clickable: true},
+			{ID: 25, Parent: 21, Key: "hdr-mode", X: 704, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Clickable: true},
+			{ID: 26, Parent: 20, Key: "note-actions", X: 1060, Y: 8, W: 29, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Clickable: true},
+			{ID: 27, Key: "title-field", X: 548, Y: 61, W: 400, H: 32},
+
+			{ID: 30, Key: "menu-panel", Overlay: true, X: 800, Y: 0, W: 200, H: 150, Pad: [4]float32{8, 8, 8, 8}, GapX: 4, GapY: 4, Radius: 9, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Shadows: []uiShadow{shadow}},
+			{ID: 31, Parent: 30, Key: "menu-heading", X: 809, Y: 9, W: 182, H: 22, Pad: [4]float32{4, 12, 4, 12}},
+			{ID: 32, Parent: 31, Text: "Sort by", X: 821, Y: 13, W: 60, H: 14},
+			{ID: 33, Parent: 30, Key: "menu-separator", X: 809, Y: 40, W: 182, H: 1, Background: "#748569"},
+			{ID: 34, Parent: 30, Key: "sort:newest", X: 809, Y: 46, W: 182, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6, Clickable: true},
+			{ID: 35, Parent: 34, Text: "Updated", X: 821, Y: 56, W: 80, H: 15},
+			{ID: 36, Parent: 30, Key: "sort:oldest", X: 809, Y: 86, W: 182, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6, Clickable: true},
+			{ID: 37, Parent: 36, Text: "Created", X: 821, Y: 96, W: 80, H: 15},
+
+			{ID: 40, Key: "palette-list", X: 800, Y: 200, W: 480, H: 80, GapX: 4, GapY: 4},
+			{ID: 41, Parent: 40, Key: "palette:a", X: 800, Y: 200, W: 480, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6, Clickable: true},
+			{ID: 42, Parent: 40, Text: "Note A", X: 820, Y: 210, W: 80, H: 15},
+			{ID: 43, Parent: 40, Key: "palette:b", X: 800, Y: 240, W: 480, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6, Clickable: true},
+			{ID: 44, Parent: 40, Text: "Note B", X: 820, Y: 250, W: 80, H: 15},
+		},
+	}
+	run := func(tree uiTree, rule func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)) []uiFinding {
+		var res uiRuleResult
+		rule(&res, tree, uiIndex(tree.Nodes), uiKids(tree.Nodes))
+		return res.Findings
+	}
+	rules := []struct {
+		name string
+		fn   func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)
+	}{
+		{"align/note-list-inset", ruleNoteListInset},
+		{"align/editor-meta-bar", ruleEditorMetaBar},
+		{"space/menu-spacing", ruleMenuSpacing},
+	}
+	for _, r := range rules {
+		if got := run(good, r.fn); len(got) != 0 {
+			t.Fatalf("%s should pass the good tree, got %+v", r.name, got)
+		}
+	}
+	// Each mutation breaks one shared value.
+	cases := []struct {
+		name string
+		rule func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)
+		edit func([]uiNode)
+	}{
+		{"note-list search drift", ruleNoteListInset, func(ns []uiNode) { ns[2].X += 6 }},
+		{"note-list inset drift", ruleNoteListInset, func(ns []uiNode) { ns[5].Pad[3] = 8 }},
+		{"meta pill height", ruleEditorMetaBar, func(ns []uiNode) { ns[10].H = 26 }},
+		{"meta bar left", ruleEditorMetaBar, func(ns []uiNode) { ns[10].X = 540 }},
+		{"menu row pad", ruleMenuSpacing, func(ns []uiNode) { ns[20].Pad = [4]float32{4, 12, 4, 12} }},
+		{"menu panel gap", ruleMenuSpacing, func(ns []uiNode) { ns[16].GapY = 0 }},
+		{"palette row height", ruleMenuSpacing, func(ns []uiNode) { ns[25].H = 30 }},
+	}
+	for _, tc := range cases {
+		nodes := append([]uiNode(nil), good.Nodes...)
+		tc.edit(nodes)
+		tree := good
+		tree.Nodes = nodes
+		got := run(tree, tc.rule)
+		if len(got) == 0 {
+			t.Errorf("%s did not fail on %s", tc.name, tc.name)
+		}
+	}
+	// A menu drawn by the toolkit has no app key; its panel and rows are
+	// recognised by the shared row shape, and the same spacing must hold.
+	drawn := uiTree{
+		View: "synthetic-drawn-menu", Size: "1280x800", Theme: "light", Width: 1280, Height: 800,
+		Nodes: []uiNode{
+			{ID: 1, Overlay: true, X: 0, Y: 0, W: 1280, H: 800},
+			{ID: 2, Parent: 1, Overlay: true, Key: "123456", X: 426, Y: 231, W: 180, H: 130, Pad: [4]float32{8, 8, 8, 8}, GapX: 4, GapY: 4, Radius: 9, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Shadows: []uiShadow{shadow}},
+			{ID: 3, Parent: 2, X: 435, Y: 240, W: 162, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6},
+			{ID: 4, Parent: 3, Text: "Edit note", X: 447, Y: 250, W: 100, H: 15},
+			{ID: 5, Parent: 2, X: 435, Y: 280, W: 162, H: 1, Background: "#748569"},
+			{ID: 6, Parent: 2, X: 435, Y: 285, W: 162, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6},
+			{ID: 7, Parent: 6, Text: "Delete note", X: 447, Y: 295, W: 100, H: 15},
+		},
+	}
+	if got := run(drawn, ruleMenuSpacing); len(got) != 0 {
+		t.Fatalf("space/menu-spacing should pass the drawn context menu, got %+v", got)
+	}
+	badRow := drawn
+	badRow.Nodes = append([]uiNode(nil), drawn.Nodes...)
+	badRow.Nodes[2].Pad = [4]float32{4, 12, 4, 12}
+	if got := run(badRow, ruleMenuSpacing); len(got) == 0 {
+		t.Errorf("space/menu-spacing did not fail on a drawn menu row with the wrong padding")
+	}
+	badSep := drawn
+	badSep.Nodes = append([]uiNode(nil), drawn.Nodes...)
+	badSep.Nodes[4].Y = 278
+	if got := run(badSep, ruleMenuSpacing); len(got) == 0 {
+		t.Errorf("space/menu-spacing did not fail on a drawn menu separator with cramped air")
+	}
+}
+
 // TestUIIconTextRuleMeasuresInk proves the ink rule pairs an icon and label
 // across wrapper cells and fails only on a real ink-centre difference over 1px.
 func TestUIIconTextRuleMeasuresInk(t *testing.T) {

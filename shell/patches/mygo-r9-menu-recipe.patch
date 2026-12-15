@@ -1,0 +1,76 @@
+--- a/ui/theme.go
++++ b/ui/theme.go
+@@ -68,6 +68,10 @@
+ 	// and Background.
+ 	Inverse     Color
+ 	InverseText Color
++	// MenuBorder and MenuShadow style popup menus drawn in the window
++	// (PopoverMenus). Zero values keep the control border and a black shadow.
++	MenuBorder Color
++	MenuShadow Color
+ 	// Scrollbar colors scroll bar thumbs, ScrollbarWidth DIPs wide (6 by
+ 	// default; 0 is 6): the defaults of ScrollbarStyle, which overrides
+ 	// them where it sets a field. It styles their tracks, hover and drag
+--- a/ui/popovermenu.go
++++ b/ui/popovermenu.go
+@@ -1154,8 +1154,17 @@
+ 	refs := map[uint64]menuRef{}
+ 	style := func(panel *node, width float32) {
+ 		panel.widget = "PopoverMenu"
+-		panel.MinWidth(t.Space(45)).Padding(t.Space(1)).Radius(t.Radius+2).Background(t.Background).Border(1, t.Border)
+-		panel.Shadow(0, 6, 20, 0, RGBA(0, 0, 0, 0.18))
++		border := t.MenuBorder
++		if border.A == 0 {
++			border = t.Border.Alpha(0.22)
++		}
++		panel.MinWidth(t.Space(45)).Padding(t.Space(2)).Gap(t.Space(1)).Radius(t.Radius+3).
++			Background(t.Surface).Border(1, border)
++		if t.MenuShadow.A != 0 {
++			panel.Shadow(0, 8, 22, 0, t.MenuShadow)
++		} else {
++			panel.Shadow(0, 6, 20, 0, RGBA(0, 0, 0, 0.18))
++		}
+ 		if width > 0 {
+ 			panel.MaxWidth(max(width, t.Space(45)))
+ 		}
+@@ -1175,7 +1184,7 @@
+ 				continue
+ 			}
+ 			if it.Type == platform.MenuItemSeparator {
+-				coreBox(c).Height(1).Margin(t.Space(1), t.Space(2)).Background(t.Border).Shrink(0)
++				coreBox(c).Height(1).Background(t.Border).Shrink(0)
+ 				continue
+ 			}
+ 			mi := run.items[it.ID-1]
+@@ -1188,7 +1197,7 @@
+ 						w = width
+ 					}
+ 					style(panel, w)
+-					panel.Margin(-t.Space(1)-1, 0, 0, 0)
++					panel.Margin(-t.Space(2)-1, 0, 0, 0)
+ 					items(sub, w)
+ 				})
+ 			} else if !row.unavailable && row.Clicked() {
+@@ -1317,7 +1326,7 @@
+ 	default:
+ 		row = m.item(RoleMenuItem, false, off)
+ 	}
+-	row.AlignItems(Center).Gap(t.Space(2)).Padding(t.Space(1.5), t.Space(2)).Radius(t.Radius).Shrink(0)
++	row.MinHeight(t.Space(9)).AlignItems(Center).Gap(t.Space(2)).Padding(t.Space(2), t.Space(3)).Radius(t.Radius).Shrink(0)
+ 	row.Label(it.Label)
+ 	// Assistive technology reads the subtitle, the trailing text and the
+ 	// tooltip, if any, as the item's description, and the shortcut as its
+@@ -1346,11 +1355,8 @@
+ 		// The way to the item highlighted in the submenu.
+ 		row.Background(t.SurfaceHover).TextColor(color)
+ 	case row.highlighted:
+-		color, muted = t.AccentText, t.AccentText
+-		if mi.danger && legibleOn(t.Danger, t.Accent, t.AccentText) {
+-			color = t.Danger
+-		}
+-		row.Background(t.Accent).TextColor(color)
++		// The quiet tonal highlight of the app's menus: no accent fill.
++		row.Background(t.SurfaceHover).TextColor(color)
+ 	case mi.danger:
+ 		row.TextColor(color)
+ 	}

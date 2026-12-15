@@ -166,28 +166,25 @@ func (a *nativeApp) savedSearchDialog(c *ui.Context, t *ui.Theme) {
 }
 
 // savedSearchMenu lists the saved searches; each row applies the query and
-// has its own delete action, so a row is never both.
+// has its own delete action, so a row is never both. It uses the same menu
+// recipe as every other popup.
 func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).Width(238).Gap(0).Children(func() {
-		ui.Row(c).Padding(space1, space1+space3).Children(func() {
-			ui.Text(c, "Saved searches").FontSize(sizeLabel).TextColor(t.TextMuted)
-		})
+	room := menuScrollWidth(250)
+	ui.Column(c).Width(room).Gap(menuPanelGap).Children(func() {
+		menuHeading(c, "Saved searches")
 		if len(a.savedSearches) == 0 {
-			ui.Row(c).Padding(space2, space1+space3).Children(func() {
-				ui.Text(c, "No saved searches yet").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
-			})
+			menuNoteRow(c, "No saved searches yet")
 		} else {
-			height := min(float32(len(a.savedSearches))*40, float32(240))
-			ui.Scroll(c).Height(height).Shrink(0).Children(func() {
-				ui.Column(c).Children(func() {
+			ui.Scroll(c).Width(room).Height(menuListHeight(len(a.savedSearches), 240)).Shrink(0).Children(func() {
+				ui.Column(c).Gap(menuPanelGap).Children(func() {
 					for _, s := range a.savedSearches {
-						ui.Row(c.Key("saved:" + s.Name)).Padding(space1).Gap(space1).AlignItems(ui.Center).Children(func() {
+						ui.Row(c.Key("saved:"+s.Name)).MinHeight(menuRowHeight).Gap(menuPanelGap).AlignItems(ui.Center).Children(func() {
 							apply := menuRow(c, "saved-apply:"+s.Name, false).Label("Apply saved search " + s.Name).Shrink(1).MinWidth(0).Grow(1)
 							if apply.Clicked() {
 								a.applySavedSearch(s)
 							}
 							apply.Children(func() {
-								ui.Text(c, s.Name).Grow(1).MinWidth(0).SingleLine().Tooltip(s.Query)
+								ui.Text(c, s.Name).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(s.Query)
 							})
 							if iconButton(c, "delete-saved-search:"+s.Name, iconClose, "Delete saved search "+s.Name, "Delete saved search").Clicked() {
 								a.savedMenuOpen = false
@@ -198,11 +195,9 @@ func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
 				})
 			})
 		}
-		ui.Divider(c)
+		menuSeparator(c)
 		if strings.TrimSpace(a.query) == "" {
-			ui.Row(c).Padding(space2, space1+space3).Children(func() {
-				ui.Text(c, "Search first to save it").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
-			})
+			menuNoteRow(c, "Search first to save it")
 			return
 		}
 		entry := menuRow(c, "save-current-search", false).Label("Save current search")

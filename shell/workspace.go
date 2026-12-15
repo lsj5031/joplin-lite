@@ -119,6 +119,9 @@ func (a *nativeApp) view(c *ui.Context) {
 	applyPalette(a.dark)
 	applyDesignPreferences(c)
 	c.SetTheme(designTheme())
+	// Draw popup context menus in the window so they use the same quiet menu
+	// recipe as the app's own menus instead of the system's heavier panels.
+	c.SetMenuPresentation(ui.PopoverMenus)
 	defer a.announceWorkspaceStatus(c)
 	if a.pendingOpen != "" {
 		c.OpenURL(a.pendingOpen)
@@ -401,7 +404,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 					a.openSettings()
 				}
 			})
-			ui.Row(c).Padding(0, space3).Height(36).Children(func() {
+			ui.Row(c).Padding(0, noteListInset).Height(36).Children(func() {
 				a.searchField(c, t)
 			})
 		})
@@ -511,7 +514,11 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 
 	fill := fieldFill
 	var focused bool
-	box := ui.Box(c).Height(34).Grow(2).MinWidth(240).MaxWidth(420).Background(fill).
+	// The card's 1 DIP border sits between the list column edge and the
+	// card content; the 1 DIP margin makes the search field's visible edge
+	// share the exact x of the card's header, rows and footer (noteListInset).
+	box := ui.Box(c.Key("search-field")).Height(34).Grow(2).MinWidth(180).MaxWidth(420).
+		MarginLeft(1).MarginRight(1).Background(fill).
 		Material(glass.Glass{Style: glass.Regular, Tint: fill}).Radius(12).
 		Border(1, fieldEdge).FocusRingWithin(true)
 	box.Children(func() {
@@ -534,7 +541,7 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 					Border(0, ui.Transparent).
 					FocusRing(false).
 					Padding(space1, space1).
-					Grow(1)
+					Grow(1).MinWidth(0)
 
 				if a.focusSearch {
 					in.Focus()
@@ -710,14 +717,14 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 	}
 
 	if stacked {
-		ui.Column(c).MinHeight(32).Shrink(0).Gap(space2).Padding(space1, space2).
+		ui.Column(c.Key("notes-footer")).MinHeight(32).Shrink(0).Gap(space2).Padding(space1, noteListInset).
 			BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).Children(func() {
 			status(false)
 			ui.Row(c).Justify(ui.End).Gap(space2).AlignItems(ui.Center).Children(actions)
 		})
 		return
 	}
-	ui.Row(c).MinHeight(32).Shrink(0).AlignItems(ui.Center).Gap(space2).Padding(space1, space2).
+	ui.Row(c.Key("notes-footer")).MinHeight(32).Shrink(0).AlignItems(ui.Center).Gap(space2).Padding(space1, noteListInset).
 		BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).Children(func() {
 		status(true)
 		ui.Row(c).Shrink(0).Gap(space2).AlignItems(ui.Center).Children(actions)
@@ -1476,7 +1483,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 				ui.Text(c, "Drop files to attach to the open note").FontSize(sizeSmall).TextColor(routeBlue)
 			})
 		}
-		ui.Row(c).Padding(space1, space3, space1, space3).Gap(space2).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("notes-header")).Padding(space1, noteListInset, space1, noteListInset).Gap(space2).AlignItems(ui.Center).Children(func() {
 			a.historyButtons(c)
 			name, scoped := a.searchScopeName()
 			if a.searchApplied != "" && scoped {
@@ -1514,7 +1521,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 			choiceMenu(c, options, &a.sortOpen, "list-options", "List options", 220, func(opening bool) { a.sortMenu(c, opening) })
 		})
 		if n := a.selection.Len(); n > 1 {
-			ui.Row(c).Key("bulk-bar").Padding(space1, space3, space1, space3).Gap(space1).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Key("bulk-bar").Padding(space1, noteListInset, space1, noteListInset).Gap(space1).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf("%d selected", n)).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).
 					TextColor(violet).Grow(1)
 				move := iconButton(c, "bulk-move-button", iconMove, "Move selected notes", "Move selected notes…")
@@ -1663,7 +1670,7 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 			if i >= 0 && i < len(a.notes) {
 				a.noteRow(c, t, i, &postListAction)
 			}
-		}).TrackScroll(&a.listScroll).Padding(space1, space2)
+		}).TrackScroll(&a.listScroll).Padding(space1, noteListInset)
 	}).Grow(1)
 	if postListAction != nil {
 		postListAction()
@@ -1684,7 +1691,7 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 		}
 	}
 	if a.hasMore || a.lastLoadedCount > 0 {
-		bar := ui.Row(c).Padding(space2, space3).Gap(space2).AlignItems(ui.Center).Shrink(0)
+		bar := ui.Row(c).Padding(space2, noteListInset).Gap(space2).AlignItems(ui.Center).Shrink(0)
 		if a.lastLoadedCount > 0 {
 			pulse := 1 - loadProgress(c, a.loadedAt, 550*time.Millisecond)
 			bar.Background(violet.Alpha(0.10 * pulse)).Radius(radiusControl)
@@ -1834,7 +1841,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 	listFocused := a.list.FocusWithin(c)
 	current := a.note != nil && i == a.selectedNote
 	bulk := a.selection.Has(n.ID)
-	row := ui.Row(c).Padding(space1, space3).Gap(space2).AlignItems(ui.Center).MinHeight(rowHeight).Key(n.ID)
+	row := ui.Row(c).Padding(0, space3).Gap(space2).AlignItems(ui.Center).MinHeight(rowHeight).Key(n.ID)
 	row.ContextMenu(func(m *ui.Menu) {
 		selectNote := func() {
 			if a.selectedNote != i || a.note == nil || a.note.ID != n.ID {
@@ -1898,7 +1905,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		}
 	})
 	hovered := row.Hovered()
-	row.Radius(radiusControl).Padding(0, space3, 0, space3)
+	row.Radius(radiusControl)
 	var loadFlash float32
 	if a.lastLoadedCount > 0 && i >= a.loadedFrom {
 		stagger := time.Duration(min(i-a.loadedFrom, 10)) * 20 * time.Millisecond
@@ -1938,7 +1945,8 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		// A 3 DIP selection rail, distinct from the square to-do checkbox and
 		// from the open note's pill. It grows into place instead of snapping.
 		rail := row.AnimateTo("bulk-rail", boolF(bulk), ui.Snappy)
-		railBar := ui.Box(c.Key("bulk-rail:" + n.ID)).Width(3).Height(16 * rail).Radius(1.5).Shrink(0)
+		railBar := ui.Box(c.Key("bulk-rail:" + n.ID)).
+			Absolute().Left(space1).Top((rowHeight-16)/2).Width(3).Height(16 * rail).Radius(1.5)
 		if rail > 0.01 {
 			railBar.Background(violet)
 		}
@@ -2249,12 +2257,12 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	}
 
 	var move, tags ui.Element
-	row := ui.Row(c).Padding(space2, pad).Gap(space2).AlignItems(ui.Center).Justify(ui.SpaceBetween)
+	row := ui.Row(c.Key("editor-meta-bar")).Padding(space2, pad).Gap(space2).AlignItems(ui.Center).Justify(ui.SpaceBetween)
 	if a.panes.editor < scaledText(c, 360) {
 		row.Column().AlignItems(ui.Stretch)
 	}
 	row.Children(func() {
-		ui.Row(c).MinWidth(0).Shrink(1).Gap(space2).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("editor-meta-context")).MinWidth(0).Shrink(1).Gap(space2).AlignItems(ui.Center).Children(func() {
 			if a.narrow {
 				if iconButton(c, "narrow-back-notes", iconChevronLeft, "Back to notes", "Back to the note list").Clicked() {
 					a.flush()
@@ -2268,7 +2276,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 			}
 			// No Grow: each pill hugs its text instead of splitting the row in
 			// half and leaving a hollow bar.
-			move = contextPill(c, "hdr-move", iconFolder, nbName, "Move note", "Move to another notebook").Shrink(1).MinWidth(0)
+			move = metaPill(c, "hdr-move", iconFolder, nbName, "Move note", "Move to another notebook").Shrink(1).MinWidth(0)
 			if move.Clicked() {
 				a.moveFilter = ""
 				a.moveOpen = !a.moveOpen
@@ -2279,9 +2287,9 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 			}
 
 			if len(a.noteTags) == 0 {
-				// Nothing to show yet: a quiet ghost trigger, not a bordered pill
-				// whose weight competes with the notebook name.
-				tags = iconButton(c, "hdr-tags", iconTag, "Note tags", "Add tags to this note")
+				// The empty tag trigger is the same pill as the filled one:
+				// it just carries the icon alone.
+				tags = metaPill(c, "hdr-tags", iconTag, "", "Note tags", "Add tags to this note")
 			} else {
 				tagLabel := "# " + clip(a.noteTags[0].Title, 18)
 				if len(a.noteTags) == 2 {
@@ -2289,7 +2297,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 				} else if len(a.noteTags) > 2 {
 					tagLabel = fmt.Sprintf("# %s +%d", clip(a.noteTags[0].Title, 14), len(a.noteTags)-1)
 				}
-				tags = contextPill(c, "hdr-tags", iconTag, tagLabel, "Note tags", "Tags on this note").Shrink(1).MinWidth(0)
+				tags = metaPill(c, "hdr-tags", iconTag, tagLabel, "Note tags", "Tags on this note").Shrink(1).MinWidth(0)
 			}
 			if tags.Clicked() {
 				a.tagFilter = ""
@@ -2304,18 +2312,14 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 				if done {
 					todoText = "☑ Done"
 				}
-				pill := chromeButton(c, todoText)
-				pill.Label("Todo").Tooltip("Toggle task done")
-				if done {
-					pill.Background(violet.Alpha(0.18)).Border(1, violet.Alpha(0.38))
-				}
+				pill := metaPillTone(c, "hdr-todo", nil, todoText, "Todo", "Toggle task done", done)
 				if pill.Clicked() {
 					a.setTodoCompleted(a.note.ID, !done)
 				}
 			}
 
 		})
-		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(space2).Justify(ui.End).Children(func() {
+		ui.Row(c.Key("editor-meta-actions")).Shrink(0).AlignItems(ui.Center).Gap(space2).Justify(ui.End).Children(func() {
 			if !a.narrow && a.panes.editor >= scaledText(c, 480) {
 				words := a.bodyWordCount()
 				wordUnit := "words"
@@ -2326,8 +2330,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 				if a.railOpen {
 					meta = noteTime(a.note.UpdatedTime)
 				}
-				ui.Text(c, meta).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).
-					TextColor(inkSoft).SingleLine().Shrink(0)
+				metaPillText(c, "hdr-meta", meta)
 			}
 
 			modeIcon := iconEdit
@@ -2337,18 +2340,17 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 			// A pencil alone does not say what the click does. Where the header
 			// has room, the control carries its word; it keeps its slot as the
 			// word swaps between Edit and Preview.
-			var mode ui.Element
-			if a.panes.editor >= scaledText(c, 420) {
-				mode = toolbarIconButton(c, "hdr-mode", modeIcon, a.modeLabel(), a.modeLabel(), a.modeLabel()+" (Cmd/Ctrl+E)")
-			} else {
-				mode = iconButton(c, "hdr-mode", modeIcon, a.modeLabel(), a.modeLabel()+" (Cmd/Ctrl+E)")
+			modeText := a.modeLabel()
+			if a.panes.editor < scaledText(c, 420) {
+				modeText = ""
 			}
+			mode := metaPill(c, "hdr-mode", modeIcon, modeText, a.modeLabel(), a.modeLabel()+" (Cmd/Ctrl+E)")
 			mode = mode.KeyShortcuts(ui.Cmd, ui.KeyE)
 			if mode.Clicked() {
 				a.toggleEdit()
 			}
 
-			more := iconButton(c, "note-actions", iconMore, "Note actions", "More note actions")
+			more := metaPill(c, "note-actions", iconMore, "", "Note actions", "More note actions")
 			if more.Clicked() {
 				a.noteMenuOpen = !a.noteMenuOpen
 			}
@@ -2498,7 +2500,7 @@ func (a *nativeApp) noteActionsMenu(c *ui.Context, t *ui.Theme) {
 		a.noteMenuOpen = false
 		a.openHistory()
 	}
-	ui.Divider(c)
+	menuSeparator(c)
 	if menuItem(c, "note-action:delete", "Delete note…", false) {
 		a.noteMenuOpen = false
 		if a.note != nil {
@@ -2561,7 +2563,7 @@ func menuPanel(c *ui.Context, anchor ui.Element, open *bool, key string, width f
 		return ui.Element{}
 	}
 	return ui.PopoverBase(c.Key("menu:"+key), anchor, open, func(panel ui.Element) {
-		panel.Padding(space1).Gap(0).MinWidth(width)
+		panel.Padding(menuPanelInset).Gap(menuPanelGap).MinWidth(width).Role(ui.RoleMenu)
 		panelStyle(panel, width)
 		panelIn(panel)
 		build(panel)
@@ -2602,7 +2604,8 @@ func (a *nativeApp) sortMenu(c *ui.Context, opening bool) {
 		{"Title A-Z", string(store.SortTitleAsc)},
 		{"Title Z-A", string(store.SortTitleDesc)},
 	}
-	label(c, "Sort by")
+	menuHeading(c, "Sort by")
+	menuSeparator(c)
 	for _, opt := range options {
 		chosen := a.sort == opt.value
 		row := labelledMenuRow(c, "sort:"+opt.value, opt.label, chosen).Role(ui.RoleMenuItemRadio).Checked(chosen)
@@ -2622,16 +2625,17 @@ func (a *nativeApp) sortMenu(c *ui.Context, opening bool) {
 // tagMenu toggles the tags of the open note. The menu stays open so several
 // tags can be added in one go.
 func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
-	label(c, "Tags on this note")
+	menuHeading(c, "Tags on this note")
 	if len(a.tags) == 0 {
-		ui.Text(c, "No tags yet").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, space2)
+		menuNoteRow(c, "No tags yet")
 	} else {
 		focusFirst := false
+		room := menuScrollWidth(240)
 		if len(a.tags) > 1 {
 			filter := ui.TextInput(c.Key("tag-filter"), &a.tagFilter).
 				Placeholder("Filter tags…").
 				Label("Filter tags").
-				Width(228)
+				Width(room)
 			focusFirst = filter.Shortcut(0, ui.KeyDown)
 		}
 		needle := strings.ToLower(strings.TrimSpace(a.tagFilter))
@@ -2642,14 +2646,10 @@ func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
 			}
 		}
 		if len(filtered) == 0 {
-			ui.Text(c, "No matching tags").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, space2)
+			menuNoteRow(c, "No matching tags")
 		} else {
-			height := float32(32 * len(filtered))
-			if height > 240 {
-				height = 240
-			}
-			ui.Scroll(c).Width(228).Height(height).Children(func() {
-				ui.Column(c).Gap(0).Children(func() {
+			ui.Scroll(c).Width(room).Height(menuListHeight(len(filtered), 240)).Children(func() {
+				ui.Column(c).Gap(menuPanelGap).Children(func() {
 					initial := 0
 					if opening {
 						for i, tag := range filtered {
@@ -2682,7 +2682,7 @@ func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
 			})
 		}
 	}
-	ui.Divider(c)
+	menuSeparator(c)
 	newTag := labelledMenuRow(c, "note-tag:new", "New tag…", false).Role(ui.RoleMenuItem)
 	if opening && len(a.tags) == 0 {
 		newTag.Focus()
@@ -2695,16 +2695,17 @@ func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
 // notebookPicker is the scrollable "move to notebook" menu shared by the open
 // note and the multi-row selection.
 func (a *nativeApp) notebookPicker(c *ui.Context, t *ui.Theme, heading, current string, onPick func(string)) {
-	label(c, heading)
+	menuHeading(c, heading)
 	if len(a.notebooks) == 0 {
-		ui.Text(c, "No notebooks").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, space2)
+		menuNoteRow(c, "No notebooks")
 		return
 	}
+	room := menuScrollWidth(240)
 	if len(a.notebooks) > 1 {
 		ui.TextInput(c.Key("notebook-filter:"+heading), &a.moveFilter).
 			Placeholder("Filter notebooks…").
 			Label("Filter notebooks").
-			Width(228)
+			Width(room)
 	}
 	needle := strings.ToLower(strings.TrimSpace(a.moveFilter))
 	filtered := make([]*models.Folder, 0, len(a.notebooks))
@@ -2714,15 +2715,11 @@ func (a *nativeApp) notebookPicker(c *ui.Context, t *ui.Theme, heading, current 
 		}
 	}
 	if len(filtered) == 0 {
-		ui.Text(c, "No matching notebooks").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, space2)
+		menuNoteRow(c, "No matching notebooks")
 		return
 	}
-	height := float32(32 * len(filtered))
-	if height > 280 {
-		height = 280
-	}
-	ui.Scroll(c).Width(228).Height(height).Children(func() {
-		ui.Column(c).Gap(0).Children(func() {
+	ui.Scroll(c).Width(room).Height(menuListHeight(len(filtered), 280)).Children(func() {
+		ui.Column(c).Gap(menuPanelGap).Children(func() {
 			for _, nb := range filtered {
 				chosen := current != "" && current == nb.ID
 				row := menuRow(c, "move:"+nb.ID, chosen)
@@ -2732,12 +2729,13 @@ func (a *nativeApp) notebookPicker(c *ui.Context, t *ui.Theme, heading, current 
 				if needle != "" {
 					indent = 0
 				}
-				row.PaddingStart(12 + float32(indent)*12)
 				row.Children(func() {
-					ui.Text(c, nb.Title).Grow(1).SingleLine()
-					if chosen {
-						ui.Text(c, "✓")
-					}
+					ui.Row(c).Grow(1).MinWidth(0).Gap(menuRowGap).PaddingStart(float32(indent) * 12).Children(func() {
+						ui.Text(c, nb.Title).Grow(1).SingleLine().MinWidth(0)
+						if chosen {
+							ui.Text(c, "✓")
+						}
+					})
 				})
 				if clicked {
 					onPick(nb.ID)
@@ -2983,15 +2981,15 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 			pointerMoved := inside && position != *previous
 			*previous = position
 			results.Children(func() {
-				ui.Column(c).Gap(0).Children(func() {
+				ui.Column(c.Key("palette-list")).Gap(menuPanelGap).Children(func() {
 					if len(entries) == 0 {
-						ui.Text(c, "No matching notes or commands").Padding(space3, space2).FontSize(sizeSmall).TextColor(inkSoft)
+						ui.Text(c, "No matching notes or commands").Padding(menuRowPadY, menuRowPadX).FontSize(sizeSmall).TextColor(inkSoft)
 						return
 					}
 					for idx, item := range entries {
 						idx, item := idx, item
-						row := ui.ButtonBase(c.Key("palette:"+item.key)).MinHeight(34).AlignItems(ui.Center).Gap(space2).
-							Padding(space2, space3).Radius(radiusControl).Cursor(ui.CursorPointer).
+						row := menuRowFrame(ui.ButtonBase(c.Key("palette:"+item.key)).Justify(ui.Start)).
+							Cursor(ui.CursorPointer).
 							Role(ui.RoleOption).Label(item.title).PositionInSet(idx+1, len(entries)).TabStop(false)
 						if pointerMoved && row.Hovered() && !reveal && a.paletteIndex != idx {
 							a.paletteIndex = idx

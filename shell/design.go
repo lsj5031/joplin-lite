@@ -282,6 +282,33 @@ const (
 	radiusCard    = float32(12)
 )
 
+// Shared insets and recipes. These are written down once so the note list,
+// the editor meta bar and every menu cannot drift apart from each other.
+const (
+	// noteListInset is the one left/right inset from the note-list card's
+	// content edge for the header controls, the search field, the list rows
+	// (and their pills) and the footer.
+	noteListInset = space3
+
+	// metaPillHeight, pad and gap are the editor meta bar's one pill recipe.
+	metaPillHeight = float32(28)
+	metaPillPadY   = space1
+	metaPillPadX   = space2
+	metaPillGap    = space1
+	metaPillIcon   = float32(13)
+
+	// Menu recipe: every popup, list menu, palette and drawn context menu
+	// shares the panel inset, row geometry, heading and separator rhythm.
+	menuPanelInset = space2
+	menuPanelGap   = space1
+	menuRowHeight  = float32(36)
+	menuRowPadY    = space2
+	menuRowPadX    = space3
+	menuRowGap     = space2
+	menuHeadPadY   = space1
+	menuHeadPadX   = space3
+)
+
 // Motion runs only in response to interaction and respects reduced motion.
 var (
 	motionFade        = ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
@@ -381,6 +408,8 @@ func designTheme() *ui.Theme {
 	t.FocusRingOffset = 1
 	t.Inverse = inkNavy
 	t.InverseText = paper
+	t.MenuBorder = elevatedEdge
+	t.MenuShadow = shadowFloating
 	t.Scrollbar = hairlineStrong
 	t.ScrollbarWidth = 6
 	t.Radius = radiusControl
@@ -629,9 +658,11 @@ func floatingSurface(p ui.Element) ui.Element {
 }
 
 // wellCard is the one inset card inside a pane or dialog: settings groups,
-// conflict and history previews, attachment rows and the welcome card.
+// conflict and history previews, attachment rows and the welcome card. It has
+// one boundary (its hairline) and no extra fill, so a control inside it can
+// show its own surface without stacking a second tonal boundary.
 func wellCard(p ui.Element) ui.Element {
-	return p.Background(paperSunken.Alpha(0.55)).Border(1, hairline).Radius(radiusControl)
+	return p.Border(1, hairline).Radius(radiusControl)
 }
 
 // cardShell is the one card shape: the shared 12 DIP corner and a clip, so a
@@ -711,35 +742,77 @@ func listEdgeFade(c *ui.Context, key string, background ui.Color) ui.Element {
 		Material(glass.ScrollEdge{Background: background, Bottom: true})
 }
 
-// contextPill shows the notebook or tags in the editor header with a tonal hover fill.
-func contextPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
-	btn := ui.ButtonBase(c.Key(key)).MinHeight(26).Padding(space1, space2).Gap(space1).
-		Radius(radiusControl).AlignItems(ui.Center).Label(label).Tooltip(tip)
-	base := ui.Color{}
+// metaPillFrame is the one geometry of the editor meta bar's pills: every
+// control (and the timestamp) is a 28 DIP pill with the same inset, radius,
+// gap and centered content.
+func metaPillFrame(row ui.Element) ui.Element {
+	return row.MinHeight(metaPillHeight).Padding(metaPillPadY, metaPillPadX).
+		Radius(radiusControl).Gap(metaPillGap).AlignItems(ui.Center)
+}
+
+// metaPill is one interactive pill of the editor meta bar: a notebook, tag or
+// todo chip, Edit/Preview or the note-actions trigger. It paints one tonal
+// fill with no border; hover and press step the tone, and the focus ring comes
+// from the control itself.
+func metaPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
+	return metaPillTone(c, key, icon, text, label, tip, false)
+}
+
+// metaPillTone is metaPill with an active state for a pill that carries a
+// chosen value (a completed todo), using the same geometry and one flat fill.
+func metaPillTone(c *ui.Context, key string, icon *ui.SVG, text, label, tip string, active bool) ui.Element {
+	btn := metaPillFrame(ui.ButtonBase(c.Key(key)).Justify(ui.Start))
+	btn.Label(label).Tooltip(tip)
+	rest, hover, press := paperSunken, hairline, hairlineStrong
+	if active {
+		rest, hover, press = selectionFill, selectionFillHover, selectionFillPressed
+	}
+	base := rest
 	if btn.Pressed() {
-		base = tintPressed
+		base = press
 	} else if btn.Hovered() {
-		base = tintHover
+		base = hover
 	}
 	btn.Background(btn.AnimateColor("bg", base, motionHover))
 	ink := inkSoft
-	if btn.Hovered() || btn.Pressed() {
+	if active || btn.Hovered() || btn.Pressed() {
 		ink = inkNavy
 	}
 	ink = btn.AnimateColor("ink", ink, motionHover)
 	btn.Children(func() {
-		iconOnCap(c, icon, 12, sizeSmall, ink)
-		ui.Text(c, text).FontSize(sizeSmall).TextColor(ink).SingleLine().MinWidth(0).Shrink(1)
+		if icon != nil {
+			labelSize := float32(0)
+			if text != "" {
+				labelSize = sizeSmall
+			}
+			iconOnCap(c, icon, metaPillIcon, labelSize, ink)
+		}
+		if text != "" {
+			ui.Text(c, text).FontSize(sizeSmall).TextColor(ink).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+		}
 	})
 	return btn
 }
 
+// metaPillText is the non-interactive pill of the editor meta bar: the
+// timestamp and word count share the same pill geometry and fill, but take no
+// hover or click.
+func metaPillText(c *ui.Context, key, text string) ui.Element {
+	row := metaPillFrame(ui.Row(c.Key(key)))
+	row.Background(paperSunken)
+	row.Children(func() {
+		ui.Text(c, text).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).
+			TextColor(inkSoft).SingleLine().Shrink(0)
+	})
+	return row
+}
+
 // footerAction is a footer control that reads as a button at rest, not as
-// another line of status text.
+// another line of status text. The shared secondary button recipe draws its
+// one outline; the footer only sets its tighter padding and radius.
 func footerAction(c *ui.Context, text, tip string) ui.Element {
 	return actionButton(c, text).Label(text).Tooltip(tip).
-		Padding(space1, space2).Radius(radiusControl).
-		Border(1, outlineControl)
+		Padding(space1, space2).Radius(radiusControl)
 }
 
 // pillFill paints chosenPill's one flat tint. It runs in PaintMaterial so a
@@ -816,13 +889,16 @@ func chosenPill(row ui.Element, chosen, strong, hovered, pressed bool) ui.Elemen
 }
 
 // segmentedControl renders a sunken pill track whose selected segment uses a
-// high-contrast accent fill and bold text so the active option stands out
-// clearly. Hover, selection and ink crossfade over the shared 110ms response.
+// tonal selection fill and bold text so the active option stands out clearly.
+// The track and the selected segment are flat fills without borders: the
+// switch is one surface inside the card, not three nested boxes. Hover,
+// selection and ink crossfade over the shared 110ms response; the keyboard
+// focus ring stays.
 func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ...string) bool {
 	parts := ui.SegmentedBase(c.Key("seg-track:"+groupLabel), selected, len(labels))
 	track := parts.Track.FillWidth().Wrap().AlignItems(ui.Stretch).
 		Padding(space1).Gap(space1).Radius(radiusControl+2).
-		Background(paperSunken).Border(1, outlineControl).Label(groupLabel)
+		Background(paperSunken).Label(groupLabel)
 	track.Children(func() {
 		for i, text := range labels {
 			i, text := i, text
@@ -834,24 +910,24 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 				AlignItems(ui.Center).
 				Padding(space2, space3).
 				Radius(radiusControl)
-			target, edge := ui.Color{}, ui.Color{}
+			target := ui.Color{}
 			ink := inkSoft
 			switch {
 			case seg.Pressed():
 				if active {
-					target, edge, ink = selectionFillPressed, selectionEdgePressed, inkNavy
+					target, ink = selectionFillPressed, inkNavy
 				} else {
 					target, ink = tintPressed, inkNavy
 				}
 			case active:
-				target, edge, ink = selectionFill, selectionEdge, inkNavy
+				target, ink = selectionFill, inkNavy
 				if seg.Hovered() {
-					target, edge = selectionFillHover, selectionEdgeHover
+					target = selectionFillHover
 				}
 			case seg.Hovered():
 				target, ink = tintHover, inkNavy
 			}
-			seg.Background(target).Border(1, edge).Transition(motionPress)
+			seg.Background(target).Transition(motionPress)
 			seg.Children(func() {
 				lbl := ui.Text(c, text)
 				if active {
@@ -985,19 +1061,71 @@ func panelIn(p ui.Element) {
 // over the chrome, a 9px radius, a hairline/top-lit edge and the popover
 // shadow (DESIGN.md's Shadow Vocabulary).
 func panelStyle(p ui.Element, width float32) ui.Element {
-	p = elevateSurface(p).Gap(0)
+	p = elevateSurface(p)
 	if width > 0 {
 		p = p.Width(width)
 	}
 	return p
 }
 
-// menuRow is a row of a menu: 13px, 6px radius, a sunken hover fill that fades
-// in over 110ms. Hovering a menu is never route blue — that color is for the
-// primary action and focus (the Service Color Rule) — and the chosen row keeps
-// the violet selection tint.
+// menuHeading is the label row of a menu: it shares the row's horizontal
+// inset so the heading and the option labels sit on one left edge, and it
+// takes a little top/bottom air from the panel rhythm.
+func menuHeading(c *ui.Context, text string) ui.Element {
+	row := ui.Row(c.Key("menu-heading")).FillWidth().Padding(menuHeadPadY, menuHeadPadX)
+	row.Children(func() {
+		ui.Text(c, text).FontSize(sizeLabel).FontWeight(600).TextColor(inkSoft)
+	})
+	return row
+}
+
+// menuNoteRow is a quiet non-interactive line inside a menu (an empty state or
+// a helper sentence), aligned with the menu heading and rows.
+func menuNoteRow(c *ui.Context, text string) ui.Element {
+	row := ui.Row(c).FillWidth().Padding(menuRowPadY, menuRowPadX)
+	row.Children(func() {
+		ui.Text(c, text).FontSize(sizeSmall).TextColor(inkSoft)
+	})
+	return row
+}
+
+// menuSeparator is the one divider of the menu recipe. The panel's gap gives
+// it air above and below, and the panel's inset keeps it inside the rows.
+func menuSeparator(c *ui.Context) ui.Element {
+	return ui.Divider(c).Key("menu-separator").Shrink(0)
+}
+
+// menuRowFrame is the one geometry of a menu row: 36 DIP high, 8 DIP vertical
+// and 12 DIP horizontal inset, 6 DIP radius, 8 DIP between parts.
+func menuRowFrame(row ui.Element) ui.Element {
+	return row.MinHeight(menuRowHeight).AlignItems(ui.Center).
+		Padding(menuRowPadY, menuRowPadX).Radius(radiusControl).Gap(menuRowGap)
+}
+
+// menuScrollWidth is the room inside a menu panel of the given outer width.
+func menuScrollWidth(panelWidth float32) float32 {
+	return panelWidth - 2*menuPanelInset
+}
+
+// menuListHeight is the height a scrolling list of n menu rows needs at the
+// shared row pitch, capped at maxHeight.
+func menuListHeight(n int, maxHeight float32) float32 {
+	if n <= 0 {
+		return 0
+	}
+	h := float32(n)*menuRowHeight + float32(n-1)*menuPanelGap
+	if h > maxHeight {
+		h = maxHeight
+	}
+	return h
+}
+
+// menuRow is a row of a menu: 36 DIP high with the shared inset and radius, a
+// 13px label, and a tonal hover fill that fades in over 110ms. Hovering a menu
+// is never route blue — that color is for the primary action and focus (the
+// Service Color Rule) — and the chosen row keeps the violet selection tint.
 func menuRow(c *ui.Context, key string, chosen bool) ui.Element {
-	row := ui.ButtonBase(c.Key(key)).Justify(ui.Start).Padding(space1, space3).Radius(radiusControl).Gap(space2)
+	row := menuRowFrame(ui.ButtonBase(c.Key(key)).Justify(ui.Start))
 	base := ui.Color{}
 	if chosen {
 		base = tintChosen

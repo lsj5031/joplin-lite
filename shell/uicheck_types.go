@@ -361,6 +361,7 @@ var uiRules = []uiRule{
 	{"space/section-rhythm", "W", "two different values in one view"},
 	{"space/row-height", "E", "any row differs by 1px or more, ignoring wrapped text"},
 	{"space/control-height", "E", "a variant has two heights"},
+	{"space/menu-spacing", "E", "a menu panel, heading, row, separator or palette row off the shared menu recipe"},
 
 	{"align/column-edge", "E", "2px or more spread"},
 	{"align/dialog-card", "E", "a card off the dialog content column"},
@@ -370,6 +371,8 @@ var uiRules = []uiRule{
 	{"align/icon-text", "W", "more than 1px off (icon ink vs label cap ink)"},
 	{"align/trailing", "E", "1px or more spread"},
 	{"align/heading-body", "W", "any difference"},
+	{"align/note-list-inset", "E", "search field, header controls, list rows/pills or footer off the shared inset; shortcut badge outside the field"},
+	{"align/editor-meta-bar", "E", "meta bar off the title start, a pill off the shared recipe, or bare text outside a pill"},
 
 	{"type/token-size", "E", "an ad-hoc size"},
 	{"type/min-size", "E", "under 11"},

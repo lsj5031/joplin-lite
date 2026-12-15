@@ -2626,11 +2626,11 @@ func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 		iconOnCap(c, iconChevronDown, 12, sizeUI, inkSoft)
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Padding(space1).Gap(space1).Width(settingsCardContent)
+		panel.Padding(menuPanelInset).Gap(menuPanelGap).Width(settingsCardContent).
+			Role(ui.RoleMenu).Label("Sync target")
 		elevateSurface(panel)
 		for _, target := range allSyncTargets() {
-			item := sel.Item(target).Height(30).Padding(space2, space3).Radius(radiusControl).
-				Gap(8).AlignItems(ui.Center).Label(targetChoiceLabel(target))
+			item := menuRowFrame(sel.Item(target)).Label(targetChoiceLabel(target))
 			chosen := target == a.settings.Target
 			chosenPill(item, chosen || item.Highlighted(), item.Highlighted(), item.Hovered(), item.Pressed())
 			item.Children(func() {

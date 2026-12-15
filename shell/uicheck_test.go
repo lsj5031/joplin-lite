@@ -349,6 +349,24 @@ var uiStates = []uiState{
 		app.noteMenuOpen = true
 		tt.Frame()
 	}},
+	{name: "note-context-menu", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, long := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(long.ID)
+		app.narrowEditor = false
+		tt.Frame()
+		if err := tt.RightClick("Release checklist"); err != nil {
+			t.Fatalf("right-click note row: %v", err)
+		}
+		tt.Frame()
+		// Park the pointer off the row so the row's tooltip does not become
+		// part of this state's tree and picture.
+		tt.Move(2, 2)
+		tt.Frame()
+	}},
 	{name: "menu-under-dialog", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
 		work, _, long := seedCaptures(t, svc)
 		app.reloadNotebooks()
