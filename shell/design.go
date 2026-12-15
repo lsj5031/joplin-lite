@@ -463,6 +463,51 @@ func (a *nativeApp) modal(c *ui.Context, key string, open *bool, fn func()) {
 	})
 }
 
+// toastViewport builds the app's toasts with the theme's inverse look, lifted
+// clear of the note-list footer so a transient message never covers its
+// controls. MyGO's default bottom placement sits over the sync actions.
+func (a *nativeApp) toastViewport(c *ui.Context) {
+	t := c.Theme()
+	fill, text := t.Inverse, t.InverseText
+	width, _ := c.Size()
+	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
+		if len(toasts) == 0 {
+			return
+		}
+		viewport.AlignItems(ui.Center).Gap(space2)
+		for i, ts := range toasts {
+			p := ui.ToastBase(c, ts)
+			box := p.Root.Row().AlignItems(ui.Center).Gap(space3).Padding(space2, space4).
+				Radius(radiusControl).MaxWidth(width - 2*space5).Background(fill).TextColor(text)
+			if i == len(toasts)-1 {
+				// Clear the note-list footer and its sync controls.
+				box.MarginBottom(space5*2 + space1)
+			}
+			x, y, blur, spread, colour := floatingElevation()
+			box.Shadow(x, y, blur, spread, colour)
+			box.Children(func() {
+				if ts.Description == "" {
+					ui.Text(c, ts.Title).FontSize(sizeUI).TextColor(text)
+				} else {
+					ui.Column(c).Shrink(1).Gap(space1).Children(func() {
+						ui.Text(c, ts.Title).FontSize(sizeUI).FontWeight(600).TextColor(text)
+						ui.Text(c, ts.Description).FontSize(sizeUI).TextColor(text.Alpha(0.75))
+					})
+				}
+				if ts.Action == "" {
+					return
+				}
+				b := p.ActionButton().Padding(space1, space2).Radius(radiusControl).
+					TextColor(t.Accent.Mix(text, 0.35)).FontWeight(600).Transition(motionPress)
+				if b.Hovered() {
+					b.Background(text.Alpha(0.12))
+				}
+				b.Children(func() { ui.Text(c, ts.Action).TextColor(t.Accent.Mix(text, 0.35)) })
+			})
+		}
+	})
+}
+
 // underTheme builds make with t as the theme, then puts the design theme back.
 func underTheme(c *ui.Context, t func() *ui.Theme, make func() ui.Element) ui.Element {
 	c.SetTheme(t())

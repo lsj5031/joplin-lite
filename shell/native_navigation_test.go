@@ -8,7 +8,48 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lsj5031/joplin-lite/internal/models"
+	"github.com/lsj5031/joplin-lite/service"
 )
+
+// Narrowing the window with a note open shows the list; clicking the already
+// selected row still opens the editor, even though the list's selection did
+// not change.
+func TestNarrowResizeKeepsOpenNote(t *testing.T) {
+	registerFonts()
+	app, db := openNativeTestApp(t)
+	svc := service.New(db)
+	alpha := addTestNote(t, svc, "", "Alpha", "alpha body")
+	addTestNote(t, svc, "", "Beta", "beta body")
+	app.reloadNotebooks()
+	app.reloadNotes()
+	app.showNote(alpha.ID)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	if app.narrow || app.note == nil || app.note.ID != alpha.ID {
+		t.Fatalf("wide setup did not open the note: narrow=%v note=%v", app.narrow, app.note)
+	}
+	tt.SetSize(900, 600)
+	tt.Frame()
+	if !app.narrow || app.narrowEditor {
+		t.Fatalf("narrowing did not show the list: narrow=%v editor=%v", app.narrow, app.narrowEditor)
+	}
+	click(t, tt, "Alpha")
+	if !app.narrowEditor || app.note == nil || app.note.ID != alpha.ID {
+		t.Fatalf("selected row did not open after resizing: editor=%v note=%v", app.narrowEditor, app.note)
+	}
+	shotDir := os.Getenv("CAPTURE_DIR")
+	if shotDir != "" {
+		capture(t, shotDir, "narrow-resize-open", tt)
+	}
+	click(t, tt, "Back to notes")
+	if app.narrowEditor {
+		t.Fatal("Back did not return to the narrow list")
+	}
+	click(t, tt, "Alpha")
+	if !app.narrowEditor || app.note == nil || app.note.ID != alpha.ID {
+		t.Fatalf("same row did not reopen after Back: editor=%v note=%v", app.narrowEditor, app.note)
+	}
+}
 
 // These scenarios exercise the real view against disposable vaults. Set
 // CAPTURE_DIR to also save the final states for visual review.

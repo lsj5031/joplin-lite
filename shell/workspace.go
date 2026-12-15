@@ -327,6 +327,7 @@ func (a *nativeApp) view(c *ui.Context) {
 		ui.Text(c, line).MinHeight(28).Shrink(0).Padding(space1, space3).
 			TextColor(tone).Background(paperRaised).SingleLine().Tooltip(line)
 	}
+	a.toastViewport(c)
 }
 
 // paneSplitter is the gap between two cards, which a drag moves: on hover it
@@ -1918,6 +1919,10 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 	} else {
 		chosenPill(row, false, false, hovered, false)
 	}
+	// Clicking the already-chosen row does not change the list's selection,
+	// so List.Changed stays false. In the narrow list, a plain click on the
+	// open note's row is still the way into the editor after a resize.
+	rowClicked := row.RowClicked()
 	// Selection is a state, not a completion: it is announced as selected and
 	// drawn as a rail below, never by a heavier title.
 	row.AccessSelected(bulk)
@@ -2032,6 +2037,12 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 			}
 		})
 	})
+	if rowClicked && a.narrow && !a.narrowEditor && current && *postListAction == nil {
+		*postListAction = func() {
+			a.narrowEditor = true
+			a.focusBody = false
+		}
+	}
 }
 
 // emptyList is the list with nothing in it: the filter is named, and the way
