@@ -1410,3 +1410,148 @@ slide is the right cue.
 - `GOTOOLCHAIN=go1.27.3 bash shell/uicheck.sh`: exit 0,
   `uicheck: E=0 W=0 I=0 unmeasured=0 trees=174`.
 - Code commit: `2a4ca5e`. This document is the follow-up docs commit.
+
+
+## Round 5 — live re-theme, accessibility, editing and longer strings
+
+Round 5 ran the bundled app on `main` in a real macOS window at 1280×800 and
+at the 900×634 minimum, in light and dark. Theme switches were made live with
+the new **View ▸ Toggle Dark Appearance** shortcut (`⇧⌘D`) while each surface
+stayed open. Proofs are under `tmp/review/r5/`.
+
+### 1. Live re-theme
+
+Captured before, during and after the switch: welcome and tour (mid-step), the
+editor, preview with a table and code, settings with a validation error, the
+history dialog with a version selected, the command palette with a query, the
+open note menu, search results, a hovered/selected row, the narrow drawer
+layout, a visible tooltip, and the long-note stress vault. No stale surface
+colour, border, shadow, scrollbar or cached image survived the switch. The
+light tooltip bubble in dark theme is the intentional inverse token
+(`Theme.Inverse = inkNavy`, `InverseText = paper`), not a cache leak.
+
+**Defect 5.1 — the theme could not be switched with an overlay open.** Every
+menu action went through `menuAction`, which beeps and returns while
+`modalOpen()` is true, and no keyboard shortcut existed. With the palette,
+settings, history, tour or any modal open, View ▸ Toggle Dark Appearance did
+nothing, so the live re-theme test could not even start on those surfaces.
+Fixed by adding `menuActionAlways` for actions that change no vault state and
+binding `CmdOrCtrl+Shift+D` to Toggle Dark Appearance. The action now works
+with dialogs, menus and the palette open and leaves them open.
+Proof: `palette-light-2x.png`, `palette-dark-2x.png`, `tour-light-2x.png`,
+`history-dark-2x.png`, `settings-error-dark-2x.png`, `menu-light-after-2x.png`,
+`search-light-2x.png`, `tooltip-hover-light-min-2x.png`.
+
+**Defect 5.2 — the selected-row pill still animated under Reduce Motion.**
+`pillFrost.PaintMaterial` cached its start and target colours and always ran
+the 110 ms fade, ignoring `Preferences().ReduceMotion`. Fixed by snapping to
+the target and skipping the frame request when Reduce Motion is on.
+Checked by `TestChosenPillRespectsReduceMotion`; live proofs
+`a11y-contrast-transparency-motion-dark-2x.png` and `…-light-2x.png`.
+
+**Defect 5.3 — sample notes named both Ctrl and Command on macOS.** The
+Getting started notebook still read `Ctrl+K / ⌘K`, `Ctrl+F / ⌘F` and
+`Ctrl+Shift+T / ⇧⌘T` on a Mac. Fixed with `sampleBody`, which rewrites the
+sample copy through the platform shortcut helpers. Existing vaults keep their
+old copy (the sample is only written on first run); fresh vaults are correct
+(`fresh-find-things-light-2x.png`, `fresh-sample-light-2x.png`).
+Checked by `TestSampleNotesUseThePlatformShortcut`.
+
+### 2. Accessibility
+
+macOS **Increase Contrast**, **Reduce Transparency** and **Reduce Motion**
+were enabled in System Settings and the app was inspected in both themes at
+2×; all three settings were restored off afterwards. High-contrast borders and
+opaque cards read correctly, and no state relied on an animation to be
+understood. **VoiceOver** was turned on and the main flow walked: sidebar,
+note list rows, search field, title field, editor, preview, formatting
+buttons, settings, history and dialogs. Every control exposed a useful name
+and role; the macOS traffic-light buttons are unnamed `AXButton`s as the OS
+provides them. The editor is an `AXTextArea` named **Note body**; the preview
+is a group named **Note preview**. Icons are not announced as file names.
+
+**Defect 5.4 — a long note's preview was announced as a table of 50-line
+rows.** The virtualized preview used a `ui.List`, which MyGO exposes as an
+`AXTable` of `AXRow`s. VoiceOver said “table, No selection” when entering the
+preview, and a single row bundled fifty lines. Fixed with the MyGO patch
+`mygo-r5-preview-groups.patch` (`ListState.RowsAsGroups`) plus
+`.Role(ui.RoleGroup)` on the preview list; each chunk is now an `AXGroup` and
+Markdown headings/lists stay in reading order. Checked by
+`TestLongPreviewReadsAsDocumentNotTable`. Bullet lists themselves still map to
+`AXTable` because MyGO maps `RoleList` to `AXTable` on macOS; that is the
+platform mapping for every list in the app, recorded as an exception.
+
+**Defect 5.5 — settings overflowing with an error showed clipped buttons
+without a scrollbar.** At 1280×800 with a WebDAV error line, the form
+overflowed and the Copy/Regenerate row was cut in half with no visible
+indicator that the pane scrolled. Fixed with `KeepScrollbars(true)` on the
+`settings-fields` scroll container. Proof: `settings-error-dark-2x.png`.
+
+### 3. Real editing
+
+Exercised in the live editor: fast typing, clipboard paste, CJK text, a
+3,000-line Markdown block (221,545 bytes, 3,081 newlines), image paste
+(`![pasted-image.png](:/…)` inserted), 20 undo steps and 20 redo steps, and
+returning to the editor after closing settings. Undo/redo returned the exact
+body; typing after the dialog closed went into the editor (no focus loss);
+the 3,000-line note stayed responsive and the caret followed the pasted end.
+CJK text pasted correctly from a UTF-16 macOS clipboard; an earlier `pbcopy`
+run under `LC_CTYPE=C` had already produced MacRoman mojibake in the
+clipboard itself, which the app faithfully preserved — not an app defect.
+Proofs: `edit-fast-light-2x.png`, `edit-cjk-applescript-2x.png`,
+`edit-huge-paste-2x.png`, `edit-undo-before-2x.png`, `edit-undo-20-2x.png`,
+`edit-redo-20-2x.png`, `edit-image-paste-2x.png`,
+`edit-after-dialog-2x.png`.
+
+### 4. Content fit — 40% longer strings
+
+A temporary stress build lengthened the visible footer status
+(“Saved on this computer only”), the sync action (“Set up sync account”),
+the settings title (“Application settings”) and the search placeholder
+(“Search all notes and notebooks…”). The settings dialog and its action row
+held the longer title and labels; the search placeholder clipped its last two
+characters behind the `⌘K` badge, with the message still understandable and
+the field tooltip carrying the full meaning (recorded as an exception).
+
+**Defect 5.6 — a longer footer action clipped the status line.** The footer
+decided whether to stack its two rows by measuring the hard-coded English
+string `"Set up sync"` instead of the label it went on to draw. With a longer
+label the status truncated to “Saved on this com…” instead of stacking.
+Fixed by measuring and rendering one `setupLabel` value; the footer now
+stacks when the real action is wider. Proof: `long-strings-main-2x.png`.
+
+### Exceptions
+
+- **Tooltip inverse colours.** The light bubble in dark theme is the designed
+  inverse token, not a stale theme.
+- **Bullet lists as `AXTable`.** MyGO maps every `RoleList` to `AXTable` on
+  macOS; changing that would move every list in the app. The preview itself
+  no longer uses a table.
+- **Search placeholder at +40%.** It clips the final two characters behind
+  the shortcut badge; the field keeps its tooltip and accessible label.
+- **Existing sample notebooks keep old copy.** The sample notebook is user
+  data after first run, so the shortcut copy fix applies to fresh vaults
+  only; rewriting existing sample notes would alter a vault the user may
+  have edited.
+- **File drag onto the editor** is covered by the existing drag harness and
+  was not repeated with a Finder drag in this round.
+
+### Checks added
+
+- `TestToggleDarkMenuWorksWithDialogOpen` — the theme menu item changes the
+  theme with a dialog open and carries a keyboard accelerator.
+- `TestChosenPillRespectsReduceMotion` — the chosen-row glass paint snaps and
+  settles under Reduce Motion.
+- `TestSampleNotesUseThePlatformShortcut` — no macOS sample note names Ctrl.
+- `TestLongPreviewReadsAsDocumentNotTable` — a long preview is a group of
+  groups, never an `AXTable`.
+- MyGO `ListState.RowsAsGroups` patch plus its use in `previewContent`.
+
+### Verification
+
+- Root tests `GOTOOLCHAIN=go1.27.3 go test ./...`.
+- Shell tests `cd shell && CGO_ENABLED=0 GOTOOLCHAIN=go1.27.3 go test ./...`.
+- `bash shell/build.sh`, `bash shell/bundle.sh`.
+- `GOTOOLCHAIN=go1.27.3 bash shell/uicheck.sh`: exit 0,
+  `uicheck: E=0 W=0 I=0 unmeasured=0 trees=174`.
+- Captures: `tmp/review/r5/`.
