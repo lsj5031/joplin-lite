@@ -2583,7 +2583,6 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				// Group 1: Appearance, with each track named above it.
 				settingsCard(c, 6, func() {
 					ui.Text(c, "Appearance").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
-					label(c, "Theme")
 					appearancePick := 0
 					if a.settings.Dark {
 						appearancePick = 1
@@ -2598,7 +2597,14 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				// Group 2: Synchronization on its own, so its target is not read
 				// as a third appearance choice.
 				syncCard := settingsCard(c, 6, func() {
-					ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
+					// The switch shares the heading's line and sits above every
+					// field it reveals, so a password typed below is never covered
+					// by the hand that typed it.
+					ui.Row(c).Width(settingsCardContent).AlignItems(ui.Center).
+						Justify(ui.SpaceBetween).Children(func() {
+						ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
+						ui.Checkbox(c, &a.settingsReveal, "Show passwords")
+					})
 					label(c, "Sync target")
 
 					a.syncTargetPicker(c)
@@ -2702,7 +2708,6 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 						if !a.settingsReveal {
 							master.Password()
 						}
-						ui.Checkbox(c, &a.settingsReveal, "Show passwords")
 						ui.Text(c, "Decrypts synced notes on this device. Stored locally in this vault and never sent anywhere.").
 							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 					})
@@ -2732,7 +2737,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 							c.Services().WriteClipboard(a.settings.APIToken)
 							a.settingsCopied = true
 						}
-						if actionButton(c, "Regenerate").Tooltip("Replace the token with a fresh one").Clicked() {
+						if actionButton(c, "Regenerate").Tooltip("Replace the token with a fresh one; saving signs out any old token").Clicked() {
 							if token, err := randomToken(); err == nil {
 								a.settings.APIToken = token
 								a.settingsCopied = false
@@ -2741,7 +2746,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 							}
 						}
 					})
-					note := "Generated on first run. Copy it into the Joplin Web Clipper; saving signs out any old token."
+					note := "Generated on first run. Copy it into the Joplin Web Clipper."
 					if a.settingsCopied {
 						note = "Copied to the clipboard."
 					}

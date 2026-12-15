@@ -2740,42 +2740,32 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 		if runtime.GOOS != "darwin" {
 			mod = "Ctrl+"
 		}
-		// Find falls back to the vault search when there is no note to search.
-		findTitle, findSubtitle := "Find in Note", "Search the open note"
-		if a.note == nil {
-			findTitle, findSubtitle = "Search Notes…", "Vault search"
+		// A command's second line names the notebook it works in, so the row
+		// says where the action lands instead of repeating that it is a command.
+		where := "Notes"
+		if nb := a.notebookByID(a.selectedNotebook); nb != nil {
+			where = nb.Title
 		}
 		cmds := []paletteEntry{
 			{
-				key: "cmd:find", title: findTitle, subtitle: findSubtitle, shortcut: mod + "F", icon: iconSearch,
-				run: func() { a.paletteOpen = false; a.startFind() },
-			},
-			{
-				key: "cmd:new-note", title: "New Note", subtitle: "Command", shortcut: mod + "N", icon: iconPlus,
+				key: "cmd:new-note", title: "New Note", subtitle: where, shortcut: mod + "N", icon: iconPlus,
 				run: func() { a.paletteOpen = false; a.newNote() },
 			},
 			{
-				key: "cmd:new-notebook", title: "New Notebook…", subtitle: "Command", shortcut: mod + "⇧N", icon: iconFolder,
+				key: "cmd:new-notebook", title: "New Notebook…", subtitle: where, shortcut: mod + "⇧N", icon: iconFolder,
 				run: func() { a.paletteOpen = false; a.openNewNotebook() },
 			},
 			{
-				key: "cmd:new-tag", title: "New Tag…", subtitle: "Command", shortcut: mod + "⇧T", icon: iconTag,
+				key: "cmd:new-tag", title: "New Tag…", subtitle: where, shortcut: mod + "⇧T", icon: iconTag,
 				run: func() { a.paletteOpen = false; a.openNewTag() },
 			},
 			{
-				key: "cmd:toggle-edit", title: "Toggle Edit / Preview", subtitle: "Command", shortcut: mod + "E", icon: iconEdit,
+				key: "cmd:toggle-edit", title: "Toggle Edit / Preview", subtitle: where, shortcut: mod + "E", icon: iconEdit,
 				run: func() { a.paletteOpen = false; a.toggleEdit() },
 			},
 			{
-				key: "cmd:toggle-sidebar", title: "Toggle Notebooks Sidebar", subtitle: "Command", shortcut: mod + "\\", icon: iconSidebar,
+				key: "cmd:toggle-sidebar", title: "Toggle Notebooks Sidebar", subtitle: where, shortcut: mod + "\\", icon: iconSidebar,
 				run: func() { a.paletteOpen = false; a.railOpen = !a.railOpen },
-			},
-			{
-				key: "cmd:toggle-dark", title: "Toggle Dark Mode", subtitle: "Appearance", icon: iconEye,
-				run: func() {
-					a.paletteOpen = false
-					a.toggleDark()
-				},
 			},
 			{
 				key: "cmd:sync-now", title: "Sync Now", subtitle: "Sync", shortcut: mod + "R", icon: iconSync,
@@ -2799,6 +2789,15 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 				key: "cmd:settings", title: "Open Settings…", subtitle: "Preferences", shortcut: mod + ",", icon: iconSettings,
 				run: func() { a.paletteOpen = false; a.openSettings() },
 			},
+		}
+		// Find needs a note to search, and it is one action under one name: an
+		// open note offers it, no note does not, and the vault search is the
+		// search box's own job.
+		if a.note != nil && match("Find in Note") {
+			entries = append(entries, paletteEntry{
+				key: "cmd:find", title: "Find in Note", subtitle: "This note", shortcut: mod + "F", icon: iconSearch,
+				run: func() { a.paletteOpen = false; a.startFind() },
+			})
 		}
 		for _, cmd := range cmds {
 			if match(cmd.title + " " + cmd.subtitle) {
