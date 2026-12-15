@@ -172,6 +172,9 @@ type uiBusyProbe struct {
 	Shown    bool
 	Disabled bool
 	What     string
+	// SecondPress is true when a press on the sync trigger while a pass runs
+	// starts nothing: the trigger is quiet, whatever it reports about itself.
+	SecondPress bool
 }
 
 // uiPersistProbe is a setting changed, the vault closed and opened again.
@@ -307,6 +310,7 @@ var uiRules = []uiRule{
 	{"state/dialog-stack", "W", "one can"},
 	{"state/confirm-destructive", "E", "it does not"},
 	{"state/confirm-outside", "E", "a miss answers it"},
+	{"state/busy-fighters", "E", "a control that starts a second sync stays live"},
 	{"state/menu-item", "E", "any missing or a dead item that looks live"},
 	{"state/menu-anchor", "E", "it stays"},
 	{"state/menu-dialog", "E", "it stays or answers the wrong one"},

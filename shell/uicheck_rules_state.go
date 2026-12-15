@@ -239,6 +239,20 @@ func ruleBusy(res *uiRuleResult, probes []uiProbe) {
 	}
 }
 
+// state/busy-fighters: a sync in flight disables the control that would start
+// a second one.
+func ruleBusyFighters(res *uiRuleResult, probes []uiProbe) {
+	for _, p := range probes {
+		if p.Busy == nil {
+			continue
+		}
+		if !p.Busy.SecondPress {
+			uiAdd(res, uiProbeTree(p), "state/busy-fighters", "footer-sync-now",
+				"a press while a pass runs started another", "a control that starts a second sync stays live")
+		}
+	}
+}
+
 // state/persist: a setting changed, the vault closed and opened again, reads
 // back as the value that was saved.
 func rulePersist(res *uiRuleResult, probes []uiProbe) {
@@ -383,7 +397,7 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 			"motion/no-shift", "feedback/action-ack", "state/busy", "state/persist",
 			"state/dialog-modal", "state/dialog-stack", "state/confirm-destructive",
 			"state/confirm-outside", "state/menu-item", "state/menu-anchor",
-			"state/menu-dialog",
+			"state/menu-dialog", "state/busy-fighters",
 		} {
 			uiUnmeasured(res, r, "needs the live pass: run bash shell/uicheck.sh without --fast")
 		}
@@ -395,6 +409,7 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 	ruleNoShift(res, probes)
 	ruleActionAck(res, probes)
 	ruleBusy(res, probes)
+	ruleBusyFighters(res, probes)
 	rulePersist(res, probes)
 	ruleDialogModal(res, probes)
 	ruleDialogStack(res, probes)

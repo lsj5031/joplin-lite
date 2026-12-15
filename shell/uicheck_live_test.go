@@ -479,8 +479,23 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 		}
 		shown := len(changes) > 0 || uiTreeDiffers(idle, busy)
 		disabled := uiDisabled(busy) > uiDisabled(idle)
+		// The trigger must not start a second pass. Read the flag and press it:
+		// the flag alone is the element's, not the node's.
+		second := true
+		for _, n := range busy {
+			if n.Key != "footer-sync-now" || n.Hidden || n.Invisible || n.W <= 0 {
+				continue
+			}
+			before := app.syncState()
+			tt.ClickAt(n.X+n.W/2, n.Y+n.H/2)
+			tt.Frame()
+			tt.Advance(120 * time.Millisecond)
+			tt.Frame()
+			after := app.syncState()
+			second = after.Revision == before.Revision && after.Pending == before.Pending
+		}
 		out = append(out, uiProbe{View: "sync-busy", Size: "1280x800", Theme: "light",
-			Busy: &uiBusyProbe{Shown: shown, Disabled: disabled, What: what}})
+			Busy: &uiBusyProbe{Shown: shown, Disabled: disabled, What: what, SecondPress: second}})
 		_ = db.Close()
 	}
 

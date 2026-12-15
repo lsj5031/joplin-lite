@@ -338,6 +338,10 @@ pixel.
 | `state/dialog-stack` | a second dialog asked for while one is open |
 | `state/confirm-destructive` | each destructive action pressed, to see what it asks first |
 | `state/busy` | a backend slow enough to watch for 300ms |
+| `state/busy-fighters` | a press on the sync trigger while a pass runs |
+| `state/menu-item` | a menu open, each item hovered |
+| `state/menu-anchor` | a menu whose anchor is taken away |
+| `state/menu-dialog` | a dialog opened over an open menu |
 | `state/persist` | a restart with the saved settings read back |
 | `motion/no-shift` | two frames around a press |
 | `feedback/action-ack` | a frame 100ms after a committed action |
@@ -394,3 +398,53 @@ came back up by 8 with no new rule failing. Nothing was removed except the
 Screen wording: "Find in Note" lost its second title, the clipper helper lost
 its token clause, and the palette subtitles name a notebook. No other sentence
 changed.
+
+## Making the checker tell the truth
+
+Every number above comes from the harness, so this pass fixed the harness
+first.
+
+**1. The twelve palette-row hover findings.** The rows do repaint on hover;
+the measure was wrong. `uiProbeControls` hovered controls that cannot take the
+pointer: rows scrolled past the edge of their list (`Clipped` covers a box
+clipped by its parent, not by the viewport) and content behind an open dialog.
+It now skips a clipped control, skips a control whose overlay state does not
+match whether a dialog is open, and skips a node whose box is outside any
+scroll ancestor (`uiOnScreen`). No separate pixel probe was needed. The rule
+stayed: `color/state-distinct` and the hover half of `state/interactive-full`
+went 12 → 0. E 7638 → 7610, W 3580 → 3556.
+
+**2. Menus.** Two states (`note-menu`, `menu-under-dialog`) and a probe that
+opens a menu, hovers each item, takes the anchor away, then opens Settings over
+the menu. Three rules: `state/menu-item` (an item answers the pointer; a
+disabled item does not paint a hover frame), `state/menu-anchor` (a menu closes
+when its anchor goes) and `state/menu-dialog` (the menu is gone, a press behind
+the dialog changes nothing, Escape closes the dialog). They report 0, 0 and 0.
+E 7610 → 8357, W 3556 → 3944, I 292 → 300, trees 144 → 156: the rise is the
+two new screens and the menu items the walk now reaches.
+
+**3. The 4px cap.** `uiFiCap` was 40 findings per rule per tree, and every
+screen hit it, so `grid/4px`'s 5756 was a floor. The cap is now 4000 and no
+screen reaches it: the honest count is 6236. Nothing under the cap was a new
+kind of fault — the extra 480 are the same padding values already listed
+(7, 10, 6.8, 10.2), now counted instead of truncated. Two runs of one screen
+also disagreed by up to 16 findings: notes made in one loop share a timestamp,
+so the database returned them in any order, the chosen row sat at a different
+place and a different set of rows was in view. `uiStableNotes` and
+`uiStableSample` put the list in one order before a tree is captured. A
+residual wobble of ±4 remains in `sample-notebook` row heights; it is not
+fixed and it is why the totals below are quoted as a range.
+
+**4. What the last piece fixed.** `state/confirm-outside` (a miss leaves a
+destructive confirm open) and the press half of `state/interactive-full` were
+already measured. `state/busy-fighters` is new: it presses the footer's sync
+trigger while a pass runs and checks that nothing is queued. The first version
+read the node's `Disabled` flag and reported a fault; the app was right and the
+measure was wrong — the flag lives on the element, not on the node the tree
+shows, and the press is ignored. The rule presses instead. A link's underline
+is still unmeasured: `DebugNode` has no underline field, so no rule can tell an
+underlined link from a plain one, and none claims to.
+
+Counts for the piece: E 7638 → 8349, W 3580 → 4004, I 292 → 300, unmeasured
+0 (15 with `--fast`). The rise is the two new screens, the menu items the walk
+now reaches, and the 4px cap no longer truncating; no screen's look changed.
