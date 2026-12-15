@@ -1290,3 +1290,123 @@ New notes for this round:
 - All post-fix states and the stress corpus were recaptured; the proofs are
   `tmp/uicheck/` (174 trees and images) and `tmp/review/r3/` (88 stress
   captures: 40 at 1280, 48 at 900 including narrow editor views).
+
+## Round 4 — the real window
+
+Round 4 ran the bundled app in a real macOS window, not a headless capture.
+The pointer and keyboard were driven with `cliclick`, Swift mouse and scroll
+helpers, and AppleScript. Captures are 2× window shots at 1280×800 and at the
+900×634 minimum, in light and dark. The proofs are in `tmp/review/r4/`
+(71 live captures).
+
+### What read correctly in the live window
+
+- **Contrast and type in situ.** Body, muted metadata, links, headings and
+  code comments kept their measured ratios at 2×. The 20 pt system text state
+  (AX1, 182%) held its hierarchy at 1280 and at 900 wide; the narrow editor
+  scrolls rather than clipping.
+- **Wide table scrollbar.** The bar sits at the table's bottom, appears on
+  hover and scrolls the table sideways. The page never scrolls sideways.
+- **Long and RTL titles.** The long title ellipsizes in the header and the
+  tooltip carries the full value. The RTL title reads right to left and keeps
+  its punctuation.
+- **Disabled states.** Back and Forward are dimmed when there is no history;
+  Restore this version is dimmed until a version is picked. The dim is the
+  documented 0.5 MyGO state, not a second colour.
+- **Dark theme after the fix.** The Markdown body is light ink on the dark
+  card; headings, links, code and tables read in the same palette.
+- **Native chrome.** Traffic lights sit at the standard inset; the title bar
+  is 44 DIP; the window clamps at 900×634 including the title bar (900×600
+  content). The resize edge and scrollbars are the OS's own.
+- **Cursors.** The text I-beam appears over the search field and editor, the
+  pointing hand over buttons and links, and the arrow over rows and images.
+  Window captures do not include the pointer, so this is a live observation.
+
+### Defects, measured
+
+1. **Dark preview stayed dark-on-dark after a live toggle.** The first dark
+   frame built the Markdown theme after `workspace.view` had applied the old
+   light palette, then cached it. Body ink measured about 1.4:1 on the dark
+   card. Fixed by applying the palette in `prepareMarkdownOptions` before the
+   theme is built; `r4-dark-preview-fixed-2x.png`.
+2. **History preview showed raw Markdown.** A selected version read
+   `**Delete this notebook:**` and `##` markers. Fixed with `historyBody`,
+   which strips inline and block markers but keeps paragraphs;
+   `history-selected-2x.png`.
+3. **First-run and tour copy named the wrong keys and the wrong verbs.**
+   The card said “Connect a sync target” and “Import a folder of Markdown
+   files”; the tour and empty state said “Ctrl+N / ⌘N”, “Ctrl+E / ⌘E” and
+   “Ctrl+K / ⌘K” on macOS. Now “Choose a sync target”, “Import Markdown
+   folder”, and the platform's own chord; `first-run-fresh-2x.png`,
+   `tour-step1-fixed-2x.png`, `tour-step3-fixed-2x.png`.
+4. **File menu offered actions that could not work.** “Remove Sample
+   Notebook…” was enabled with no sample, and “Sync Now” was enabled with the
+   target off. Both now follow the state; `file-menu-fixed-2x.png`.
+5. **Validation and empty states used the wrong voice.** Settings errors were
+   lower-case fragments (“enter the WebDAV folder URL”); they are now
+   sentences (“Enter the WebDAV folder URL.”). The conflicts empty state no
+   longer claims agreement, the history hint only asks for a version when
+   versions exist, and the search hint says “title: for titles”;
+   `settings-validation-error-2x.png`.
+6. **The modal probe compared node IDs, not visible text.** A virtualized
+   list rebuilt its rows with new IDs on a repaint, so four dark settings
+   states failed with identical text. The probe now compares the visible
+   text and label multiset; the rule still catches a real change.
+
+### Motion, measured at 60 fps
+
+- Hover in and out: 83–100 ms. Press: 100 ms. Release: 83 ms.
+- Tooltip delay: exactly 600 ms; it hides on pointer move.
+- Palette and settings scrim open: 83–100 ms.
+- Palette and settings close: 16 ms, one frame. This is a snap, not a fade.
+- Rail pane toggle at 1280: one frame, no tween.
+- Narrow drawer at 900: 220 ms slide.
+
+The close snap and the rail toggle are recorded as exceptions: both are
+native surface changes, and a tween would add latency to a dismissal or a
+layout change that already reads as immediate. The drawer is the one place a
+slide is the right cue.
+
+### Exceptions
+
+- **200% system text.** macOS's Text Size slider stops at 20 pt (AX1, 182%).
+  AX2 (24 pt, about 218%) is stored in the protected
+  `com.apple.universalaccess` preference; the write was refused and the
+  approval prompt timed out. The app maps AX2 in
+  `TestTextScaleForCategory`, and the live AX1 state proves the system read
+  and the layout at 182%. AX2 remains unverified in the window.
+- **Tooltip at the minimum width.** “Choose a sync target” ends at the right
+  window edge (x=899 of 900). The text is not clipped, but the bubble has no
+  outer margin. This is MyGO's tooltip placement; changing it would move
+  every tooltip in the app.
+- **No visible resize grip.** macOS draws no grip in this window; the edge
+  resizes and the minimum clamps at 900×634. This is the platform's chrome.
+- **Brand lockup absent on macOS.** The traffic lights occupy the rail
+  header; the homepage media matches this state.
+- **Scrollbars and menus are OS-drawn.** Their colour and thickness follow
+  the platform, not the Field Notes palette.
+- **Wide table bar stays at the table's bottom.** Pinning it to the viewport
+  would overlay the last row or add a nested scroll region.
+
+### Checks added
+
+- `TestPreviewThemeUsesTheNewPaletteWhenDarkChangesMidFrame` builds the first
+  dark frame from the dark tokens.
+- `TestSyncNowMenuIsDisabledWithTargetOff` and
+  `TestRemoveSampleMenuFollowsTheSampleNotebook` keep menu state tied to what
+  the app can do.
+- `TestTourUsesThePlatformShortcut` rejects a macOS tour that names Ctrl.
+- `TestHistoryBodyStripsMarkdown` and
+  `TestSettingsValidationMessagesAreSentences` cover the copy fixes.
+- MyGO `TestTextScaleForCategory` covers the AX1–AX5 mapping.
+- `uiModalBackground` now compares visible text and labels, not node IDs.
+
+### Verification
+
+- Root tests `GOTOOLCHAIN=go1.27.3 go test ./...`: exit 0.
+- Shell tests `cd shell && CGO_ENABLED=0 GOTOOLCHAIN=go1.27.3 go test ./...`:
+  exit 0.
+- `bash shell/build.sh` and `bash shell/bundle.sh`: exit 0.
+- `GOTOOLCHAIN=go1.27.3 bash shell/uicheck.sh`: exit 0,
+  `uicheck: E=0 W=0 I=0 unmeasured=0 trees=174`.
+- Code commit: `2a4ca5e`. This document is the follow-up docs commit.
