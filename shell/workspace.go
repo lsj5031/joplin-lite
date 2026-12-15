@@ -284,11 +284,11 @@ func (a *nativeApp) view(c *ui.Context) {
 		}
 	})
 	if a.saveErr != "" {
-		ui.Text(c, a.statusText()).MinHeight(28).Shrink(0).Padding(4, 14).
+		ui.Text(c, a.statusText()).MinHeight(28).Shrink(0).Padding(space1, 14).
 			TextColor(signalRed).Background(paperRaised).SingleLine().Tooltip(a.statusText())
 	}
 	if line, tone := a.backupStatus(); line != "" {
-		ui.Text(c, line).MinHeight(28).Shrink(0).Padding(4, 14).
+		ui.Text(c, line).MinHeight(28).Shrink(0).Padding(space1, 14).
 			TextColor(tone).Background(paperRaised).SingleLine().Tooltip(line)
 	}
 	if a.narrow && a.railOpen {
@@ -343,8 +343,8 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 		}
 		// Use the compact action row on narrow lists and at enlarged text sizes.
 		compact := designPreferences.TextScale > 1.2 || a.panes.list < listWidth
-		ui.Column(c).Padding(0, 0, 4, 0).Gap(4).Children(func() {
-			ui.Row(c).Height(headerH).Padding(0, 12, 0, leftPad).Gap(4).
+		ui.Column(c).Padding(0, 0, space1, 0).Gap(space1).Children(func() {
+			ui.Row(c).Height(headerH).Padding(0, 12, 0, leftPad).Gap(space1).
 				AlignItems(ui.Center).DragWindow().Children(func() {
 				if !a.railOpen && bar.Left == 0 {
 					mark(c)
@@ -364,7 +364,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 					a.openSettings()
 				}
 			})
-			ui.Row(c).Padding(0, 12).Height(36).Children(func() {
+			ui.Row(c).Padding(0, space3).Height(36).Children(func() {
 				a.searchField(c, t)
 			})
 		})
@@ -470,7 +470,7 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 	box := ui.Box(c).Height(34).Grow(2).MinWidth(240).MaxWidth(420).Background(fill).
 		Material(glass.Glass{Style: glass.Regular, Tint: fill}).Radius(12)
 	box.Children(func() {
-		ui.Row(c).Fill().AlignItems(ui.Center).Gap(8).Padding(0, 10).Children(func() {
+		ui.Row(c).Fill().AlignItems(ui.Center).Gap(space2).Padding(0, 10).Children(func() {
 			iconOnCap(c, iconSearch, 14, navyText)
 			// The placeholder names the scope, so a scoped search cannot look
 			// like it covered the whole vault.
@@ -608,7 +608,7 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 	stacked := 16+15+textW+8+reserve > a.panes.list
 
 	status := func(grow bool) {
-		row := ui.Row(c).MinWidth(0).Gap(8).AlignItems(ui.Center)
+		row := ui.Row(c).MinWidth(0).Gap(space2).AlignItems(ui.Center)
 		if grow {
 			row.Grow(1)
 		}
@@ -649,17 +649,17 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 	}
 
 	if stacked {
-		ui.Column(c).MinHeight(32).Shrink(0).Gap(8).Padding(3, 8).
+		ui.Column(c).MinHeight(32).Shrink(0).Gap(space2).Padding(3, space2).
 			BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).Children(func() {
 			status(false)
-			ui.Row(c).Justify(ui.End).Gap(8).AlignItems(ui.Center).Children(actions)
+			ui.Row(c).Justify(ui.End).Gap(space2).AlignItems(ui.Center).Children(actions)
 		})
 		return
 	}
-	ui.Row(c).MinHeight(32).Shrink(0).AlignItems(ui.Center).Gap(8).Padding(3, 8).
+	ui.Row(c).MinHeight(32).Shrink(0).AlignItems(ui.Center).Gap(space2).Padding(3, space2).
 		BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).Children(func() {
 		status(true)
-		ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(actions)
+		ui.Row(c).Shrink(0).Gap(space2).AlignItems(ui.Center).Children(actions)
 	})
 }
 
@@ -741,7 +741,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 				}
 			})
 		}
-		hdr := ui.Row(c).Padding(6, 10, 6, 14).Gap(4).AlignItems(ui.Center)
+		hdr := ui.Row(c).Padding(6, 10, 6, 14).Gap(space1).AlignItems(ui.Center)
 		hdr.Children(func() {
 			label(c, "Notebooks")
 			ui.Text(c, fmt.Sprintf("%d", len(a.notebooks))).Font(fontMono).FontFeatures("tnum").
@@ -761,7 +761,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 			}
 		})
 		ui.Column(c.Key("rail-body")).Grow(1).MinHeight(0).Children(func() {
-			ui.Scroll(c.Key("rail-scroll")).TrackScroll(&a.railScroll).Grow(1).Scrollbars(false).Padding(4, 8, 4, 8).Children(func() {
+			ui.Scroll(c.Key("rail-scroll")).TrackScroll(&a.railScroll).Grow(1).Scrollbars(false).Padding(space1, space2, space1, space2).Children(func() {
 				ui.Column(c).Gap(1).Children(func() {
 					a.notebookSection(c, t)
 					// Tags follow the notebook tree instead of being pinned to the
@@ -769,7 +769,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 					// hollow middle between two sections that belong together.
 					ui.Box(c).Height(8)
 					hairlineRule(c)
-					ui.Row(c).Padding(8, 4, 8, 6).Gap(4).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Padding(space2, space1, space2, 6).Gap(space1).AlignItems(ui.Center).Children(func() {
 						label(c, "Tags")
 						ui.Spacer(c)
 						if iconButton(c, "new-tag", iconPlus, "New tag", "New tag").
@@ -1111,7 +1111,7 @@ func (a *nativeApp) chosenNotebookForMenu(id string) {
 func (a *nativeApp) tagList(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Gap(1).Role(ui.RoleTree).Label("Tags").Children(func() {
 		if len(a.tags) == 0 {
-			ui.Text(c, "No tags yet").FontSize(sizeLabel).TextColor(inkSoft).Padding(4, 6)
+			ui.Text(c, "No tags yet").FontSize(sizeLabel).TextColor(inkSoft).Padding(space1, 6)
 			return
 		}
 		for _, tag := range a.tags {
@@ -1392,7 +1392,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 		pane.Grow(1)
 	}
 	pane.Children(func() {
-		ui.Row(c).Padding(4, 10, 4, 14).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(space1, 10, space1, 14).Gap(6).AlignItems(ui.Center).Children(func() {
 			a.historyButtons(c)
 			name, scoped := a.searchScopeName()
 			if a.searchApplied != "" && scoped {
@@ -1400,7 +1400,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 				if a.searchAllNotes {
 					text, hint = "All notes", "Search only "+name
 				}
-				chip := ui.ButtonBase(c.Key("search-scope")).Padding(3, 8).MinWidth(0).Shrink(1).
+				chip := ui.ButtonBase(c.Key("search-scope")).Padding(3, space2).MinWidth(0).Shrink(1).
 					Tooltip(hint).Label("Search scope: " + text + ". " + hint)
 				chip.Children(func() { ui.Text(c, text).FontSize(sizeSmall).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1) })
 				if chip.Clicked() {
@@ -1430,7 +1430,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 			choiceMenu(c, options, &a.sortOpen, "list-options", "List options", 220, func(opening bool) { a.sortMenu(c, opening) })
 		})
 		if n := a.selection.Len(); n > 1 {
-			ui.Row(c).Key("bulk-bar").Padding(4, 12, 4, 12).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Key("bulk-bar").Padding(space1, space3, space1, space3).Gap(space1).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf("%d selected", n)).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).
 					TextColor(violet).Grow(1)
 				move := iconButton(c, "bulk-move-button", iconMove, "Move selected notes", "Move selected notes…")
@@ -1579,7 +1579,7 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 			if i >= 0 && i < len(a.notes) {
 				a.noteRow(c, t, i, &postListAction)
 			}
-		}).TrackScroll(&a.listScroll).Padding(2, 8)
+		}).TrackScroll(&a.listScroll).Padding(2, space2)
 	}).Grow(1)
 	if postListAction != nil {
 		postListAction()
@@ -1594,7 +1594,7 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 		}
 	}
 	if a.hasMore || a.lastLoadedCount > 0 {
-		bar := ui.Row(c).Padding(6, 12).Gap(8).AlignItems(ui.Center).Shrink(0)
+		bar := ui.Row(c).Padding(6, space3).Gap(space2).AlignItems(ui.Center).Shrink(0)
 		if a.lastLoadedCount > 0 {
 			pulse := 1 - loadProgress(c, a.loadedAt, 550*time.Millisecond)
 			bar.Background(violet.Alpha(0.10 * pulse)).Radius(radiusControl)
@@ -1744,7 +1744,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 	listFocused := a.list.FocusWithin(c)
 	current := a.note != nil && i == a.selectedNote
 	bulk := a.selection.Has(n.ID)
-	row := ui.Row(c).Padding(6, 14).Gap(8).AlignItems(ui.Center).MinHeight(rowHeight).Key(n.ID)
+	row := ui.Row(c).Padding(6, 14).Gap(space2).AlignItems(ui.Center).MinHeight(rowHeight).Key(n.ID)
 	row.ContextMenu(func(m *ui.Menu) {
 		selectNote := func() {
 			if a.selectedNote != i || a.note == nil || a.note.ID != n.ID {
@@ -1808,7 +1808,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		}
 	})
 	hovered := row.Hovered()
-	row.Radius(radiusControl).Padding(0, 12, 0, 12)
+	row.Radius(radiusControl).Padding(0, space3, 0, space3)
 	var loadFlash float32
 	if a.lastLoadedCount > 0 && i >= a.loadedFrom {
 		stagger := time.Duration(min(i-a.loadedFrom, 10)) * 20 * time.Millisecond
@@ -1877,7 +1877,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 			}
 		}
 
-		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(space2).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 				var name ui.Element
 				if q := a.searchHighlight; q != "" {
@@ -1937,7 +1937,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 // emptyList is the list with nothing in it: the filter is named, and the way
 // out of it is one action away.
 func (a *nativeApp) emptyList(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Padding(24).Children(func() {
+	ui.Column(c).Grow(1).AlignItems(ui.Center).Justify(ui.Center).Gap(space2).Padding(space5).Children(func() {
 		q := a.searchApplied
 		switch {
 		case q != "":
@@ -2023,7 +2023,7 @@ func paneBody(c *ui.Context, key string) ui.Element {
 // syntax a notes app uses most, inserted at the caret by the editor itself.
 func (a *nativeApp) writingTools(c *ui.Context) {
 	pad := a.contentPadding()
-	ui.Row(c.Key("writing-tools")).Shrink(0).Padding(2, pad, 0, pad).Gap(4).
+	ui.Row(c.Key("writing-tools")).Shrink(0).Padding(2, pad, 0, pad).Gap(space1).
 		AlignItems(ui.Center).Children(func() {
 		for _, tool := range []struct {
 			icon          *ui.SVG
@@ -2260,8 +2260,8 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 		ui.Row(c).Padding(4, pad, 4, pad).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
 			// The chip and both actions share one height and horizontal padding so
 			// the status reads as part of the row rather than a smaller control.
-			chip := ui.Row(c).Gap(4).AlignItems(ui.Center).Radius(radiusControl).
-				Border(1, signalRed).Padding(4, 10).MinHeight(28).Shrink(0)
+			chip := ui.Row(c).Gap(space1).AlignItems(ui.Center).Radius(radiusControl).
+				Border(1, signalRed).Padding(space1, 10).MinHeight(28).Shrink(0)
 			chip.Children(func() {
 				ui.Text(c, "Conflict").FontSize(sizeMonoSm).Bold().TextColor(signalRed)
 			})
@@ -2381,7 +2381,7 @@ func (a *nativeApp) noteActionsMenu(c *ui.Context, t *ui.Theme) {
 // place the folded-ribbon mark has room and a reason, so it carries the only
 // invitation: one heading, one sentence, one New note action and its chord.
 func (a *nativeApp) emptyEditor(c *ui.Context, t *ui.Theme) {
-	paneBody(c, "empty-editor").AlignItems(ui.Center).Justify(ui.Center).Padding(24).Children(func() {
+	paneBody(c, "empty-editor").AlignItems(ui.Center).Justify(ui.Center).Padding(space5).Children(func() {
 		emptyVault := len(a.notes) == 0 && a.query == "" && a.selectedNotebook == "" && a.selectedTag == ""
 		ui.Column(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			if emptyVault {
@@ -2494,7 +2494,7 @@ func (a *nativeApp) sortMenu(c *ui.Context, opening bool) {
 func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
 	label(c, "Tags on this note")
 	if len(a.tags) == 0 {
-		ui.Text(c, "No tags yet").FontSize(sizeSmall).TextColor(inkSoft).Padding(4, 6)
+		ui.Text(c, "No tags yet").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, 6)
 	} else {
 		focusFirst := false
 		if len(a.tags) > 1 {
@@ -2512,7 +2512,7 @@ func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
 			}
 		}
 		if len(filtered) == 0 {
-			ui.Text(c, "No matching tags").FontSize(sizeSmall).TextColor(inkSoft).Padding(4, 6)
+			ui.Text(c, "No matching tags").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, 6)
 		} else {
 			height := float32(32 * len(filtered))
 			if height > 240 {
@@ -2567,7 +2567,7 @@ func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
 func (a *nativeApp) notebookPicker(c *ui.Context, t *ui.Theme, heading, current string, onPick func(string)) {
 	label(c, heading)
 	if len(a.notebooks) == 0 {
-		ui.Text(c, "No notebooks").FontSize(sizeSmall).TextColor(inkSoft).Padding(4, 6)
+		ui.Text(c, "No notebooks").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, 6)
 		return
 	}
 	if len(a.notebooks) > 1 {
@@ -2584,7 +2584,7 @@ func (a *nativeApp) notebookPicker(c *ui.Context, t *ui.Theme, heading, current 
 		}
 	}
 	if len(filtered) == 0 {
-		ui.Text(c, "No matching notebooks").FontSize(sizeSmall).TextColor(inkSoft).Padding(4, 6)
+		ui.Text(c, "No matching notebooks").FontSize(sizeSmall).TextColor(inkSoft).Padding(space1, 6)
 		return
 	}
 	height := float32(32 * len(filtered))
@@ -2784,8 +2784,8 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 		var entries []paletteEntry
 		var input ui.Element
 		var reveal bool
-		ui.Column(c).Width(480).Gap(8).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(4, 8).
+		ui.Column(c).Width(480).Gap(space2).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(space2).Padding(space1, space2).
 				Background(paperSunken).Border(1, outlineControl).Radius(radiusControl).Children(func() {
 				iconOnCap(c, iconSearch, 15, inkSoft)
 				input = ui.TextInput(c.Key("palette-input"), &a.paletteQuery).
@@ -2838,12 +2838,12 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 			results.Children(func() {
 				ui.Column(c).Gap(2).Children(func() {
 					if len(entries) == 0 {
-						ui.Text(c, "No matching notes or commands").Padding(12, 10).FontSize(sizeSmall).TextColor(inkSoft)
+						ui.Text(c, "No matching notes or commands").Padding(space3, 10).FontSize(sizeSmall).TextColor(inkSoft)
 						return
 					}
 					for idx, item := range entries {
 						idx, item := idx, item
-						row := ui.Row(c.Key("palette:"+item.key)).AlignItems(ui.Center).Gap(8).
+						row := ui.Row(c.Key("palette:"+item.key)).AlignItems(ui.Center).Gap(space2).
 							Padding(7, 10).Radius(radiusControl).Cursor(ui.CursorPointer).
 							Role(ui.RoleOption).Label(item.title).PositionInSet(idx+1, len(entries)).TabStop(false)
 						if pointerMoved && row.Hovered() && !reveal && a.paletteIndex != idx {

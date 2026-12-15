@@ -109,7 +109,7 @@ func (a *nativeApp) dismissWelcome() {
 // would be: one line about the app, three ways in, and a quiet Skip that
 // drops into the ordinary empty state.
 func (a *nativeApp) welcomeCard(c *ui.Context, t *ui.Theme) {
-	paneBody(c, "welcome").AlignItems(ui.Center).Justify(ui.Center).Padding(24).Children(func() {
+	paneBody(c, "welcome").AlignItems(ui.Center).Justify(ui.Center).Padding(space5).Children(func() {
 		card := ui.Column(c).Width(min(440, max(300, a.panes.editor-96))).Gap(10).
 			Padding(22, 24).Background(paperSunken.Alpha(0.55)).
 			Border(1, hairline).Radius(radiusPanel).Shrink(0)
@@ -554,7 +554,7 @@ func (a *nativeApp) openTour() {
 func (a *nativeApp) tourDialog(c *ui.Context, t *ui.Theme) {
 	a.modal(c, "tour", &a.tourOpen, func() {
 		step := tourSteps[min(max(a.tourStep, 0), len(tourSteps)-1)]
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(space2).AlignItems(ui.Center).Children(func() {
 			iconOnCap(c, iconChevronRight, 14, routeBlue)
 			ui.Text(c, "Quick tour").FontSize(sizeBody).Bold().Role(ui.RoleHeading).Level(2)
 		})
@@ -562,7 +562,7 @@ func (a *nativeApp) tourDialog(c *ui.Context, t *ui.Theme) {
 			Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).TextColor(inkSoft)
 		ui.Text(c, step.title).FontSize(sizeUI).Bold().TextColor(inkNavy)
 		ui.Text(c, step.body).MaxWidth(420).FontSize(sizeUI).TextColor(inkSoft)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+		ui.Row(c).Gap(space2).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 			if a.tourStep > 0 {
 				if actionButton(c, "Back").Clicked() {
 					a.tourStep--

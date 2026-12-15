@@ -731,7 +731,7 @@ func (a *nativeApp) tagDialogs(c *ui.Context, t *ui.Theme) {
 				input.Invalid(true).ErrorMessage(message)
 			}
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		ui.Row(c).Gap(space2).Justify(ui.End).Children(func() {
 			if actionButton(c, "Cancel").Clicked() {
 				a.tagOpen = false
 			}
@@ -1499,7 +1499,7 @@ func (a *nativeApp) notebookDialogs(c *ui.Context, t *ui.Theme) {
 					input.Invalid(true).ErrorMessage(message)
 				}
 			}
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			ui.Row(c).Gap(space2).Justify(ui.End).Children(func() {
 				if actionButton(c, "Cancel").Clicked() {
 					a.notebookOpen = false
 				}
@@ -1616,7 +1616,7 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 		if orig := a.conflictOriginal; orig != nil {
 			ui.Row(c).Width(520).Gap(10).AlignItems(ui.Stretch).Children(func() {
 				conflictCard := func(heading string, headingColor ui.Color, titleText, bodyText, key string) {
-					ui.Column(c).Width(255).Shrink(0).Padding(10, 12).Gap(6).
+					ui.Column(c).Width(255).Shrink(0).Padding(10, space3).Gap(6).
 						Background(paperSunken).Border(1, hairline).Radius(radiusControl).Children(func() {
 						ui.Text(c, heading).FontSize(sizeSmall).Bold().TextColor(headingColor)
 						name := strings.TrimSpace(titleText)
@@ -1640,7 +1640,7 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, conflictDiffSummary(a.body, orig.Body)).
 				Font(fontMono).FontSize(sizeMonoSm).TextColor(inkSoft)
 		} else {
-			ui.Column(c).Width(420).Padding(10, 12).Gap(4).
+			ui.Column(c).Width(420).Padding(10, space3).Gap(space1).
 				Background(paperSunken).Border(1, hairline).Radius(radiusControl).Children(func() {
 				ui.Text(c, "Original note not on this device").FontSize(sizeSmall).Bold().TextColor(amberInk)
 				ui.Text(c, "Keeping this version turns the conflict copy into a regular note in place.").
@@ -1648,7 +1648,7 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 			})
 		}
 
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		ui.Row(c).Gap(space2).Justify(ui.End).Children(func() {
 			if actionButton(c, "Cancel").AutoFocus().Clicked() {
 				a.resolveConflict = false
 			}
@@ -2432,7 +2432,7 @@ func (a *nativeApp) disconnectDropbox() {
 // the closed control always reads the choice.
 func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 	sel := ui.SelectBase(c.Key("settings-target"), &a.settings.Target)
-	trigger := sel.Trigger.Height(32).Padding(4, 10).Gap(8).Width(454).
+	trigger := sel.Trigger.Height(32).Padding(space1, 10).Gap(space2).Width(454).
 		AlignItems(ui.Center).Label("Sync target").Background(paperRaised).Radius(radiusControl)
 	if sel.Open() || sel.Trigger.Focused() {
 		trigger.Border(1, outlineControl)
@@ -2445,10 +2445,10 @@ func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 		iconOnCap(c, iconChevronDown, 12, inkSoft)
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Padding(4).Gap(2).Width(454).Background(paperRaised).
+		panel.Padding(space1).Gap(2).Width(454).Background(paperRaised).
 			Border(1, hairlineStrong).Radius(radiusControl).Shadow(0, 10, 30, 0, shadowPopover)
 		for _, target := range allSyncTargets() {
-			item := sel.Item(target).Height(30).Padding(4, 10).Radius(radiusControl).
+			item := sel.Item(target).Height(30).Padding(space1, 10).Radius(radiusControl).
 				Gap(8).AlignItems(ui.Center).Label(targetChoiceLabel(target))
 			if item.Highlighted() {
 				item.Background(violet.Alpha(0.16))
@@ -2498,7 +2498,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 	wasOpen := a.settingsOpen
 	a.pollDropbox(c)
 	a.modal(c, "settings", &a.settingsOpen, func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(space2).AlignItems(ui.Center).Children(func() {
 			iconOnCap(c, iconSettings, 16, routeBlue)
 			ui.Text(c, "Settings").FontSize(scaledText(c, 17)).Bold()
 		})
@@ -2507,7 +2507,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		// scroll gives up height first, so a short window scrolls its fields
 		// rather than squeezing a card's helper line past the card's edge.
 		ui.Scroll(c.Key("settings-fields")).Width(480).Shrink(1).Children(func() {
-			ui.Column(c).Gap(8).Shrink(0).Children(func() {
+			ui.Column(c).Gap(space2).Shrink(0).Children(func() {
 				// Group 1: Appearance, with each track named above it.
 				settingsCard(c, 6, func() {
 					ui.Text(c, "Appearance").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
@@ -2681,7 +2681,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		if a.settingsErr != "" {
 			ui.Text(c, a.settingsErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		ui.Row(c).Gap(space2).Justify(ui.End).Children(func() {
 			if actionButton(c, "Cancel").Label("Cancel settings").Clicked() {
 				a.cancelDropbox()
 				a.dark = a.savedDark

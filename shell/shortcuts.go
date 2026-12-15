@@ -124,7 +124,7 @@ func (a *nativeApp) shortcutsDialog(c *ui.Context, t *ui.Theme) {
 		panelW := min(float32(560), max(float32(320), width-96))
 		listH := min(float32(360), max(float32(160), height-320))
 		groups := shortcutGroups()
-		ui.Column(c).Width(panelW).Gap(12).Children(func() {
+		ui.Column(c).Width(panelW).Gap(space3).Children(func() {
 			ui.Text(c, "Keyboard shortcuts").FontSize(sizeBody).Bold().
 				Role(ui.RoleHeading).Level(2)
 			ui.Scroll(c.Key("shortcuts-list")).Height(listH).Shrink(0).Children(func() {
@@ -134,7 +134,7 @@ func (a *nativeApp) shortcutsDialog(c *ui.Context, t *ui.Theme) {
 				}
 				// Two columns keep every group in view at the compact
 				// window, where one column would need a long scroll.
-				ui.Row(c).AlignItems(ui.Start).Gap(24).PaddingEnd(14).Children(func() {
+				ui.Row(c).AlignItems(ui.Start).Gap(space5).PaddingEnd(14).Children(func() {
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 						shortcutGroupStack(c, t, groups[:min(2, len(groups))], 14)
 					})
@@ -175,7 +175,7 @@ func shortcutGroupStack(c *ui.Context, t *ui.Theme, groups []shortcutGroup, gap 
 // shortcutRow is one action and the platform's chord, the chord in a quiet
 // keycap at the end of the row.
 func shortcutRow(c *ui.Context, entry shortcutEntry) {
-	ui.Row(c).MinHeight(26).AlignItems(ui.Center).Gap(12).Children(func() {
+	ui.Row(c).MinHeight(26).AlignItems(ui.Center).Gap(space3).Children(func() {
 		ui.Text(c, entry.action).FontSize(sizeUI).TextColor(inkNavy).
 			Grow(1).MinWidth(0)
 		ui.Row(c).Shrink(0).Radius(radiusSmall).Border(1, outlineControl).

@@ -290,7 +290,7 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 		ui.Row(c).Width(readWidth).Gap(10).AlignItems(ui.Stretch).Children(func() {
 			ui.Column(c).Width(listWidth).Shrink(0).Children(func() {
 				if len(a.historyItems) == 0 {
-					ui.Text(c, "No earlier versions yet.").FontSize(sizeSmall).TextColor(inkSoft).Padding(8, 2)
+					ui.Text(c, "No earlier versions yet.").FontSize(sizeSmall).TextColor(inkSoft).Padding(space2, 2)
 					return
 				}
 				ui.Scroll(c.Key("history-list")).MaxHeight(300).Children(func() {
@@ -332,7 +332,7 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 					return
 				}
 				h := a.historyPick
-				ui.Column(c).Padding(10, 12).Gap(6).Background(paperSunken).
+				ui.Column(c).Padding(10, space3).Gap(6).Background(paperSunken).
 					Border(1, hairline).Radius(radiusControl).Children(func() {
 					ui.Text(c, historyStamp(h.CreatedTime)).Font(fontMono).FontFeatures("tnum").
 						FontSize(sizeMonoSm).TextColor(inkSoft)
@@ -349,7 +349,7 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 			})
 		})
 
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		ui.Row(c).Gap(space2).Justify(ui.End).Children(func() {
 			if actionButton(c, "Close").AutoFocus().Clicked() {
 				a.historyOpen = false
 				a.historyPick = nil

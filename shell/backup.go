@@ -223,7 +223,7 @@ func (a *nativeApp) mdImportDialog(c *ui.Context, t *ui.Theme) {
 					MaxWidth(420).FontSize(sizeSmall).TextColor(inkSoft)
 			}
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		ui.Row(c).Gap(space2).Justify(ui.End).Children(func() {
 			if dialogPrimary(c, "Close", actionTheme).AutoFocus().Clicked() {
 				a.mdImportOpen = false
 			}

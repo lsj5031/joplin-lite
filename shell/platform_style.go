@@ -22,7 +22,7 @@ func (a *nativeApp) windowsTitleBar(c *ui.Context, t *ui.Theme) float32 {
 	bar := c.TitleBar()
 	height := max(float32(48), bar.Height)
 	ui.Row(c.Key("windows-titlebar")).Height(height).Shrink(0).
-		Padding(0, bar.Right+12, 0, bar.Left+12).Gap(8).
+		Padding(0, bar.Right+12, 0, bar.Left+12).Gap(space2).
 		AlignItems(ui.Center).DragWindow().Label("Window toolbar").Children(func() {
 		mark(c)
 		ui.Text(c, "Joplin Lite").FontSize(scaledText(c, 14)).Bold().TextColor(inkNavy).Shrink(0)

@@ -187,6 +187,17 @@ func scaledText(c *ui.Context, size float32) float32 {
 	return size
 }
 
+// The spacing rhythm: every fixed distance is a multiple of 4. Padding, gaps
+// and margins come from these five steps; type sizes, line heights and control
+// heights do not.
+const (
+	space1 = float32(4)  // a tight pair: icon to its label, or a chip inset
+	space2 = float32(8)  // the normal gap inside a group
+	space3 = float32(12) // the gap between groups
+	space4 = float32(16) // a section gap
+	space5 = float32(24) // a section gap, and the window margin
+)
+
 // Two panes by default; notebook management opens on demand.
 const (
 	railWidth     = float32(260)
@@ -376,7 +387,7 @@ func (a *nativeApp) modal(c *ui.Context, key string, open *bool, fn func()) {
 		width, height := c.Size()
 		v := back.Keyframes("scrim", motionBackdropFrames)
 		back.Background(inkNavy.Alpha(0.30 * v))
-		panel.Padding(20).Gap(12).Radius(radiusPanel).Background(paperRaised).
+		panel.Padding(20).Gap(space3).Radius(radiusPanel).Background(paperRaised).
 			Border(1, hairline).MaxWidth(width-40).MaxHeight(height-40).
 			Shadow(0, 10, 30, 0, shadowPopover)
 		panelIn(panel)
@@ -414,7 +425,7 @@ func (a *nativeApp) confirmDialog(c *ui.Context, key string, theme func() *ui.Th
 	a.modal(c, key, open, func() {
 		ui.Text(c, title).FontSize(sizeBody).Bold()
 		ui.Text(c, message).MaxWidth(320).TextColor(inkSoft)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		ui.Row(c).Gap(space2).Justify(ui.End).Children(func() {
 			if actionButton(c, "Cancel").AutoFocus().Clicked() {
 				chosen = 0
 				*open = false
@@ -461,7 +472,7 @@ func iconButtonInk(c *ui.Context, key string, icon *ui.SVG, ink ui.Color, label,
 }
 
 func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
-	btn := chromeButton(c.Key(key), "").MinHeight(28).Padding(4, 9).Gap(5).Label(label).Tooltip(tip)
+	btn := chromeButton(c.Key(key), "").MinHeight(28).Padding(space1, 9).Gap(5).Label(label).Tooltip(tip)
 	btn.Children(func() {
 		iconOnCap(c, icon, 13, inkNavy)
 		ui.Text(c, text).SingleLine().MinWidth(0).Shrink(1)
@@ -604,7 +615,7 @@ func listEdgeFade(c *ui.Context, key string, background ui.Color) ui.Element {
 
 // contextPill shows the notebook or tags in the editor header with a tonal hover fill.
 func contextPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
-	btn := ui.ButtonBase(c.Key(key)).MinHeight(26).Padding(4, 8).Gap(5).
+	btn := ui.ButtonBase(c.Key(key)).MinHeight(26).Padding(space1, space2).Gap(5).
 		Radius(radiusControl).AlignItems(ui.Center).Label(label).Tooltip(tip)
 	base := ui.Color{}
 	if btn.Hovered() || btn.Pressed() {
@@ -678,7 +689,7 @@ func chosenPill(row ui.Element, chosen, strong, hovered bool) ui.Element {
 func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ...string) bool {
 	parts := ui.SegmentedBase(c.Key("seg-track:"+groupLabel), selected, len(labels))
 	track := parts.Track.FillWidth().Wrap().AlignItems(ui.Stretch).
-		Padding(3).Gap(4).Radius(radiusControl+2).
+		Padding(3).Gap(space1).Radius(radiusControl+2).
 		Background(paperSunken).Border(1, hairline).Label(groupLabel)
 	track.Children(func() {
 		for i, text := range labels {
@@ -728,7 +739,7 @@ const (
 // its content and it never shrinks, so a helper line that wraps to a second or
 // third line stays inside the same bottom padding as every other card.
 func settingsCard(c *ui.Context, gap float32, fn func()) ui.Element {
-	card := ui.Column(c).Width(settingsCardWidth).Padding(8, 10).Gap(gap).
+	card := ui.Column(c).Width(settingsCardWidth).Padding(space2, 10).Gap(gap).
 		Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Shrink(0)
 	card.Children(fn)
 	return card
@@ -740,11 +751,11 @@ func settingsCard(c *ui.Context, gap float32, fn func()) ui.Element {
 // the field needs the whole line, so no button is squeezed and no value loses
 // room to them. With no actions, the field has the row.
 func settingsFieldRow(c *ui.Context, field, actions func()) ui.Element {
-	row := ui.Row(c).Width(settingsCardContent).Gap(8).GapY(6).Wrap().AlignItems(ui.Center)
+	row := ui.Row(c).Width(settingsCardContent).Gap(space2).GapY(6).Wrap().AlignItems(ui.Center)
 	row.Children(func() {
 		field()
 		if actions != nil {
-			buttons := ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center)
+			buttons := ui.Row(c).Gap(space2).Shrink(0).AlignItems(ui.Center)
 			buttons.Children(actions)
 		}
 	})

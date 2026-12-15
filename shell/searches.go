@@ -143,7 +143,7 @@ func (a *nativeApp) savedSearchDialog(c *ui.Context, t *ui.Theme) {
 		if a.savedErr != "" {
 			ui.Text(c, a.savedErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		ui.Row(c).Gap(space2).Justify(ui.End).Children(func() {
 			if actionButton(c, "Cancel").Clicked() {
 				a.savedOpen = false
 			}
@@ -170,7 +170,7 @@ func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
 			ui.Scroll(c).Height(height).Shrink(0).Children(func() {
 				ui.Column(c).Children(func() {
 					for _, s := range a.savedSearches {
-						ui.Row(c.Key("saved:" + s.Name)).Padding(2).Gap(4).AlignItems(ui.Center).Children(func() {
+						ui.Row(c.Key("saved:" + s.Name)).Padding(2).Gap(space1).AlignItems(ui.Center).Children(func() {
 							apply := menuRow(c, "saved-apply:"+s.Name, false).Label("Apply saved search " + s.Name).Shrink(1).MinWidth(0).Grow(1)
 							if apply.Clicked() {
 								a.applySavedSearch(s)
