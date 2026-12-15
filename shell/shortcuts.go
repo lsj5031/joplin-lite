@@ -108,7 +108,7 @@ func (a *nativeApp) openShortcuts() {
 // there is one, else for the open note.
 func (a *nativeApp) requestDelete() {
 	if a.selection.Len() > 1 {
-		a.confirmBulkDelete = true
+		a.openBulkDelete()
 		return
 	}
 	if a.note != nil {

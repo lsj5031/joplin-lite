@@ -65,7 +65,17 @@ func TestNativeDraftSurvivesWriteFailure(t *testing.T) {
 			case "notebook delete":
 				a.deleteNotebook()
 			}
-			if a.note == nil || a.note.ID != id || !a.dirty || !a.editing || !strings.Contains(a.saveErr, "fixture failure") {
+			lost := a.note == nil || a.note.ID != id || !a.editing || !strings.Contains(a.saveErr, "fixture failure")
+			if action == "delete" || action == "bulk delete" {
+				// A delete writes the draft before it tries, so a refused delete
+				// leaves the note holding the text rather than a pending buffer.
+				if got, _ := a.svc.GetNote(id); got == nil || got.Body != "Pending text" {
+					lost = true
+				}
+			} else if !a.dirty {
+				lost = true
+			}
+			if lost {
 				t.Fatalf("draft lost: note=%v dirty=%v editing=%v err=%q", a.note, a.dirty, a.editing, a.saveErr)
 			}
 			if a.selectedID != id || a.selectedNote != a.rowOf(id) || a.histPos != pos {

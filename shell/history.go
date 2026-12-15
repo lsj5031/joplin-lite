@@ -172,12 +172,31 @@ func (a *nativeApp) restoreHistory(h *models.NoteHistory) {
 		a.historyErr = "This note changed since this dialog opened. Nothing was restored."
 		return
 	}
-	if a.dirty && a.body != a.note.Body {
+	bodyDraft := a.dirty && a.body != a.note.Body
+	titleDraft := a.dirty && a.title != a.note.Title
+	if bodyDraft || titleDraft {
 		a.draftRestore = h
+		a.draftRestoreWhat = draftRestorePhrase(titleDraft, bodyDraft)
 		a.confirmRestoreDraft = true
+		// The question takes the screen: two dialogs stacked leaves the ask
+		// behind the version list, where it cannot be read or answered.
+		a.historyOpen = false
 		return
 	}
 	a.applyRestore(h)
+}
+
+// draftRestorePhrase names the parts of the draft a restore would replace, so
+// the question can say which changed.
+func draftRestorePhrase(title, body bool) string {
+	switch {
+	case title && body:
+		return "the title and body"
+	case title:
+		return "the title"
+	default:
+		return "the body"
+	}
 }
 
 // applyRestore writes the chosen version, after every guard has passed.
@@ -199,7 +218,7 @@ func (a *nativeApp) applyRestore(h *models.NoteHistory) {
 	}
 	// A draft that a failed save left in the editor is not in the store, so
 	// keep it in history before the restore writes over it.
-	if a.dirty && a.body != cur.Body {
+	if a.dirty && (a.body != cur.Body || a.title != cur.Title) {
 		a.snapshotNote(cur.ID, cur.ParentID, a.title, a.body, "draft")
 	}
 	n := *cur
@@ -228,6 +247,7 @@ func (a *nativeApp) applyRestore(h *models.NoteHistory) {
 	a.historyPick = nil
 	a.confirmRestoreDraft = false
 	a.draftRestore = nil
+	a.draftRestoreWhat = ""
 	a.reloadNoteTags()
 	// The list follows the restore the same way it follows a save.
 	if moved {
@@ -251,22 +271,31 @@ func (a *nativeApp) applyRestore(h *models.NoteHistory) {
 	}
 }
 
+// restoreDraftMessage words the question about an unsaved draft, naming the
+// parts of it a restore would replace.
+func restoreDraftMessage(name, what string) string {
+	return "The editor holds unsaved changes to " + name + " that could not be saved: " + what + ". Restoring writes over them. The draft is kept in note history first."
+}
+
 // restoreDraftDialog asks before a restore writes over a draft that a failed
-// save left in the editor. The draft is named, so the choice is clear.
+// save left in the editor. The draft and the parts it changed are named.
 func (a *nativeApp) restoreDraftDialog(c *ui.Context, t *ui.Theme) {
 	if !a.confirmRestoreDraft || a.draftRestore == nil {
 		return
 	}
-	name := a.draftName()
+	question := restoreDraftMessage(a.draftName(), a.draftRestoreWhat)
 	if a.confirmDialog(c, "restore-draft", dangerTheme, &a.confirmRestoreDraft,
 		"Replace the unsaved draft?",
-		"The editor holds unsaved changes to "+name+" that could not be saved. Restoring writes over them. The draft is kept in note history first.",
+		question,
 		"Restore anyway") == 1 {
 		h := a.draftRestore
 		a.draftRestore = nil
 		a.applyRestore(h)
 	} else {
+		// Cancel goes back to the versions, where the choice was made.
 		a.draftRestore = nil
+		a.draftRestoreWhat = ""
+		a.historyOpen = true
 	}
 }
 

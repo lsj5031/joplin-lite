@@ -85,6 +85,11 @@ type nativeApp struct {
 	selection         ui.Selection[string]
 	bulkMoveOpen      bool
 	confirmBulkDelete bool
+	// bulkDeleteIDs and bulkDeleteCount are the rows the bulk delete dialog
+	// named when it opened. The action deletes exactly these ids, so a reload
+	// between the question and the answer cannot make it delete another set.
+	bulkDeleteIDs   []string
+	bulkDeleteCount int
 
 	query string
 	// searchApplied is the query the visible rows were loaded for. It trails
@@ -267,7 +272,10 @@ type nativeApp struct {
 	// editor, so a restore never writes over text that was never stored.
 	confirmRestoreDraft bool
 	draftRestore        *models.NoteHistory
-	historyErr          string
+	// draftRestoreWhat names the parts of the draft a restore would replace
+	// ("the title", "the body", or both), so the question says which.
+	draftRestoreWhat string
+	historyErr       string
 
 	// be is the in-process backend; nil in headless tests. Polling stays alive
 	// while configured, including between automatic passes.
@@ -1959,6 +1967,9 @@ func (a *nativeApp) deleteNote() {
 	if a.note == nil {
 		return
 	}
+	// Write the draft first, so the version history keeps when the note goes
+	// holds the text that was on screen, not the save before it.
+	a.flush()
 	if err := a.deleteNoteByID(a.note.ID); err != nil {
 		a.saveErr = err.Error()
 		return
@@ -1996,7 +2007,9 @@ func (a *nativeApp) snapshotBeforeDelete(id string) {
 		return
 	}
 	if a.note != nil && a.note.ID == id {
-		a.snapshotNote(id, a.note.ParentID, a.note.Title, a.note.Body, "delete")
+		// The editor can hold a draft the store never took: a delete inside
+		// the save window, or one after a failed save. Keep what was on screen.
+		a.snapshotNote(id, a.note.ParentID, a.title, a.body, "delete")
 		return
 	}
 	n, err := a.db.GetNote(id)
@@ -2900,12 +2913,69 @@ func (a *nativeApp) reportMoved(count int, target *models.Folder) {
 	delete(a.announcedStatus, "move")
 }
 
+// openBulkDelete captures the selection the dialog will name, so the number it
+// shows and the ids it deletes are the same list.
+func (a *nativeApp) openBulkDelete() {
+	a.bulkDeleteIDs = a.selectedIDs()
+	a.bulkDeleteCount = len(a.bulkDeleteIDs)
+	a.confirmBulkDelete = true
+}
+
+// deleteCapturedSelection deletes the rows the dialog named. A selection that
+// changed since then is refused with a word, so nothing else is deleted.
+func (a *nativeApp) deleteCapturedSelection() {
+	ids := a.bulkDeleteIDs
+	a.bulkDeleteIDs = nil
+	if len(ids) == 0 {
+		a.reloadNotes()
+		return
+	}
+	if !sameIDs(ids, a.selectedIDs()) {
+		a.queueToast(ui.Toast{
+			ID:      "bulk-delete-changed",
+			Title:   "The selection changed. Nothing was deleted.",
+			Type:    "info",
+			Timeout: 5 * time.Second,
+		})
+		return
+	}
+	a.deleteNotesByIDs(ids)
+}
+
+// sameIDs reports whether two lists hold the same ids, in any order.
+func sameIDs(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := make(map[string]bool, len(a))
+	for _, id := range a {
+		seen[id] = true
+	}
+	for _, id := range b {
+		if !seen[id] {
+			return false
+		}
+	}
+	return true
+}
+
 // deleteSelected deletes every chosen note. Pending edits to a note that is
-// going away are dropped instead of being written first.
+// going away are written first, so its history keeps the text on screen.
 func (a *nativeApp) deleteSelected() {
-	ids := a.selectedIDs()
+	a.deleteNotesByIDs(a.selectedIDs())
+}
+
+func (a *nativeApp) deleteNotesByIDs(ids []string) {
 	if len(ids) == 0 {
 		return
+	}
+	// A batch can hold the open note: write its draft before it goes, so the
+	// version history keeps holds the text that was on screen.
+	for _, id := range ids {
+		if a.note != nil && a.note.ID == id {
+			a.flush()
+			break
+		}
 	}
 	for _, id := range ids {
 		if err := a.deleteNoteByID(id); err != nil {
@@ -3374,7 +3444,12 @@ func (a *nativeApp) renameSelectedRail() {
 }
 
 // startInlineRename enters inline editing for a notebook or tag in the sidebar.
+// A rename already armed is written first, so its name is never lost and the
+// field never follows a different row.
 func (a *nativeApp) startInlineRename(kind, id, title string) {
+	if a.inlineRenameKind != "" {
+		a.commitInlineRename()
+	}
 	a.inlineRenameKind = kind
 	a.inlineRenameID = id
 	a.inlineRenameTitle = title
@@ -3501,6 +3576,14 @@ func (a *nativeApp) modalOpen() bool {
 		a.settingsOpen || a.syncDetailsOpen || a.savedOpen || a.savedDelete != "" ||
 		a.resolveConflict || a.paletteOpen || a.shortcutsOpen || a.confirmImport ||
 		a.confirmRemoveSample || a.historyOpen || a.tourOpen || a.mdImportOpen
+}
+
+// anyMenuOpen reports a popover that holds the pointer or the keys. Menus are
+// not modal, so modalOpen does not know them, and a rename must close for them
+// too.
+func (a *nativeApp) anyMenuOpen() bool {
+	return a.sortOpen || a.savedMenuOpen || a.tagMenuOpen || a.noteMenuOpen ||
+		a.moveOpen || a.bulkMoveOpen
 }
 
 func (a *nativeApp) menuAction(fn func()) func(*mygo.MenuItem, *mygo.Window) {

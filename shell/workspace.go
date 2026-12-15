@@ -121,6 +121,12 @@ func (a *nativeApp) view(c *ui.Context) {
 		a.pendingOpen = ""
 	}
 	t := c.Theme()
+	// A rename is a text field in a sidebar row. Any surface that takes the
+	// keyboard closes it first and writes the name, rather than leaving the
+	// field armed behind a dialog or a menu.
+	if a.inlineRenameKind != "" && (a.modalOpen() || a.anyMenuOpen()) {
+		a.commitInlineRename()
+	}
 	// The first-run card is decided here, once, because the sync target is
 	// known only after the backend has loaded its settings. A tour offer that
 	// a dialog deferred is made right after it.
@@ -235,10 +241,15 @@ func (a *nativeApp) view(c *ui.Context) {
 	}
 
 	if a.confirmBulkDelete {
-		if a.confirmDialog(c, "delete-notes", dangerTheme, &a.confirmBulkDelete, "Delete notes?",
-			fmt.Sprintf("The %d selected notes are removed from this device and the deletions are queued for the next sync.", a.selection.Len()),
-			"Delete notes") == 1 {
-			a.deleteSelected()
+		choice := a.confirmDialog(c, "delete-notes", dangerTheme, &a.confirmBulkDelete, "Delete notes?",
+			fmt.Sprintf("The %d selected notes are removed from this device and the deletions are queued for the next sync.", a.bulkDeleteCount),
+			"Delete notes")
+		switch {
+		case choice == 1:
+			a.deleteCapturedSelection()
+		case !a.confirmBulkDelete:
+			// Closed without a choice: the ids it named are no longer needed.
+			a.bulkDeleteIDs = nil
 		}
 	}
 
@@ -1083,6 +1094,9 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 				a.commitInlineRename()
 			} else if c.Shortcut(0, ui.KeyEscape) {
 				a.cancelInlineRename()
+			} else if in.FocusLeft() {
+				// A click elsewhere keeps the name instead of dropping it.
+				a.commitInlineRename()
 			}
 			return
 		}
@@ -1257,6 +1271,9 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 				a.commitInlineRename()
 			} else if c.Shortcut(0, ui.KeyEscape) {
 				a.cancelInlineRename()
+			} else if in.FocusLeft() {
+				// A click elsewhere keeps the name instead of dropping it.
+				a.commitInlineRename()
 			}
 			return
 		}
@@ -1441,7 +1458,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 				a.menu(c, move, &a.bulkMoveOpen, "bulk-move", 240, func() { a.bulkMoveMenu(c, t) })
 				deleteBtn := iconButton(c, "bulk-delete-button", iconTrash, "Delete selected notes", "Delete selected notes…")
 				if deleteBtn.Clicked() {
-					a.confirmBulkDelete = true
+					a.openBulkDelete()
 				}
 				clear := iconButton(c, "bulk-clear", iconClose, "Clear selection", "Clear selection")
 				if clear.Clicked() {
@@ -2128,7 +2145,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	}
 
 	var move, tags ui.Element
-	row := 	ui.Row(c).Padding(12, pad, 4, pad).Gap(space2).AlignItems(ui.Center).Justify(ui.SpaceBetween)
+	row := ui.Row(c).Padding(12, pad, 4, pad).Gap(space2).AlignItems(ui.Center).Justify(ui.SpaceBetween)
 	if a.panes.editor < scaledText(c, 360) {
 		row.Column().AlignItems(ui.Stretch)
 	}
