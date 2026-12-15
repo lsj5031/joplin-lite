@@ -462,14 +462,11 @@ func (a *nativeApp) confirmDialog(c *ui.Context, key string, theme func() *ui.Th
 	return chosen
 }
 
-// iconOnCap places an icon on the letters' middle rather than the box's: a
-// centred line box carries descender space, so its cap middle sits about 3px
-// above the box middle. The column holds the icon at its top, and the row's
-// own centring lifts it by that 3px.
-func iconOnCap(c *ui.Context, icon *ui.SVG, size float32, ink ui.Color) ui.Element {
-	return ui.Column(c).Height(size + 6).Shrink(0).Justify(ui.Start).Children(func() {
-		ui.Icon(c, icon).Size(size, size).TextColor(ink)
-	})
+// iconOnCap places an icon's painted ink on the cap-height ink middle of a
+// label of labelSize, using the font's real cap-height metrics and the SVG's
+// painted bounds instead of the line box. Pass 0 for an icon-only control.
+func iconOnCap(c *ui.Context, icon *ui.SVG, size, labelSize float32, ink ui.Color) ui.Element {
+	return ui.LabelIcon(c, icon, size, labelSize, ink)
 }
 
 // iconButton uses the shared toolbar hover and pressed fills behind the icon.
@@ -482,18 +479,14 @@ func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string) ui.E
 // its shape at a quiet color instead of fading into the surface.
 func iconButtonInk(c *ui.Context, key string, icon *ui.SVG, ink ui.Color, label, tip string) ui.Element {
 	btn := chromeButton(c.Key(key), "").Size(28, 28).Padding(0).Label(label).Tooltip(tip)
-	// The icon sits on the letters' middle, not the box's: a centred line box
-	// carries descender space, so its cap middle is about 3px above the box
-	// middle. A 21px column holds the 15px icon at its top, and the column's
-	// own centring lifts the icon by the 3px the cap sits high.
-	btn.Children(func() { iconOnCap(c, icon, 15, ink) })
+	btn.Children(func() { iconOnCap(c, icon, 15, 0, ink) })
 	return btn
 }
 
 func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
 	btn := chromeButton(c.Key(key), "").MinHeight(28).Padding(space1, space2).Gap(space1).Label(label).Tooltip(tip)
 	btn.Children(func() {
-		iconOnCap(c, icon, 13, inkNavy)
+		iconOnCap(c, icon, 13, sizeUI, inkNavy)
 		ui.Text(c, text).SingleLine().MinWidth(0).Shrink(1)
 	})
 	return btn
@@ -650,7 +643,7 @@ func contextPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip strin
 	}
 	ink = btn.AnimateColor("ink", ink, motionHover)
 	btn.Children(func() {
-		iconOnCap(c, icon, 12, ink)
+		iconOnCap(c, icon, 12, sizeSmall, ink)
 		ui.Text(c, text).FontSize(sizeSmall).TextColor(ink).SingleLine().MinWidth(0).Shrink(1)
 	})
 	return btn

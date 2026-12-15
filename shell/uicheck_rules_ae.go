@@ -555,35 +555,99 @@ func ruleCenter(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64
 	}
 }
 
-// align/icon-text: an icon beside a label sits level with the cap height.
+// align/icon-text: the painted ink of an icon beside a label sits level with
+// the cap-height ink middle of that label, within 1px. It measures the real
+// SVG artwork and font cap metrics exported with the debug tree, not layout
+// boxes, and pairs across single-purpose wrapper cells (a column holding only
+// the icon, or a column holding the label).
 func ruleIconText(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
+	type inkCell struct {
+		icons  []int
+		labels []int
+	}
 	for _, parent := range t.Nodes {
+		if !uiShown(parent) {
+			continue
+		}
 		list := kids[parent.ID]
 		if len(list) < 2 {
 			continue
 		}
-		var icon, label *uiNode
-		for _, i := range list {
-			n := t.Nodes[i]
-			if n.Icon && icon == nil {
-				icon = &n
+		cells := make([]inkCell, 0, len(list))
+		for _, ci := range list {
+			var cell inkCell
+			var collect func(i int)
+			collect = func(i int) {
+				n := &t.Nodes[i]
+				if !uiShown(*n) {
+					return
+				}
+				if n.IconInkBottom > n.IconInkTop {
+					cell.icons = append(cell.icons, i)
+				}
+				if n.TextInkBottom > n.TextInkTop {
+					cell.labels = append(cell.labels, i)
+				}
+				for _, j := range kids[n.ID] {
+					collect(j)
+				}
 			}
-			if uiText(n) && label == nil {
-				label = &n
+			collect(ci)
+			cells = append(cells, cell)
+		}
+		for _, ic := range cells {
+			// A subtree holding both icon and label is a control of its own;
+			// its own children are the pair to check.
+			if len(ic.icons) != 1 || len(ic.labels) != 0 {
+				continue
 			}
-		}
-		if icon == nil || label == nil || label.FontSize <= 0 {
-			continue
-		}
-		iconMid := icon.Y + icon.H/2
-		// A line box centres its leading. With a typical 0.8em ascent, 0.2em
-		// descent and 0.72em cap height, the cap middle sits about 0.06em above
-		// the box middle, not 0.36em below its top.
-		capMid := label.Y + label.H/2 - 0.06*label.FontSize
-		if d := float32(math.Abs(float64(iconMid - capMid))); d > 2 {
-			uiFail(res, t, "align/icon-text", uiName(*icon),
-				fmt.Sprintf("icon middle %s, cap middle %s", uiFmt(iconMid), uiFmt(capMid)), "2px", &c)
+			icon := &t.Nodes[ic.icons[0]]
+			iconMid := (icon.IconInkTop + icon.IconInkBottom) / 2
+			best, bestScore := -1, float64(1<<30)
+			for _, lc := range cells {
+				if len(lc.labels) == 0 || len(lc.icons) != 0 {
+					continue
+				}
+				for _, li := range lc.labels {
+					label := &t.Nodes[li]
+					gap := float32(0)
+					switch {
+					case icon.X+icon.W <= label.X:
+						gap = label.X - (icon.X + icon.W)
+					case label.X+label.W <= icon.X:
+						gap = icon.X - (label.X + label.W)
+					default:
+						continue
+					}
+					if gap > 16 {
+						continue
+					}
+					if min(icon.Y+icon.H, label.Y+label.H) <= max(icon.Y, label.Y) {
+						continue
+					}
+					labelMid := (label.TextInkTop + label.TextInkBottom) / 2
+					score := float64(gap) + math.Abs(float64(iconMid-labelMid))
+					if score < bestScore {
+						best, bestScore = li, score
+					}
+				}
+			}
+			if best < 0 {
+				continue
+			}
+			label := &t.Nodes[best]
+			labelMid := (label.TextInkTop + label.TextInkBottom) / 2
+			if d := float32(math.Abs(float64(iconMid - labelMid))); d > 1 {
+				name := uiName(*icon)
+				if strings.HasPrefix(name, "auto#") || strings.HasPrefix(name, "group#") {
+					if label.InkText != "" {
+						name = fmt.Sprintf("%s beside %q", name, label.InkText)
+					}
+				}
+				uiFail(res, t, "align/icon-text", name,
+					fmt.Sprintf("icon ink middle %s, label ink middle %s", uiFmt(iconMid), uiFmt(labelMid)), "1px", &c)
+			}
 		}
 	}
 }

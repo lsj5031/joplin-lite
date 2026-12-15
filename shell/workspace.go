@@ -429,7 +429,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 // noteToolbarActions keeps New note primary at both widths.
 func (a *nativeApp) noteToolbarActions(c *ui.Context, compact bool) {
 	create := primaryAction(c.Key("top-new-note"), "").Size(28, 28).Padding(0)
-	create.Children(func() { ui.Icon(c, iconPlus).Size(15, 15) })
+	create.Children(func() { iconOnCap(c, iconPlus, 15, 0, ui.Color{}) })
 	if create.Label("New note").Tooltip("Create a new note (Cmd/Ctrl+N)").KeyShortcuts(ui.Cmd, ui.KeyN).Clicked() {
 		a.newNote()
 	}
@@ -494,7 +494,7 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 		Material(glass.Glass{Style: glass.Regular, Tint: fill}).Radius(12)
 	box.Children(func() {
 		ui.Row(c).Fill().AlignItems(ui.Center).Gap(space2).Padding(0, space3).Children(func() {
-			iconOnCap(c, iconSearch, 14, navyText)
+			iconOnCap(c, iconSearch, 14, sizeUI, navyText)
 			// The placeholder names the scope, so a scoped search cannot look
 			// like it covered the whole vault.
 			placeholder := "Search all notes…"
@@ -1111,7 +1111,7 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 		if chosen {
 			iconColor = inkNavy
 		}
-		iconOnCap(c, iconFolder, 13, iconColor)
+		iconOnCap(c, iconFolder, 13, sizeUI, iconColor)
 		if renaming {
 			in := ui.TextInput(c.Key("inline-rename:notebook:"+id), &a.inlineRenameTitle).
 				Label("Inline rename").
@@ -1287,7 +1287,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 			iconColor = inkNavy
 		}
 		if rowIcon != nil {
-			iconOnCap(c, rowIcon, 13, iconColor)
+			iconOnCap(c, rowIcon, 13, sizeUI, iconColor)
 		}
 		if renaming {
 			in := ui.TextInput(c.Key("inline-rename:"+key), &a.inlineRenameTitle).
@@ -2863,7 +2863,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 		ui.Column(c).Width(480).Gap(space2).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(space2).Padding(space1, space2).
 				Background(paperSunken).Border(1, outlineControl).Radius(radiusControl).Children(func() {
-				iconOnCap(c, iconSearch, 15, inkSoft)
+				iconOnCap(c, iconSearch, 15, sizeUI, inkSoft)
 				input = ui.TextInput(c.Key("palette-input"), &a.paletteQuery).
 					Placeholder("Type a note title or command…").
 					Label("Command palette search").
@@ -2919,7 +2919,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 					}
 					for idx, item := range entries {
 						idx, item := idx, item
-						row := ui.ButtonBase(c.Key("palette:"+item.key)).AlignItems(ui.Center).Gap(space2).
+						row := ui.ButtonBase(c.Key("palette:"+item.key)).MinHeight(34).AlignItems(ui.Center).Gap(space2).
 							Padding(space2, space3).Radius(radiusControl).Cursor(ui.CursorPointer).
 							Role(ui.RoleOption).Label(item.title).PositionInSet(idx+1, len(entries)).TabStop(false)
 						if pointerMoved && row.Hovered() && !reveal && a.paletteIndex != idx {
@@ -2940,7 +2940,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 							item.run()
 						}
 						row.Children(func() {
-							iconOnCap(c, item.icon, 14, inkSoft)
+							iconOnCap(c, item.icon, 14, sizeUI, inkSoft)
 							lbl := ui.Text(c, item.title).FontSize(sizeUI).TextColor(inkNavy).SingleLine().Grow(1).MinWidth(0)
 							if chosen {
 								lbl.Bold()

@@ -534,7 +534,7 @@ func (a *nativeApp) tourDialog(c *ui.Context, t *ui.Theme) {
 	a.modal(c, "tour", &a.tourOpen, func() {
 		step := tourSteps[min(max(a.tourStep, 0), len(tourSteps)-1)]
 		ui.Row(c).Gap(space2).AlignItems(ui.Center).Children(func() {
-			iconOnCap(c, iconChevronRight, 14, routeBlue)
+			iconOnCap(c, iconChevronRight, 14, sizeBody, routeBlue)
 			ui.Text(c, "Quick tour").FontSize(sizeBody).Bold().Role(ui.RoleHeading).Level(2)
 		})
 		ui.Text(c, fmt.Sprintf("%d of %d", a.tourStep+1, len(tourSteps))).

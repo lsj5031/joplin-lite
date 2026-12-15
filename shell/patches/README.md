@@ -4,8 +4,8 @@ The shell pins MyGO v0.11.1 and replaces it with `tmp/mygo-patched`.
 `bash shell/prepare-mygo.sh` copies that release from the verified Go module
 cache and applies `mygo-list-estimate.patch`, `mygo-tooltip-modal.patch`,
 `mygo-linked-images.patch`, `mygo-link-underline.patch`,
-`mygo-outline-prefix-item.patch`, `mygo-uicheck-debug.patch` and
-`mygo-token-scale.patch`.
+`mygo-outline-prefix-item.patch`, `mygo-uicheck-debug.patch`,
+`mygo-token-scale.patch` and `mygo-label-ink-align.patch`.
 `shell/build.sh` runs this step before building.
 
 The directory is a derived copy, not a checkout: do not edit it, and do not
@@ -82,6 +82,19 @@ spacing tokens instead of 6/10/14px or em fractions; code labels and Copy button
 use the window theme's UI type size instead of 0.8em; and `ui.Theme.BorderHover`
 keeps the hovered input outline as a palette token instead of blending Text into
 Border inline.
+
+### `mygo-label-ink-align.patch`
+
+Makes icons beside labels sit on the label's cap-height ink centre instead of
+the line box centre. A line box includes descender room, so its centre is above
+the capital letters' ink; a centred icon reads 3–4px high. The patch exposes
+`Font.CapHeight` / `text.System.CapHeight` (CoreText, DirectWrite and a 0.72em
+fallback), adds `ui.LabelIcon(c, icon, size, labelSize, ink)` which centres the
+SVG's painted ink on the calibrated cap centre with a two-sided margin, and uses
+it in MyGO's sidebar item, search field, code Copy button and alert title. It
+also extends the uicheck debug tree with `IconInkTop/Bottom` (rasterised SVG ink
+bounds) and `TextInkTop/Bottom`/`InkText` (cap-height ink of labels and input
+placeholders) so the harness can measure real ink.
 
 ## Upstreamed in v0.9.1
 

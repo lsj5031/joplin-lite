@@ -1,5 +1,33 @@
 # UI audit — v0.8.0, from `tmp/uicheck/report.md`
 
+## Ink-centre icon alignment (2026-12-15)
+
+`align/icon-text` now compares painted ink, not layout boxes. MyGO exports
+`IconInkTop`/`IconInkBottom` (rasterised SVG artwork bounds) and
+`TextInkTop`/`TextInkBottom` with `InkText` (the cap-height ink bounds of a
+label or an input's placeholder/value) in the debug tree. The rule pairs each
+icon cell with the nearest side-by-side label cell in the same parent, across
+single-purpose wrapper columns, and flags a difference of more than 1px
+between the icon ink centre and the label cap-height ink centre. Its entry in
+the harness rule list (`uiRules` in `shell/uicheck_types.go`) reads:
+`align/icon-text` — W — `more than 1px off (icon ink vs label cap ink)`.
+
+Toolkit: `shell/patches/mygo-label-ink-align.patch` adds `Font.CapHeight` /
+`text.System.CapHeight` (CoreText, DirectWrite, 0.72em fallback) and
+`ui.LabelIcon(c, icon, size, labelSize, ink)`. The helper centres the SVG's
+ink on the label's cap-height ink centre using the inherited font family and
+weight. The shell's `iconOnCap` delegates to it, and MyGO's `SidebarItem`,
+search-field magnifier, Markdown `CopyButton` and alert title use it too. The
+app and MyGO previously centred the icon in a line box with descender room,
+which put the icon about 3–4px above the label's visual centre.
+
+Sweep: 26 states × 3 sizes (900×600, 1280×800, 1600×1000) × 2 themes
+(light, dark), 156 trees; `align/icon-text` has 0 findings after the fixes.
+
+Deliberate exception: the editor attachment row
+(`shell/attachment_preview.go`) centres its 20px file-type icon on the whole
+two-line filename + size row, not on the filename's cap-height centre.
+
 Read-only pass. Nothing in `shell/` was changed; the numbers come from
 `bash shell/uicheck.sh` on `main` at `95d6e29`.
 
@@ -764,8 +792,10 @@ defect found in the sweep.
   only rows over 2.2 x line height.
 - **`type/measure`** measures the painted text's widest line (`TextWidth`),
   not the stretched box of a single-line label in a grown row.
-- **`align/icon-text`** estimates the cap middle from the line box centre
-  (ascent/descent/cap height), not 0.36em below the box top.
+- **`align/icon-text`** measures the painted SVG ink centre against the
+  label's cap-height ink centre (from real font metrics and exported ink
+  bounds), including icon and label cells inside single-purpose wrapper
+  descendants; it no longer estimates cap middle from the line box.
 - **`motion/first-paint`** expects two large panes below the narrow breakpoint
   (1024px), where the rail is hidden, and three panes above it.
 - **Live disabled state**: MyGO's debug tree exports the element's effective

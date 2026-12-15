@@ -1,0 +1,428 @@
+diff --git a/internal/text/coretext_darwin.go b/internal/text/coretext_darwin.go
+index fe7b731..e43ad75 100644
+--- a/internal/text/coretext_darwin.go
++++ b/internal/text/coretext_darwin.go
+@@ -125,6 +125,7 @@ var ct struct {
+ 	availableFamilyNames  func() uintptr
+ 	fontGetAscent         func(font uintptr) float64
+ 	fontGetDescent        func(font uintptr) float64
++	fontGetCapHeight      func(font uintptr) float64
+ 	fontGetLeading        func(font uintptr) float64
+ 	fontGetSize           func(font uintptr) float64
+ 	fontGetMatrix         func(font uintptr) cgAffineTransform
+@@ -277,6 +278,7 @@ func loadCoreText() error {
+ 	bind(text, &ct.descriptorAttribute, "CTFontDescriptorCopyAttribute")
+ 	bind(text, &ct.fontGetAscent, "CTFontGetAscent")
+ 	bind(text, &ct.fontGetDescent, "CTFontGetDescent")
++	bind(text, &ct.fontGetCapHeight, "CTFontGetCapHeight")
+ 	bind(text, &ct.fontGetLeading, "CTFontGetLeading")
+ 	bind(text, &ct.fontGetSize, "CTFontGetSize")
+ 	bind(text, &ct.fontGetMatrix, "CTFontGetMatrix")
+@@ -1043,12 +1045,13 @@ func (e *coreText) fontOf(font uintptr) *Font {
+ 	ct.retain(font)
+ 	color := ct.fontGetSymbolicTraits(font)&ctFontColorGlyphsTrait != 0
+ 	f := &Font{
+-		Size:    float32(ct.fontGetSize(font)),
+-		Ascent:  float32(ct.fontGetAscent(font)),
+-		Descent: float32(ct.fontGetDescent(font)),
+-		LineGap: float32(ct.fontGetLeading(font)),
+-		native:  font,
+-		shaded:  e.smooth && !color,
++		Size:      float32(ct.fontGetSize(font)),
++		Ascent:    float32(ct.fontGetAscent(font)),
++		Descent:   float32(ct.fontGetDescent(font)),
++		LineGap:   float32(ct.fontGetLeading(font)),
++		capHeight: float32(ct.fontGetCapHeight(font)),
++		native:    font,
++		shaded:    e.smooth && !color,
+ 		// Smoothing thickens glyphs, whatever the user's setting.
+ 		thickens: !color,
+ 		color:    color,
+diff --git a/internal/text/dwrite_windows.go b/internal/text/dwrite_windows.go
+index fd0a07e..04e0116 100644
+--- a/internal/text/dwrite_windows.go
++++ b/internal/text/dwrite_windows.go
+@@ -908,7 +908,7 @@ func (e *dwrite) fontOf(face uintptr, size float32, text, cell bool) *Font {
+ 	var m dwFontMetrics
+ 	call(face, faceGetMetrics, uintptr(unsafe.Pointer(&m)))
+ 	em := size / float32(max(m.designUnitsPerEm, 1))
+-	f := &Font{Size: size, Ascent: float32(m.ascent) * em, Descent: float32(m.descent) * em, LineGap: float32(m.lineGap) * em, native: face, thin: e.isThin(face), color: !text && isColor(face),
++	f := &Font{Size: size, Ascent: float32(m.ascent) * em, Descent: float32(m.descent) * em, LineGap: float32(m.lineGap) * em, capHeight: float32(m.capHeight) * em, native: face, thin: e.isThin(face), color: !text && isColor(face),
+ 		underlineTop: float32(m.underlinePosition) * em, underlineThick: float32(m.underlineThickness) * em,
+ 		strikeTop: float32(m.strikethroughPosition) * em, strikeThick: float32(m.strikethroughThickness) * em}
+ 	if cell {
+diff --git a/internal/text/engine.go b/internal/text/engine.go
+index 0f134b7..4e744a6 100644
+--- a/internal/text/engine.go
++++ b/internal/text/engine.go
+@@ -166,8 +166,10 @@ type Font struct {
+ 	// Size is the em size in DIPs.
+ 	Size float32
+ 	// Ascent, Descent and LineGap are the font's vertical metrics in
+-	// DIPs.
++	// DIPs. capHeight is the height of a capital letter above the
++	// baseline when the engine reports it.
+ 	Ascent, Descent, LineGap float32
++	capHeight                float32
+ 
+ 	native uintptr // the engine's font
+ 	// data is what an engine keeps of the font in Go, which lives as long
+@@ -185,6 +187,18 @@ type Font struct {
+ 	underlineTop, underlineThick, strikeTop, strikeThick float32
+ }
+ 
++// CapHeight returns the font's cap height in DIPs: the height of capital
++// letters above the baseline. Engines that do not expose it use 0.72 em.
++func (f *Font) CapHeight() float32 {
++	if f == nil {
++		return 0
++	}
++	if f.capHeight > 0 {
++		return f.capHeight
++	}
++	return f.Size * 0.72
++}
++
+ // nativeFonts releases the native fonts of an engine's Fonts once nothing
+ // refers to them. The System lets go of an engine's Fonts when they are
+ // many (EndFrame), but layouts kept out of its caches, as the text a
+diff --git a/internal/text/layout.go b/internal/text/layout.go
+index 5035edc..4dde9f8 100644
+--- a/internal/text/layout.go
++++ b/internal/text/layout.go
+@@ -1364,6 +1364,14 @@ func (s *System) Metrics(style Style) (ascent, descent, lineHeight float32) {
+ 	return m.ascent, m.descent, m.lineHeight
+ }
+ 
++// CapHeight returns the cap height of a style in DIPs.
++func (s *System) CapHeight(style Style) float32 {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	s.takeAppFonts()
++	return s.font(style).CapHeight()
++}
++
+ // font returns the font of a style.
+ func (s *System) font(style Style) *Font {
+ 	key := Style{Family: style.Family, Size: style.FontSize(), Weight: style.weight(), Italic: style.Italic}
+diff --git a/ui/combobox.go b/ui/combobox.go
+index 6a00233..6c9f58e 100644
+--- a/ui/combobox.go
++++ b/ui/combobox.go
+@@ -506,7 +506,7 @@ var searchIcon = parseIcon([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewB
+ // text, so that the field is as high as a text input.
+ func magnifier(c *context) *node {
+ 	t := c.theme
+-	return coreIcon(c, searchIcon).Size(t.Space(3.75), t.Space(3.75)).Shrink(0).TextColor(t.TextMuted)
++	return labelIcon(c, searchIcon, t.Space(3.75), t.FontSize, t.TextMuted)
+ }
+ 
+ // TokenField creates a field of tokens, as of tags or the recipients of a
+diff --git a/ui/labelicon.go b/ui/labelicon.go
+new file mode 100644
+index 0000000..8c3e310
+--- /dev/null
++++ b/ui/labelicon.go
+@@ -0,0 +1,148 @@
++package ui
++
++import (
++	"image"
++	"image/color"
++	"math"
++	"sync"
++
++	"github.com/egoist/mygo/internal/text"
++)
++
++// inkSpan is the vertical extent of an SVG's painted artwork as fractions of
++// the document's viewBox height, from the top (0) to the bottom (1).
++type inkSpan struct {
++	top, bottom float32
++}
++
++var svgInkSpans sync.Map // map[uint64]inkSpan
++
++// inkSpan measures the painted ink of an icon, not its viewBox box. An icon
++// with padding inside its viewBox can have its ink above or below the box
++// middle; the label helper needs the real ink to centre it on text.
++func (s *SVG) inkSpan() inkSpan {
++	if s == nil || s.doc == nil || s.w <= 0 || s.h <= 0 {
++		return inkSpan{0, 1}
++	}
++	if v, ok := svgInkSpans.Load(s.id); ok {
++		return v.(inkSpan)
++	}
++	const n = 64
++	w := n
++	h := int(math.Round(float64(n) * float64(s.h) / float64(s.w)))
++	if h < 1 {
++		h = 1
++	}
++	img := image.NewRGBA(image.Rect(0, 0, w, h))
++	o := s.options(color.NRGBA{R: 255, G: 255, B: 255, A: 255}, false, text.Shared())
++	s.doc.Draw(img, o)
++	top, bottom := -1, -1
++	for y := 0; y < h; y++ {
++		row := img.Pix[y*img.Stride : y*img.Stride+w*4]
++		for x := 0; x < w; x++ {
++			if row[x*4+3] > 8 {
++				if top < 0 {
++					top = y
++				}
++				bottom = y + 1
++				break
++			}
++		}
++	}
++	sp := inkSpan{0, 1}
++	if top >= 0 {
++		sp = inkSpan{float32(top) / float32(h), float32(bottom) / float32(h)}
++	}
++	svgInkSpans.Store(s.id, sp)
++	return sp
++}
++
++// inkMiddle returns the icon's ink centre relative to its square box centre,
++// in DIPs, positive downward.
++func (s *SVG) inkMiddle(size float32) float32 {
++	sp := s.inkSpan()
++	return ((sp.top+sp.bottom)/2 - 0.5) * size
++}
++
++// labelCapMiddle returns the cap-height middle of a label relative to the
++// middle of its line box, in DIPs, positive downward. The font metrics do
++// the work: a line box has room for descenders below the baseline, so its
++// centre and the capital letters' ink centre are not the same point. It
++// reads the family and weight the label inherits from its parent, so a
++// preview in the app's font is measured with that font, not the default.
++func labelCapMiddle(c *context, t *Theme, fontSize float32) float32 {
++	if fontSize <= 0 {
++		return 0
++	}
++	family := ""
++	weight := 0
++	if c != nil && c.parent != nil {
++		st := c.parent.resolvedText()
++		family = st.family
++		weight = st.weight
++	}
++	if family == "" && t != nil {
++		family = t.Font
++	}
++	style := text.Style{Family: family, Size: fontSize, Weight: weight}
++	sys := text.Shared()
++	ascent, descent, _ := sys.Metrics(style)
++	capHeight := sys.CapHeight(style)
++	return (ascent - descent - capHeight) / 2
++}
++
++// labelIcon places an icon beside a label of fontSize and point size. It
++// centres the icon's painted ink on the cap-height centre of the label, not
++// on the line box. A fontSize of 0 centres the icon's ink in its own box, for
++// an icon-only control. An empty ink keeps the inherited text color.
++func labelIcon(c *context, icon *SVG, size, fontSize float32, ink Color) *node {
++	build := func() *node {
++		n := coreIcon(c, icon).Size(size, size).Shrink(0)
++		if ink != (Color{}) {
++			n.TextColor(ink)
++		}
++		return n
++	}
++	if icon == nil || size <= 0 {
++		return build()
++	}
++	dy := labelCapMiddle(c, c.theme, fontSize) - icon.inkMiddle(size)
++	if math.Abs(float64(dy)) < 0.2 {
++		return build()
++	}
++	// The parent row centres this box. A margin on one side moves the icon
++	// by half the margin, so it can sit on the label's ink centre without
++	// changing the row height.
++	wrap := coreColumn(c).Height(size).Shrink(0)
++	if dy > 0 {
++		wrap.MarginTop(2 * dy)
++	} else {
++		wrap.MarginBottom(-2 * dy)
++	}
++	wrap.Children(func() {
++		n := coreIcon(c, icon).Size(size, size).Shrink(0)
++		if ink != (Color{}) {
++			n.TextColor(ink)
++		}
++	})
++	return wrap
++}
++
++// LabelIcon returns an icon sized to sit beside a label of fontSize, with
++// the icon's ink centred on the label's cap-height ink centre. Pass 0 for
++// fontSize to centre the icon's ink in an icon-only control.
++//
++//	ui.Row(c).Gap(6).Children(func() {
++//		ui.LabelIcon(c, save, 14, 13, c.Theme().Text)
++//		ui.Text(c, "Save").FontSize(13)
++//	})
++func LabelIcon(c *Context, icon *SVG, size, fontSize float32, ink Color) Element {
++	raw := c.build()
++	if raw == nil {
++		return Element{}
++	}
++	raw.rt.beginBuild()
++	n := labelIcon(raw, icon, size, fontSize, ink)
++	raw.rt.endBuild()
++	return wrapElement(n)
++}
+diff --git a/ui/markdown/code.go b/ui/markdown/code.go
+index 8ffd2c6..8fb76fb 100644
+--- a/ui/markdown/code.go
++++ b/ui/markdown/code.go
+@@ -139,7 +139,7 @@ func (b *CodeBlockView) CopyButton(c *ui.Context) ui.Element {
+ 			icon, label = checkIcon, tx.Copied()
+ 		}
+ 		size := th.space(0.95)
+-		ui.Icon(c, icon).Size(size, size).TextColor(th.Muted)
++		ui.LabelIcon(c, icon, size, c.Theme().FontSize, th.Muted)
+ 		ui.Text(c, label).FontSize(c.Theme().FontSize).TextColor(th.Muted)
+ 	})
+ 	if btn.Clicked() {
+diff --git a/ui/markdown/view.go b/ui/markdown/view.go
+index d2fbea4..7a61d40 100644
+--- a/ui/markdown/view.go
++++ b/ui/markdown/view.go
+@@ -556,7 +556,7 @@ func (st *viewState) alert(c *ui.Context, i int, a parser.Alert, base spanStyle)
+ 		title := ui.Row(c).AlignItems(ui.Center).Gap(th.space(0.5)).TextColor(color).Margin(0, 0, th.em(th.ItemSpacing*2), 0)
+ 		title.Children(func() {
+ 			if icon := alertIcon(a); icon != nil {
+-				ui.Icon(c, icon)
++				ui.LabelIcon(c, icon, th.FontSize, th.FontSize, color)
+ 			}
+ 			ui.Text(c, a.String()).FontWeight(th.StrongWeight)
+ 		})
+diff --git a/ui/sidebar.go b/ui/sidebar.go
+index 2cee3aa..a183d79 100644
+--- a/ui/sidebar.go
++++ b/ui/sidebar.go
+@@ -211,7 +211,7 @@ func coreSidebarItem(c *context, id string, icon *SVG, label string) *node {
+ 	}
+ 	item.Children(func() {
+ 		if icon != nil {
+-			coreIcon(c, icon).FontSize(16).TextColor(iconColor)
++			labelIcon(c, icon, 16, t.FontSize, iconColor)
+ 		}
+ 		coreText(c, label).Grow(1).SingleLine()
+ 	})
+diff --git a/ui/uicheck_debug.go b/ui/uicheck_debug.go
+index c8773a3..099688a 100644
+--- a/ui/uicheck_debug.go
++++ b/ui/uicheck_debug.go
+@@ -2,7 +2,11 @@
+ 
+ package ui
+ 
+-import "fmt"
++import (
++	"fmt"
++
++	"github.com/egoist/mygo/internal/text"
++)
+ 
+ // DebugNode is one element of the last frame's layout tree, as the UI check
+ // harness reads it: the box, the spacing, the type, the colours and the
+@@ -36,6 +40,14 @@ type DebugNode struct {
+ 	TextWidth float32
+ 	TextLines int
+ 
++	// TextInkTop and TextInkBottom bound the cap-height ink of the painted
++	// label text (or an input's shown placeholder or value), in window DIPs.
++	// InkText names that painted label. IconInkTop and IconInkBottom bound an
++	// icon's painted SVG artwork, not its layout box.
++	TextInkTop, TextInkBottom float32
++	IconInkTop, IconInkBottom float32
++	InkText                   string
++
+ 	Colour       string
+ 	Background   string
+ 	BorderColour string
+@@ -148,6 +160,37 @@ func (t *Tester) DebugTree() []DebugNode {
+ 			if e.tl != nil {
+ 				n.TextWidth = e.tl.Width
+ 				n.TextLines = len(e.tl.Lines)
++				if len(e.tl.Lines) == 1 {
++					line := e.tl.Lines[0]
++					base := e.y + e.contentY() + line.Baseline
++					n.TextInkTop, n.TextInkBottom = debugCapInk(base, line, e.ts.size)
++					n.InkText = e.text
++				}
++			}
++			if e.kind == kindInput && e.st != nil && e.st.editor != nil && e.st.editor.area == nil {
++				ed := e.st.editor
++				if ed.buf.n == 0 && ed.compose == "" && ed.placeholder != "" && ed.sys != nil {
++					box := e.contentBox()
++					if pl := ed.sys.Layout(e.placeholderParams(box.W)); pl != nil && len(pl.Lines) == 1 {
++						line := pl.Lines[0]
++						base := e.y + ed.originY + line.Baseline
++						n.TextInkTop, n.TextInkBottom = debugCapInk(base, line, e.ts.size)
++						n.InkText = ed.placeholder
++					}
++				} else if ed.layout != nil && len(ed.layout.Lines) == 1 {
++					if txt := ed.displayText(); txt != "" && ed.buf.n > 0 {
++						line := ed.layout.Lines[0]
++						base := e.y + ed.originY + line.Baseline
++						n.TextInkTop, n.TextInkBottom = debugCapInk(base, line, e.ts.size)
++						n.InkText = txt
++					}
++				}
++			}
++			if e.svg != nil {
++				dst := debugIconBox(e)
++				sp := e.svg.inkSpan()
++				n.IconInkTop = dst.Y + sp.top*dst.H
++				n.IconInkBottom = dst.Y + sp.bottom*dst.H
+ 			}
+ 			if e.st != nil {
+ 				n.Clipped = e.st.clips
+@@ -171,6 +214,44 @@ func (e *node) firstOrSelf() *node {
+ 	return e.parent.first
+ }
+ 
++func debugCapInk(base float32, line text.Line, size float32) (top, bottom float32) {
++	capHeight := float32(0)
++	for _, g := range line.Glyphs {
++		if g.Font != nil && !g.Object {
++			if h := g.Font.CapHeight(); h > capHeight {
++				capHeight = h
++			}
++		}
++	}
++	if capHeight <= 0 {
++		if size <= 0 {
++			size = 14
++		}
++		capHeight = size * 0.72
++	}
++	return base - capHeight, base
++}
++
++func debugIconBox(e *node) Rect {
++	box := e.contentBox()
++	s := e.svg
++	if s == nil || s.w <= 0 || s.h <= 0 || e.fit == FillBox {
++		return box
++	}
++	var scale float32
++	switch e.fit {
++	case Contain:
++		scale = min(box.W/s.w, box.H/s.h)
++	case Cover:
++		scale = max(box.W/s.w, box.H/s.h)
++	case ScaleDown:
++		scale = min(box.W/s.w, box.H/s.h, 1)
++	default:
++		scale = 1
++	}
++	return placeIn(box, s.w*scale, s.h*scale, e.objectPos)
++}
++
+ func lineHeightDIPs(e *node) float32 {
+ 	if e.ts.lineHeight <= 0 {
+ 		return 0

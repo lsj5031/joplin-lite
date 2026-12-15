@@ -37,6 +37,13 @@ type uiNode struct {
 	// how many lines the text laid out to.
 	TextWidth float32 `json:"TextWidth"`
 	TextLines int     `json:"TextLines"`
+	// TextInkTop and TextInkBottom bound the label's cap-height ink, and
+	// IconInkTop and IconInkBottom the icon's painted SVG ink, in window DIPs.
+	TextInkTop    float32 `json:"TextInkTop,omitempty"`
+	TextInkBottom float32 `json:"TextInkBottom,omitempty"`
+	IconInkTop    float32 `json:"IconInkTop,omitempty"`
+	IconInkBottom float32 `json:"IconInkBottom,omitempty"`
+	InkText       string  `json:"InkText,omitempty"`
 
 	Colour       string  `json:"Colour"`
 	Background   string  `json:"Background"`
@@ -292,7 +299,7 @@ var uiRules = []uiRule{
 	{"align/column-edge", "E", "2px or more spread"},
 	{"align/baseline", "W", "2px or more spread"},
 	{"align/center", "E", "more than 1px off centre"},
-	{"align/icon-text", "W", "more than 2px off"},
+	{"align/icon-text", "W", "more than 1px off (icon ink vs label cap ink)"},
 	{"align/trailing", "E", "1px or more spread"},
 	{"align/heading-body", "W", "any difference"},
 

@@ -57,6 +57,31 @@ func TestUIRulesFireOnABrokenTree(t *testing.T) {
 	}
 }
 
+// TestUIIconTextRuleMeasuresInk proves the ink rule pairs an icon and label
+// across wrapper cells and fails only on a real ink-centre difference over 1px.
+func TestUIIconTextRuleMeasuresInk(t *testing.T) {
+	tree := uiTree{View: "synthetic", Size: "1280x800", Theme: "light", Width: 1280, Height: 800, Nodes: []uiNode{
+		{ID: 1, Role: "auto", X: 0, Y: 0, W: 100, H: 40},
+		// Single-purpose icon wrapper column, as iconOnCap builds.
+		{ID: 2, Parent: 1, Role: "auto", X: 10, Y: 10, W: 16, H: 20},
+		{ID: 3, Parent: 2, Role: "auto", Icon: true, X: 10, Y: 10, W: 16, H: 16, IconInkTop: 11, IconInkBottom: 21},
+		// Label cell: ink centre 20, icon ink centre 16 -> 4px off.
+		{ID: 4, Parent: 1, Role: "text", Text: "Label", InkText: "Label", X: 32, Y: 10, W: 50, H: 20, TextInkTop: 15, TextInkBottom: 25},
+	}}
+	kids := uiKids(tree.Nodes)
+	var res uiRuleResult
+	ruleIconText(&res, tree, nil, kids)
+	if len(res.Findings) != 1 || res.Findings[0].Rule != "align/icon-text" {
+		t.Fatalf("expected one align/icon-text finding, got %+v", res.Findings)
+	}
+	tree.Nodes[3].TextInkTop, tree.Nodes[3].TextInkBottom = 11, 21
+	res = uiRuleResult{}
+	ruleIconText(&res, tree, nil, kids)
+	if len(res.Findings) != 0 {
+		t.Fatalf("aligned ink centres should pass, got %+v", res.Findings)
+	}
+}
+
 func uiSeverityOf(rule string) string {
 	for _, r := range uiRules {
 		if r.ID == rule {

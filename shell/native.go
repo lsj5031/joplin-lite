@@ -2435,7 +2435,7 @@ func (a *nativeApp) dropboxSignIn(c *ui.Context, t *ui.Theme) {
 		ui.Text(c, "Waiting for Dropbox…").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 	case a.settingsDropboxConnected:
 		settingsFieldRow(c, func() {
-			iconOnCap(c, iconCheck, 13, routeBlue)
+			iconOnCap(c, iconCheck, 13, sizeSmall, routeBlue)
 			name := a.settingsDropboxAccount
 			if name == "" {
 				name = "your account"
@@ -2513,7 +2513,7 @@ func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 	trigger.Children(func() {
 		ui.Text(c, targetChoiceLabel(a.settings.Target)).FontSize(scaledText(c, 13)).TextColor(inkNavy).
 			Grow(1).MinWidth(0).SingleLine()
-		iconOnCap(c, iconChevronDown, 12, inkSoft)
+		iconOnCap(c, iconChevronDown, 12, sizeUI, inkSoft)
 	})
 	sel.Popup(func(panel ui.Element) {
 		panel.Padding(space1).Gap(space1).Width(454).Background(paperRaised).
@@ -2528,7 +2528,7 @@ func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 				ui.Text(c, targetChoiceLabel(target)).FontSize(scaledText(c, 13)).TextColor(inkNavy).
 					Grow(1).MinWidth(0).SingleLine()
 				if target == a.settings.Target {
-					iconOnCap(c, iconCheck, 13, routeBlue)
+					iconOnCap(c, iconCheck, 13, sizeUI, routeBlue)
 				}
 			})
 		}
@@ -2570,7 +2570,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 	a.pollDropbox(c)
 	a.modal(c, "settings", &a.settingsOpen, func() {
 		ui.Row(c).Gap(space2).AlignItems(ui.Center).Children(func() {
-			iconOnCap(c, iconSettings, 16, routeBlue)
+			iconOnCap(c, iconSettings, 16, sizeBody, routeBlue)
 			ui.Text(c, "Settings").FontSize(scaledText(c, 17)).Bold()
 		})
 		// The body takes the height the panel has left after the title, the
