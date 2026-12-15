@@ -22,6 +22,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"golang.org/x/image/draw"
@@ -2514,7 +2515,7 @@ func (a *nativeApp) disconnectDropbox() {
 // the closed control always reads the choice.
 func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 	sel := ui.SelectBase(c.Key("settings-target"), &a.settings.Target)
-	trigger := sel.Trigger.Height(32).Padding(space2, space3).Gap(space2).Width(454).
+	trigger := sel.Trigger.Height(32).Padding(space2, space3).Gap(space2).Width(settingsCardContent).
 		AlignItems(ui.Center).Label("Sync target").Radius(radiusControl).
 		Border(1, outlineControl).Transition(motionPress)
 	triggerBG := paperRaised
@@ -2530,7 +2531,7 @@ func (a *nativeApp) syncTargetPicker(c *ui.Context) {
 		iconOnCap(c, iconChevronDown, 12, sizeUI, inkSoft)
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Padding(space1).Gap(space1).Width(454)
+		panel.Padding(space1).Gap(space1).Width(settingsCardContent)
 		elevateSurface(panel)
 		for _, target := range allSyncTargets() {
 			item := sel.Item(target).Height(30).Padding(space2, space3).Radius(radiusControl).
@@ -2627,18 +2628,18 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 							ui.Text(c, "Sync folder").FontSize(scaledText(c, 12)).Bold()
 							ui.TextInput(c.Key("settings-folder"), &a.settings.LocalDir).
 								Placeholder("Folder Joplin's File system target uses").
-								Label("Sync folder path").Width(454)
+								Label("Sync folder path").Width(settingsCardContent)
 						case targetServer:
 							ui.Text(c, "Server URL").FontSize(scaledText(c, 12)).Bold()
 							ui.TextInput(c.Key("settings-url"), &a.settings.ServerURL).
 								Placeholder("https://sync.example.com").
-								Label("Joplin Server URL").Width(454)
+								Label("Joplin Server URL").Width(settingsCardContent)
 							ui.Text(c, "Email").FontSize(scaledText(c, 12)).Bold()
 							ui.TextInput(c.Key("settings-user"), &a.settings.Username).
-								Label("Server account email").Width(454)
+								Label("Server account email").Width(settingsCardContent)
 							ui.Text(c, "Password").FontSize(scaledText(c, 12)).Bold()
 							password := ui.TextInput(c.Key("settings-pass"), &a.settings.Password).
-								Label("Server account password").Width(454)
+								Label("Server account password").Width(settingsCardContent)
 							if !a.settingsReveal {
 								password.Password()
 							}
@@ -2646,7 +2647,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 							name := targetLabel(a.settings.Target)
 							ui.Text(c, "Folder URL").FontSize(scaledText(c, 12)).Bold()
 							davURL := ui.TextInput(c.Key("settings-webdav-url"), &a.settings.WebDAVURL).
-								Label(name + " folder URL").Width(454)
+								Label(name + " folder URL").Width(settingsCardContent)
 							if a.settings.Target == targetNextcloud {
 								davURL.Placeholder("https://cloud.example.com/remote.php/dav/files/you/Joplin")
 							} else {
@@ -2654,10 +2655,10 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 							}
 							ui.Text(c, "Username").FontSize(scaledText(c, 12)).Bold()
 							ui.TextInput(c.Key("settings-webdav-user"), &a.settings.WebDAVUsername).
-								Label(name + " username").Width(454)
+								Label(name + " username").Width(settingsCardContent)
 							ui.Text(c, "Password").FontSize(scaledText(c, 12)).Bold()
 							password := ui.TextInput(c.Key("settings-webdav-pass"), &a.settings.WebDAVPassword).
-								Label(name + " password").Width(454)
+								Label(name + " password").Width(settingsCardContent)
 							if !a.settingsReveal {
 								password.Password()
 							}
@@ -2668,10 +2669,10 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 						case targetDropbox:
 							ui.Text(c, "App key").FontSize(scaledText(c, 12)).Bold()
 							ui.TextInput(c.Key("settings-dropbox-key"), &a.settings.DropboxAppKey).
-								Label("Dropbox app key").Width(454)
+								Label("Dropbox app key").Width(settingsCardContent)
 							ui.Text(c, "App secret").FontSize(scaledText(c, 12)).Bold()
 							dropboxSecret := ui.TextInput(c.Key("settings-dropbox-secret"), &a.settings.DropboxAppSecret).
-								Label("Dropbox app secret").Width(454)
+								Label("Dropbox app secret").Width(settingsCardContent)
 							if !a.settingsReveal {
 								dropboxSecret.Password()
 							}
@@ -2680,20 +2681,20 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 							ui.Text(c, "Endpoint").FontSize(scaledText(c, 12)).Bold()
 							ui.TextInput(c.Key("settings-s3-url"), &a.settings.S3URL).
 								Placeholder("https://s3.example.com").
-								Label("S3 endpoint").Width(454)
+								Label("S3 endpoint").Width(settingsCardContent)
 							ui.Text(c, "Region").FontSize(scaledText(c, 12)).Bold()
 							ui.TextInput(c.Key("settings-s3-region"), &a.settings.S3Region).
 								Placeholder("us-east-1").
-								Label("S3 region").Width(454)
+								Label("S3 region").Width(settingsCardContent)
 							ui.Text(c, "Bucket").FontSize(scaledText(c, 12)).Bold()
 							ui.TextInput(c.Key("settings-s3-bucket"), &a.settings.S3Bucket).
-								Label("S3 bucket").Width(454)
+								Label("S3 bucket").Width(settingsCardContent)
 							ui.Text(c, "Access key").FontSize(scaledText(c, 12)).Bold()
 							ui.TextInput(c.Key("settings-s3-key"), &a.settings.S3AccessKey).
-								Label("S3 access key").Width(454)
+								Label("S3 access key").Width(settingsCardContent)
 							ui.Text(c, "Secret key").FontSize(scaledText(c, 12)).Bold()
 							s3Secret := ui.TextInput(c.Key("settings-s3-secret"), &a.settings.S3SecretKey).
-								Label("S3 secret key").Width(454)
+								Label("S3 secret key").Width(settingsCardContent)
 							if !a.settingsReveal {
 								s3Secret.Password()
 							}
@@ -2717,7 +2718,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 							ui.Text(c, "Master password (E2EE)").FontSize(scaledText(c, 12)).Bold()
 							master := ui.TextInput(c.Key("settings-e2ee"), &a.settings.MasterPassword).
 								Placeholder("Leave empty when E2EE is off").
-								Label("E2EE master password").Width(454)
+								Label("E2EE master password").Width(settingsCardContent)
 							if !a.settingsReveal {
 								master.Password()
 							}
@@ -3415,6 +3416,10 @@ func paragraphCuts(doc *parser.Document, src string, block, limit int) []int {
 // re-formatting unchanged Markdown on every frame.
 func (a *nativeApp) prepareMarkdownOptions() string {
 	if a.mdThemeBodySize != sizeBody || a.mdThemeDark != a.dark {
+		codeColors := editor.DefaultTheme(designTheme())
+		// The default comment grey is 4.05:1 on the light code block; the
+		// muted ink measures 5.62:1 there and 8.24:1 in the dark.
+		codeColors.Tokens[editor.TokenComment].Color = inkSoft
 		a.mdTheme = &markdown.Theme{
 			Font:           fontSans,
 			FontSize:       sizeBody,
@@ -3436,24 +3441,30 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 			QuoteText:     inkSoft,
 			QuoteBarWidth: 4,
 			Headings: [6]markdown.HeadingStyle{
-				// Size carries the hierarchy; a 700 weight at 1.55em
+				// Sizes snap to the app's type scale: 24, 20, 17, 15, 13 and
+				// 12 DIP at 100%. Size carries the hierarchy; a 700 weight
 				// outweighed the paragraphs and, in CJK, looked blocky.
-				{Size: 1.5, Weight: 600, Color: inkNavy, Top: 1.35, Bottom: 0.5},
-				{Size: 1.3, Weight: 600, Color: inkNavy, Top: 1.25, Bottom: 0.45},
-				{Size: 1.16, Weight: 600, Color: inkNavy, Top: 1.1, Bottom: 0.4},
-				{Size: 1.05, Weight: 600, Color: inkNavy, Top: 1.0, Bottom: 0.35},
-				{Size: 1.0, Weight: 600, Color: inkNavy, Top: 0.9, Bottom: 0.3},
-				{Size: 0.94, Weight: 600, Color: inkSoft, Top: 0.85, Bottom: 0.3},
+				{Size: 24.0 / 17.0, Weight: 600, Color: inkNavy, Top: 1.35, Bottom: 0.5},
+				{Size: 20.0 / 17.0, Weight: 600, Color: inkNavy, Top: 1.25, Bottom: 0.45},
+				{Size: 17.0 / 17.0, Weight: 600, Color: inkNavy, Top: 1.1, Bottom: 0.4},
+				{Size: sizeMarkdownH4 / sizeBody, Weight: 600, Color: inkNavy, Top: 1.0, Bottom: 0.35},
+				{Size: 13.0 / 17.0, Weight: 600, Color: inkNavy, Top: 0.9, Bottom: 0.3},
+				{Size: 12.0 / 17.0, Weight: 600, Color: inkSoft, Top: 0.85, Bottom: 0.3},
 			},
 			CodeFont:            fontMono,
-			CodeSize:            0.86,
+			CodeSize:            sizeUI / sizeBody,
 			Code:                inkNavy,
 			CodeBackground:      paperSunken.Alpha(0.75),
 			CodeBlockBackground: paperSunken.Alpha(0.55),
 			CodeBlockBorder:     hairline,
+			CodeBlockRadius:     radiusControl,
+			CodeCopyRadius:      radiusControl,
+			CodeColors:          codeColors,
 			TableBorder:         hairline,
 			TableHeader:         paperSunken.Alpha(0.65),
 			TableStripe:         paperSunken.Alpha(0.28),
+			TableRadius:         radiusControl,
+			ImageRadius:         radiusControl,
 			// 15em at 17px keeps a two-column table inside the 700 DIP
 			// measure; the renderer scrolls wider tables sideways.
 			TableMaxColumn: 15,

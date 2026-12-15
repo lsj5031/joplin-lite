@@ -135,9 +135,9 @@ func applyPalette(dark bool) {
 		amberInk = ui.Hex("#E5A94C")
 		amberBright = amberInk
 		violet = routeBlue
-		selectionFill = violet.Alpha(0.34)
-		selectionFillHover = violet.Alpha(0.46)
-		selectionFillPressed = violet.Alpha(0.40)
+		selectionFill = violet.Alpha(0.30)
+		selectionFillHover = violet.Alpha(0.40)
+		selectionFillPressed = violet.Alpha(0.36)
 		selectionEdge = violet.Alpha(0.62)
 		selectionEdgeHover = violet.Alpha(0.78)
 		selectionEdgePressed = violet.Alpha(0.70)
@@ -207,14 +207,16 @@ const fontMono = "Overpass Mono"
 // Metadata never falls below 12 DIP: counts, timestamps and section labels are
 // the text that helps someone find a note and trust sync.
 var (
-	sizeDisplay = float32(36)
-	sizeTitle   = float32(24)
-	sizeBody    = float32(17)
-	sizeUI      = float32(13)
-	sizeSmall   = float32(12)
-	sizeLabel   = float32(12)
-	sizeMono    = float32(12)
-	sizeMonoSm  = float32(12)
+	sizeDisplay    = float32(36)
+	sizeTitle      = float32(24)
+	sizeBrand      = float32(20)
+	sizeBody       = float32(17)
+	sizeMarkdownH4 = float32(15)
+	sizeUI         = float32(13)
+	sizeSmall      = float32(12)
+	sizeLabel      = float32(12)
+	sizeMono       = float32(12)
+	sizeMonoSm     = float32(12)
 )
 
 var designPreferences ui.Preferences
@@ -223,7 +225,8 @@ var designPreferences ui.Preferences
 // can change live without compounding the palette or typography adjustments.
 func applyDesignPreferences(c *ui.Context) {
 	designPreferences = c.Preferences()
-	sizeDisplay, sizeTitle, sizeBody = scaledText(c, 36), scaledText(c, 24), scaledText(c, 17)
+	sizeDisplay, sizeTitle, sizeBrand = scaledText(c, 36), scaledText(c, 24), scaledText(c, 20)
+	sizeBody, sizeMarkdownH4 = scaledText(c, 17), scaledText(c, 15)
 	sizeUI, sizeSmall = scaledText(c, 13), scaledText(c, 12)
 	sizeLabel, sizeMono, sizeMonoSm = sizeSmall, sizeSmall, sizeSmall
 	if designPreferences.HighContrast {
@@ -820,11 +823,11 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 	return track.Changed()
 }
 
-// The settings dialog's cards: 476 DIP wide with 10 DIP of horizontal padding,
-// and the 454 DIP their rows sit in.
+// The settings dialog's cards: 480 DIP wide with 8 DIP of padding and a 1 DIP
+// border, and the 462 DIP their rows sit in.
 const (
-	settingsCardWidth   = float32(476)
-	settingsCardContent = float32(454)
+	settingsCardWidth   = float32(480)
+	settingsCardContent = float32(462)
 )
 
 // settingsCard is one card of the settings dialog. The card's height follows

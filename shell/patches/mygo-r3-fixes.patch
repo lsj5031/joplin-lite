@@ -1,0 +1,248 @@
+--- a/ui/markdown/theme.go
++++ b/ui/markdown/theme.go
+@@ -73,15 +73,24 @@
+ 	CodeBlockBackground, CodeBlockBorder Color
+ 	CodeBlockRadius, CodeBlockPadding    float32
+ 	CodeColors                           *editor.Theme
++	// CodeCopyRadius rounds the copy button of a code block: 5 DIPs when
++	// zero, so a theme can put it on the same corner scale as its blocks.
++	CodeCopyRadius float32
+ 
+ 	// TableBorder colors a table's lines, TableHeader the background of
+ 	// its header row, and TableStripe that of every other row (none by
+ 	// default). TableCellPadding is the room in cells, in ems: 0.6 across
+ 	// and 0.4 down. TableMaxColumn is how wide a column grows before its
+-	// cells wrap, in ems: 24.
++	// cells wrap, in ems: 24. TableRadius rounds the table's frame: 0.3em
++	// when zero.
+ 	TableBorder, TableHeader, TableStripe Color
+ 	TableCellPadding                      [2]float32
+ 	TableMaxColumn                        float32
++	TableRadius                           float32
++
++	// ImageRadius rounds an image and its loading placeholder: 0.3em when
++	// zero.
++	ImageRadius float32
+ 
+ 	// Mark is the background of text marked with <mark>.
+ 	Mark Color
+@@ -226,6 +235,7 @@
+ 	c(&out.CodeBlockBorder, def.CodeBlockBorder)
+ 	f(&out.CodeBlockRadius, def.CodeBlockRadius)
+ 	f(&out.CodeBlockPadding, def.CodeBlockPadding)
++	f(&out.CodeCopyRadius, def.CodeCopyRadius)
+ 	if out.CodeColors == nil {
+ 		out.CodeColors = def.CodeColors
+ 	}
+@@ -234,6 +244,8 @@
+ 	f(&out.TableCellPadding[0], def.TableCellPadding[0])
+ 	f(&out.TableCellPadding[1], def.TableCellPadding[1])
+ 	f(&out.TableMaxColumn, def.TableMaxColumn)
++	f(&out.TableRadius, def.TableRadius)
++	f(&out.ImageRadius, def.ImageRadius)
+ 	c(&out.Mark, def.Mark)
+ 	c(&out.Checkbox, def.Checkbox)
+ 	return out
+--- a/ui/markdown/table.go
++++ b/ui/markdown/table.go
+@@ -61,9 +61,15 @@
+ 		}
+ 	}
+ 	ts.widths = append(ts.widths[:0], widths...)
+-	scroll := ui.ScrollHorizontal(c).AlignSelf(ui.Stretch)
++	// A wide table scrolls sideways; keep its bar visible so the cut column
++	// reads as more table, not as a table that ends there.
++	scroll := ui.ScrollHorizontal(c).AlignSelf(ui.Stretch).KeepScrollbars(true)
++	radius := th.TableRadius
++	if radius == 0 {
++		radius = th.em(0.3)
++	}
+ 	return scroll.Children(func() {
+-		grid := ui.Column(c).Border(1, th.TableBorder).Radius(th.em(0.3)).Clip().Shrink(0).Role(ui.RoleTable)
++		grid := ui.Column(c).Border(1, th.TableBorder).Radius(radius).Clip().Shrink(0).Role(ui.RoleTable)
+ 		grid.Children(func() {
+ 			n := 0
+ 			for r := i + 1; r < d.Block(i).Next; r = d.Block(r).Next {
+--- a/ui/markdown/image.go
++++ b/ui/markdown/image.go
+@@ -118,12 +118,20 @@
+ 		if label == "" {
+ 			label = l10n.In(c.Locale()).Image()
+ 		}
+-		ph := ui.Row(c).Padding(th.space(0.5), th.space(0.75)).Radius(th.em(0.3)).Background(th.CodeBackground)
++		radius := th.ImageRadius
++		if radius == 0 {
++			radius = th.em(0.3)
++		}
++		ph := ui.Row(c).Padding(th.space(0.5), th.space(0.75)).Radius(radius).Background(th.CodeBackground)
+ 		ph.Role(ui.RoleImage).Label(alt)
+ 		ph.Children(func() { ui.Text(c, label).TextColor(th.Muted).FontSize(c.Theme().FontSize) })
+ 		return ph
+ 	}
+-	img := ui.Image(c, src).Radius(th.em(0.3)).MaxWidthPercent(100).Label(alt)
++	radius := th.ImageRadius
++	if radius == 0 {
++		radius = th.em(0.3)
++	}
++	img := ui.Image(c, src).Radius(radius).MaxWidthPercent(100).Label(alt)
+ 	if w, h := imageDimensions(src); w > 0 && h > 0 {
+ 		img.AspectRatio(w / h)
+ 	}
+--- a/ui/markdown/code.go
++++ b/ui/markdown/code.go
+@@ -129,7 +129,11 @@
+ 	cs := st.codeState(b.Index)
+ 	copied := !cs.copiedAt.IsZero() && c.Now().Sub(cs.copiedAt) < 2*time.Second
+ 	tx := l10n.In(c.Locale())
+-	btn := ui.ButtonBase(c).Padding(th.space(0.5), th.space(0.5)).Radius(5).Gap(th.space(0.3)).Label(tx.CopyCode()).Disabled(b.Open)
++	radius := th.CodeCopyRadius
++	if radius == 0 {
++		radius = 5
++	}
++	btn := ui.ButtonBase(c).Padding(th.space(0.5), th.space(0.5)).Radius(radius).Gap(th.space(0.3)).Label(tx.CopyCode()).Disabled(b.Open)
+ 	if btn.Hovered() && !b.Open {
+ 		btn.Background(th.Text.Alpha(0.08))
+ 	}
+--- a/ui/editor_layout.go
++++ b/ui/editor_layout.go
+@@ -102,7 +102,25 @@
+ 		a.layout(e, cw, ch)
+ 		return
+ 	}
+-	l := ed.shapeInput(e.inputParams(cw))
++	params := e.inputParams(cw)
++	focused := e.c.rt.focused == e.id
++	// An unfocused single-line input lays its text out to the box, so a
++	// paragraph that reads right to left starts at the right and a value
++	// that runs past the edge is cut with the ellipsis. Focused, it lays out
++	// the whole value and scrolls to the caret.
++	if !ed.multiline && !focused {
++		params.Width = cw
++		if e.ellipsis != "" {
++			// Wrap at the box and cut the first line with the ellipsis:
++			// NoWrap would lay one long line and clip it instead.
++			params.NoWrap = false
++			params.Ellipsis = e.ellipsis
++			params.MaxLines = 1
++		} else {
++			params.NoWrap = true
++		}
++	}
++	l := ed.shapeInput(params)
+ 	ed.layout = l
+ 	ed.layoutVersion, ed.layoutCompose, ed.layoutPassword = ed.buf.version, ed.compose, ed.password
+ 	ed.contentW = cw
+@@ -114,9 +132,14 @@
+ 	}
+ 	// Text narrower than the box goes where TextAlign puts it: Start is
+ 	// the right of an input laid out right to left, whatever its text, as
+-	// that of Text. Its last column stays for the caret, as where the text
+-	// scrolls: a caret on the box's right edge would be clipped away.
++	// that of Text. A paragraph that reads right to left starts at the
++	// right too, even in a left-to-right field. Its last column stays for
++	// the caret, as where the text scrolls: a caret on the box's right
++	// edge would be clipped away.
+ 	rtl := e.rtl()
++	if focused && len(l.Lines) > 0 && l.Lines[0].RTL {
++		rtl = true
++	}
+ 	if room := cw - l.Width - 1; room > 0 {
+ 		switch align := e.resolvedText().align; {
+ 		case align == Center:
+@@ -128,7 +151,7 @@
+ 	// Keep the caret in view while the input has the focus. Without it, the
+ 	// input shows the start of its text, as fields do on macOS and the web:
+ 	// its right right to left.
+-	if e.c.rt.focused != e.id {
++	if !focused {
+ 		ed.scrollX = 0
+ 		if rtl {
+ 			ed.scrollX = max(l.Width-cw+1, 0)
+--- a/ui/uicheck_debug.go
++++ b/ui/uicheck_debug.go
+@@ -15,6 +15,17 @@
+ 	Inset              bool
+ }
+ 
++// DebugSpan is one styled run of a rich text element: the colour, the
++// background and the type a contrast or scale rule needs.
++type DebugSpan struct {
++	Text       string
++	Colour     string
++	Background string
++	FontSize   float32
++	FontWeight int
++	FontFamily string
++}
++
+ // DebugNode is one element of the last frame's layout tree, as the UI check
+ // harness reads it: the box, the spacing, the type, the colours and the
+ // state a rule needs, and nothing a rule does not. The uicheck build tag
+@@ -54,6 +65,11 @@
+ 	TextInkTop, TextInkBottom float32
+ 	IconInkTop, IconInkBottom float32
+ 	InkText                   string
++	// Spans are the styled runs of a rich text element, in order.
++	Spans []DebugSpan
++	// Placeholder tells that InkText is an input's placeholder, and Colour
++	// its placeholder colour rather than the input's text colour.
++	Placeholder bool
+ 
+ 	Colour       string
+ 	Background   string
+@@ -90,9 +106,12 @@
+ 	// option, a selected tab.
+ 	Checked bool
+ 	// Scrollbar is true when the element draws scrollbars, Overflow when its
+-	// content is larger than its box.
++	// content is larger than its box, and OverflowX and OverflowY on which
++	// axis it is larger.
+ 	Scrollbar bool
+ 	Overflow  bool
++	OverflowX bool
++	OverflowY bool
+ 
+ 	Focused bool
+ 	Hovered bool
+@@ -172,6 +191,8 @@
+ 				Checked:      e.checked == 2,
+ 				Scrollbar:    e.st != nil && e.scrolls() && e.st.paintedScrollbar,
+ 				Overflow:     e.st != nil && (e.st.contentH > float64(e.h)+0.5 || e.st.contentW > float64(e.w)+0.5),
++				OverflowX:    e.st != nil && e.st.contentW > float64(e.w)+0.5,
++				OverflowY:    e.st != nil && e.st.contentH > float64(e.h)+0.5,
+ 				Hidden:       e.hidden,
+ 				Focused:      rt.focusFrom == e.id,
+ 				Hovered:      hover[e.id],
+@@ -189,6 +210,19 @@
+ 					n.InkText = e.text
+ 				}
+ 			}
++			for _, sp := range e.spans {
++				if sp.Text == "" {
++					continue
++				}
++				ds := DebugSpan{
++					Text: sp.Text, Colour: colorHex(sp.Color), Background: colorHex(sp.Background),
++					FontSize: sp.Size, FontWeight: sp.Weight, FontFamily: sp.Font,
++				}
++				if ds.Colour == "" && ds.Background == "" && ds.FontSize == 0 && ds.FontWeight == 0 && ds.FontFamily == "" {
++					continue
++				}
++				n.Spans = append(n.Spans, ds)
++			}
+ 			if e.kind == kindInput && e.st != nil && e.st.editor != nil && e.st.editor.area == nil {
+ 				ed := e.st.editor
+ 				if ed.buf.n == 0 && ed.compose == "" && ed.placeholder != "" && ed.sys != nil {
+@@ -198,6 +232,12 @@
+ 						base := e.y + ed.originY + line.Baseline
+ 						n.TextInkTop, n.TextInkBottom = debugCapInk(base, line, e.ts.size)
+ 						n.InkText = ed.placeholder
++						n.Placeholder = true
++						col := e.c.Theme().TextMuted
++						if ed.placeholderColorSet {
++							col = ed.placeholderColor
++						}
++						n.Colour = colorHex(col)
+ 					}
+ 				} else if ed.layout != nil && len(ed.layout.Lines) == 1 {
+ 					if txt := ed.displayText(); txt != "" && ed.buf.n > 0 {

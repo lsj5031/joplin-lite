@@ -372,9 +372,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 			ui.Row(c).Height(headerH).Padding(0, space3, 0, leftPad).Gap(space1).
 				AlignItems(ui.Center).DragWindow().Children(func() {
 				if !a.railOpen && bar.Left == 0 {
-					mark(c)
-					ui.Text(c, "Joplin Lite").Font(fontHeading).FontSize(scaledText(c, 19)).TextColor(inkNavy).
-						MinWidth(0).Shrink(1).SingleLine()
+					brandLockup(c)
 				}
 				ui.Spacer(c)
 				if !a.railOpen {
@@ -413,10 +411,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 			}
 		}
 		if bar.Left == 0 {
-			mark(c)
-			ui.Column(c).Gap(0).Shrink(0).Children(func() {
-				ui.Text(c, "Joplin Lite").Font(fontHeading).FontSize(scaledText(c, 20)).TextColor(inkNavy)
-			})
+			brandLockup(c)
 		}
 		a.searchField(c, t)
 		ui.Spacer(c)
@@ -440,6 +435,16 @@ func (a *nativeApp) noteToolbarActions(c *ui.Context, compact bool) {
 // mark is the folded-ribbon J monogram beside the Humanist wordmark.
 func mark(c *ui.Context) ui.Element {
 	return markSized(c, 26)
+}
+
+// brandLockup is the mark and wordmark at one size and one gap, wherever the
+// brand appears: the wide top bar, the rail header and the narrow header.
+func brandLockup(c *ui.Context) ui.Element {
+	return ui.Row(c).Gap(space2).AlignItems(ui.Center).MinWidth(0).Shrink(1).Children(func() {
+		mark(c)
+		ui.Text(c, "Joplin Lite").Font(fontHeading).FontSize(sizeBrand).TextColor(inkNavy).
+			SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+	})
 }
 
 // markSized draws the same monogram at a chosen width for the empty vault.
@@ -772,9 +777,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 		if !a.narrow && !windowsChrome {
 			ui.Row(c).Height(headerH).Padding(0, 10, 0, leftPad).AlignItems(ui.Center).DragWindow().Children(func() {
 				if bar.Left == 0 {
-					mark(c)
-					ui.Spacer(c).Width(6)
-					ui.Text(c, "Joplin Lite").Font(fontHeading).FontSize(scaledText(c, 18)).TextColor(inkNavy)
+					brandLockup(c)
 				}
 				ui.Spacer(c)
 				if iconButton(c, "close-notebooks", iconSidebar, "Close notebooks", "Hide notebooks sidebar (Cmd/Ctrl+\\)").Clicked() {
@@ -1467,7 +1470,7 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 			// header keeps a single line whatever the scope is called.
 			ui.RichText(c,
 				ui.Span{Text: a.listTitle(), Weight: 600, Color: inkSoft},
-				ui.Span{Text: "  " + fmtCount(len(a.notes), a.hasMore), Color: inkSoft.Alpha(0.70)},
+				ui.Span{Text: "  " + fmtCount(len(a.notes), a.hasMore), Color: inkSoft},
 			).FontSize(sizeSmall).SingleLine().MinWidth(0).Shrink(1).
 				Label(a.listTitle() + ", " + fmtCount(len(a.notes), a.hasMore) + " notes").
 				Tooltip(a.listTitle() + " · " + fmtCount(len(a.notes), a.hasMore) + " notes")
@@ -1965,8 +1968,12 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 				// When only the body matched, the row shows the passage, so two
 				// similarly titled notes are distinguishable before opening.
 				if snippet := n.MatchSnippet; a.searchApplied != "" && snippet != "" {
+					snippetColor := inkSoft
+					if current {
+						snippetColor = inkNavy
+					}
 					ui.RichText(c, highlightSpans(snippet, a.searchHighlight)...).
-						FontSize(sizeSmall).TextColor(inkSoft).SingleLine().MinWidth(0).Tooltip(snippet)
+						FontSize(sizeSmall).TextColor(snippetColor).SingleLine().MinWidth(0).Tooltip(snippet)
 				}
 			})
 			timeColor := inkSoft
@@ -2321,7 +2328,9 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 				FocusRing(false).
 				FillWidth().
 				MaxWidth(max(120, a.panes.editor-2*pad)).
-				MinWidth(0)
+				MinWidth(0).
+				Ellipsis("…").
+				Tooltip(a.title)
 			title.Bind(&a.titleFocus)
 			if title.Changed() {
 				a.markDirty()
