@@ -448,3 +448,243 @@ underlined link from a plain one, and none claims to.
 Counts for the piece: E 7638 → 8349, W 3580 → 4004, I 292 → 300, unmeasured
 0 (15 with `--fast`). The rise is the two new screens, the menu items the walk
 now reaches, and the 4px cap no longer truncating; no screen's look changed.
+## The findings, grouped
+
+One line per rule and screen, sorted by count. The kind is what a person
+would have to change, not where the number came from.
+
+| count | rule | screen | kind |
+|---:|---|---|---|
+| 240 | `grid/4px` | command-palette | an off-grid spacing value or box position |
+| 240 | `grid/4px` | conflict-notebook | an off-grid spacing value or box position |
+| 240 | `grid/4px` | delete-confirm | an off-grid spacing value or box position |
+| 240 | `grid/4px` | dropbox-connected | an off-grid spacing value or box position |
+| 240 | `grid/4px` | editor-code-image-table | an off-grid spacing value or box position |
+| 240 | `grid/4px` | empty-search | an off-grid spacing value or box position |
+| 240 | `grid/4px` | error-footer | an off-grid spacing value or box position |
+| 240 | `grid/4px` | first-paint | an off-grid spacing value or box position |
+| 240 | `grid/4px` | history-selected | an off-grid spacing value or box position |
+| 240 | `grid/4px` | markdown-import | an off-grid spacing value or box position |
+| 240 | `grid/4px` | menu-under-dialog | an off-grid spacing value or box position |
+| 240 | `grid/4px` | note-history | an off-grid spacing value or box position |
+| 240 | `grid/4px` | note-list-long-titles | an off-grid spacing value or box position |
+| 240 | `grid/4px` | note-menu | an off-grid spacing value or box position |
+| 240 | `grid/4px` | quick-tour-1 | an off-grid spacing value or box position |
+| 240 | `grid/4px` | quick-tour-2 | an off-grid spacing value or box position |
+| 240 | `grid/4px` | quick-tour-3 | an off-grid spacing value or box position |
+| 240 | `grid/4px` | quick-tour-4 | an off-grid spacing value or box position |
+| 240 | `grid/4px` | sample-notebook | an off-grid spacing value or box position |
+| 240 | `grid/4px` | search-results | an off-grid spacing value or box position |
+| 240 | `grid/4px` | settings-sync | an off-grid spacing value or box position |
+| 240 | `grid/4px` | sync-target-form | an off-grid spacing value or box position |
+| 240 | `grid/4px` | tag-panel | an off-grid spacing value or box position |
+| 240 | `grid/4px` | workspace-text-125 | an off-grid spacing value or box position |
+| 240 | `grid/scale` | command-palette | an off-grid gap or padding value |
+| 240 | `grid/scale` | dropbox-connected | an off-grid gap or padding value |
+| 240 | `grid/scale` | sync-target-form | an off-grid gap or padding value |
+| 240 | `target/padding-bezel` | command-palette | bezel padding off the grid |
+| 238 | `grid/4px` | empty-library | an off-grid spacing value or box position |
+| 238 | `grid/4px` | welcome-card | an off-grid spacing value or box position |
+| 232 | `grid/scale` | menu-under-dialog | an off-grid gap or padding value |
+| 212 | `grid/scale` | settings-sync | an off-grid gap or padding value |
+| 164 | `grid/scale` | history-selected | an off-grid gap or padding value |
+| 140 | `grid/scale` | note-history | an off-grid gap or padding value |
+| 128 | `grid/scale` | delete-confirm | an off-grid gap or padding value |
+| 104 | `grid/scale` | editor-code-image-table | an off-grid gap or padding value |
+| 104 | `grid/scale` | first-paint | an off-grid gap or padding value |
+| 104 | `grid/scale` | note-menu | an off-grid gap or padding value |
+| 104 | `grid/scale` | quick-tour-2 | an off-grid gap or padding value |
+| 104 | `grid/scale` | quick-tour-4 | an off-grid gap or padding value |
+| 104 | `grid/scale` | tag-panel | an off-grid gap or padding value |
+| 104 | `grid/scale` | workspace-text-125 | an off-grid gap or padding value |
+| 102 | `contrast/nontext` | menu-under-dialog | a contrast miss on a border or icon |
+| 92 | `grid/scale` | quick-tour-1 | an off-grid gap or padding value |
+| 92 | `grid/scale` | quick-tour-3 | an off-grid gap or padding value |
+| 84 | `contrast/nontext` | history-selected | a contrast miss on a border or icon |
+| 78 | `grid/scale` | empty-search | an off-grid gap or padding value |
+| 76 | `grid/scale` | conflict-notebook | an off-grid gap or padding value |
+| 72 | `contrast/nontext` | command-palette | a contrast miss on a border or icon |
+| 72 | `contrast/nontext` | delete-confirm | a contrast miss on a border or icon |
+| 72 | `contrast/nontext` | note-history | a contrast miss on a border or icon |
+| 72 | `grid/scale` | search-results | an off-grid gap or padding value |
+| 68 | `contrast/nontext` | note-menu | a contrast miss on a border or icon |
+| 68 | `grid/scale` | markdown-import | an off-grid gap or padding value |
+| 64 | `contrast/nontext` | dropbox-connected | a contrast miss on a border or icon |
+| 64 | `contrast/nontext` | settings-sync | a contrast miss on a border or icon |
+| 64 | `contrast/nontext` | sync-target-form | a contrast miss on a border or icon |
+| 62 | `grid/scale` | empty-library | an off-grid gap or padding value |
+| 62 | `grid/scale` | error-footer | an off-grid gap or padding value |
+| 62 | `grid/scale` | welcome-card | an off-grid gap or padding value |
+| 60 | `contrast/nontext` | editor-code-image-table | a contrast miss on a border or icon |
+| 60 | `contrast/nontext` | first-paint | a contrast miss on a border or icon |
+| 60 | `contrast/nontext` | tag-panel | a contrast miss on a border or icon |
+| 60 | `contrast/nontext` | workspace-text-125 | a contrast miss on a border or icon |
+| 60 | `type/line-height` | dropbox-connected | an off-grid line height |
+| 60 | `type/line-height` | error-footer | an off-grid line height |
+| 60 | `type/line-height` | settings-sync | an off-grid line height |
+| 60 | `type/line-height` | sync-target-form | an off-grid line height |
+| 56 | `grid/scale` | note-list-long-titles | an off-grid gap or padding value |
+| 56 | `grid/scale` | sample-notebook | an off-grid gap or padding value |
+| 54 | `type/line-height` | note-list-long-titles | an off-grid line height |
+| 36 | `layout/long-text` | note-list-long-titles | long text that overflows |
+| 36 | `type/truncate-not-clip` | note-list-long-titles | text clipped instead of truncated |
+| 36 | `type/line-height` | quick-tour-1 | an off-grid line height |
+| 36 | `type/line-height` | quick-tour-2 | an off-grid line height |
+| 36 | `type/line-height` | quick-tour-3 | an off-grid line height |
+| 36 | `type/line-height` | quick-tour-4 | an off-grid line height |
+| 36 | `type/line-height` | sample-notebook | an off-grid line height |
+| 34 | `contrast/nontext` | markdown-import | a contrast miss on a border or icon |
+| 34 | `contrast/nontext` | quick-tour-1 | a contrast miss on a border or icon |
+| 34 | `contrast/nontext` | quick-tour-2 | a contrast miss on a border or icon |
+| 34 | `contrast/nontext` | quick-tour-3 | a contrast miss on a border or icon |
+| 34 | `contrast/nontext` | quick-tour-4 | a contrast miss on a border or icon |
+| 30 | `type/line-height` | history-selected | an off-grid line height |
+| 28 | `space/padding-symmetry` | command-palette | a wrong margin between two named things |
+| 28 | `space/padding-symmetry` | delete-confirm | a wrong margin between two named things |
+| 28 | `space/padding-symmetry` | editor-code-image-table | a wrong margin between two named things |
+| 28 | `space/padding-symmetry` | first-paint | a wrong margin between two named things |
+| 28 | `space/padding-symmetry` | history-selected | a wrong margin between two named things |
+| 28 | `space/padding-symmetry` | menu-under-dialog | a wrong margin between two named things |
+| 28 | `space/padding-symmetry` | note-history | a wrong margin between two named things |
+| 28 | `space/padding-symmetry` | note-menu | a wrong margin between two named things |
+| 28 | `space/padding-symmetry` | tag-panel | a wrong margin between two named things |
+| 28 | `space/padding-symmetry` | workspace-text-125 | a wrong margin between two named things |
+| 26 | `contrast/nontext` | empty-library | a contrast miss on a border or icon |
+| 26 | `contrast/nontext` | empty-search | a contrast miss on a border or icon |
+| 26 | `contrast/nontext` | welcome-card | a contrast miss on a border or icon |
+| 24 | `type/wrap-height` | note-list-long-titles | wrapped text measured as one line |
+| 22 | `contrast/nontext` | conflict-notebook | a contrast miss on a border or icon |
+| 22 | `contrast/nontext` | error-footer | a contrast miss on a border or icon |
+| 22 | `contrast/nontext` | note-list-long-titles | a contrast miss on a border or icon |
+| 22 | `contrast/nontext` | sample-notebook | a contrast miss on a border or icon |
+| 22 | `contrast/nontext` | search-results | a contrast miss on a border or icon |
+| 18 | `type/line-height` | command-palette | an off-grid line height |
+| 18 | `type/line-height` | delete-confirm | an off-grid line height |
+| 18 | `type/line-height` | editor-code-image-table | an off-grid line height |
+| 18 | `type/line-height` | first-paint | an off-grid line height |
+| 18 | `type/line-height` | menu-under-dialog | an off-grid line height |
+| 18 | `type/line-height` | note-history | an off-grid line height |
+| 18 | `type/line-height` | note-menu | an off-grid line height |
+| 18 | `type/line-height` | workspace-text-125 | an off-grid line height |
+| 16 | `space/padding-symmetry` | conflict-notebook | a wrong margin between two named things |
+| 16 | `space/padding-symmetry` | dropbox-connected | a wrong margin between two named things |
+| 16 | `space/padding-symmetry` | error-footer | a wrong margin between two named things |
+| 16 | `space/padding-symmetry` | markdown-import | a wrong margin between two named things |
+| 16 | `space/padding-symmetry` | note-list-long-titles | a wrong margin between two named things |
+| 16 | `space/padding-symmetry` | quick-tour-1 | a wrong margin between two named things |
+| 16 | `space/padding-symmetry` | quick-tour-2 | a wrong margin between two named things |
+| 16 | `space/padding-symmetry` | quick-tour-3 | a wrong margin between two named things |
+| 16 | `space/padding-symmetry` | quick-tour-4 | a wrong margin between two named things |
+| 16 | `space/padding-symmetry` | sample-notebook | a wrong margin between two named things |
+| 16 | `space/padding-symmetry` | search-results | a wrong margin between two named things |
+| 16 | `space/padding-symmetry` | settings-sync | a wrong margin between two named things |
+| 16 | `space/padding-symmetry` | sync-target-form | a wrong margin between two named things |
+| 16 | `target/padding-bezel` | history-selected | bezel padding off the grid |
+| 16 | `target/padding-bezel` | note-history | bezel padding off the grid |
+| 12 | `color/token-only` | dropbox-connected | a colour that is not from the palette |
+| 12 | `color/token-only` | menu-under-dialog | a colour that is not from the palette |
+| 12 | `color/token-only` | settings-sync | a colour that is not from the palette |
+| 12 | `color/token-only` | sync-target-form | a colour that is not from the palette |
+| 12 | `layout/min-window` | note-list-long-titles |  |
+| 8 | `space/padding-symmetry` | empty-library | a wrong margin between two named things |
+| 8 | `space/padding-symmetry` | empty-search | a wrong margin between two named things |
+| 8 | `space/padding-symmetry` | welcome-card | a wrong margin between two named things |
+| 8 | `type/token-size` | command-palette | a type size that is not a token |
+| 8 | `type/token-size` | delete-confirm | a type size that is not a token |
+| 8 | `type/token-size` | editor-code-image-table | a type size that is not a token |
+| 8 | `type/token-size` | first-paint | a type size that is not a token |
+| 8 | `type/token-size` | history-selected | a type size that is not a token |
+| 8 | `type/token-size` | menu-under-dialog | a type size that is not a token |
+| 8 | `type/token-size` | note-history | a type size that is not a token |
+| 8 | `type/token-size` | note-menu | a type size that is not a token |
+| 8 | `type/token-size` | tag-panel | a type size that is not a token |
+| 6 | `color/pure-black-white` | command-palette | pure black or pure white |
+| 6 | `color/pure-black-white` | conflict-notebook | pure black or pure white |
+| 6 | `color/pure-black-white` | delete-confirm | pure black or pure white |
+| 6 | `color/pure-black-white` | dropbox-connected | pure black or pure white |
+| 6 | `color/pure-black-white` | editor-code-image-table | pure black or pure white |
+| 6 | `color/pure-black-white` | empty-library | pure black or pure white |
+| 6 | `color/pure-black-white` | empty-search | pure black or pure white |
+| 6 | `color/pure-black-white` | error-footer | pure black or pure white |
+| 6 | `color/pure-black-white` | first-paint | pure black or pure white |
+| 6 | `color/pure-black-white` | history-selected | pure black or pure white |
+| 6 | `color/pure-black-white` | markdown-import | pure black or pure white |
+| 6 | `color/pure-black-white` | menu-under-dialog | pure black or pure white |
+| 6 | `color/pure-black-white` | note-history | pure black or pure white |
+| 6 | `color/pure-black-white` | note-list-long-titles | pure black or pure white |
+| 6 | `color/pure-black-white` | note-menu | pure black or pure white |
+| 6 | `color/pure-black-white` | quick-tour-1 | pure black or pure white |
+| 6 | `color/pure-black-white` | quick-tour-2 | pure black or pure white |
+| 6 | `color/pure-black-white` | quick-tour-3 | pure black or pure white |
+| 6 | `color/pure-black-white` | quick-tour-4 | pure black or pure white |
+| 6 | `color/pure-black-white` | sample-notebook | pure black or pure white |
+| 6 | `color/pure-black-white` | search-results | pure black or pure white |
+| 6 | `color/pure-black-white` | settings-sync | pure black or pure white |
+| 6 | `color/pure-black-white` | sync-target-form | pure black or pure white |
+| 6 | `color/pure-black-white` | tag-panel | pure black or pure white |
+| 6 | `color/pure-black-white` | welcome-card | pure black or pure white |
+| 6 | `color/pure-black-white` | workspace-text-125 | pure black or pure white |
+| 6 | `state/error-place` | error-footer |  |
+| 6 | `type/line-height` | conflict-notebook | an off-grid line height |
+| 6 | `type/line-height` | markdown-import | an off-grid line height |
+| 6 | `type/line-height` | search-results | an off-grid line height |
+| 6 | `type/line-height` | tag-panel | an off-grid line height |
+| 6 | `type/measure` | workspace-text-125 | a line longer than a comfortable measure |
+| 4 | `target/macos-min` | command-palette | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | conflict-notebook | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | delete-confirm | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | dropbox-connected | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | editor-code-image-table | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | empty-library | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | empty-search | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | error-footer | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | first-paint | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | history-selected | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | markdown-import | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | menu-under-dialog | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | note-history | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | note-list-long-titles | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | note-menu | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | quick-tour-1 | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | quick-tour-2 | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | quick-tour-3 | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | quick-tour-4 | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | sample-notebook | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | search-results | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | settings-sync | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | sync-target-form | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | tag-panel | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | welcome-card | a target smaller than the macOS minimum |
+| 4 | `target/macos-min` | workspace-text-125 | a target smaller than the macOS minimum |
+| 4 | `align/icon-text` | command-palette | an icon and its text not aligned |
+| 4 | `align/icon-text` | delete-confirm | an icon and its text not aligned |
+| 4 | `align/icon-text` | editor-code-image-table | an icon and its text not aligned |
+| 4 | `align/icon-text` | first-paint | an icon and its text not aligned |
+| 4 | `align/icon-text` | history-selected | an icon and its text not aligned |
+| 4 | `align/icon-text` | menu-under-dialog | an icon and its text not aligned |
+| 4 | `align/icon-text` | note-history | an icon and its text not aligned |
+| 4 | `align/icon-text` | note-menu | an icon and its text not aligned |
+| 4 | `align/icon-text` | tag-panel | an icon and its text not aligned |
+| 4 | `align/icon-text` | workspace-text-125 | an icon and its text not aligned |
+| 4 | `target/padding-bezel` | delete-confirm | bezel padding off the grid |
+| 4 | `target/padding-bezel` | editor-code-image-table | bezel padding off the grid |
+| 4 | `target/padding-bezel` | first-paint | bezel padding off the grid |
+| 4 | `target/padding-bezel` | menu-under-dialog | bezel padding off the grid |
+| 4 | `target/padding-bezel` | note-menu | bezel padding off the grid |
+| 4 | `target/padding-bezel` | tag-panel | bezel padding off the grid |
+| 4 | `target/padding-bezel` | workspace-text-125 | bezel padding off the grid |
+| 2 | `motion/first-paint` | first-paint |  |
+| 1 | `state/menu-dialog` | note-menu |  |
+| 1 | `state/busy` | sync-busy |  |
+| 1 | `state/dialog-stack` | settings-sync |  |
+
+### How much of it is one rounding
+
+`grid/4px` is 6,236 of the 8,341 errors: three quarters of the number.
+5,084 of those 6,236 are box positions off the 4px grid (`x 17, y 145`),
+not padding values, and they come from the same line height repeated on
+every row. The padding and gap values add 1,152 more, in 244 distinct
+values, and the top eight values cover only 18.5% of them. So it is not
+one value repeated: it is one line height and one 6.8/10.2 pair repeated
+across every screen. 8,341 is not 8,341 problems.
+
