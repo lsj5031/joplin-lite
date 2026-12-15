@@ -297,7 +297,7 @@ diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/theme.go b/ui/theme.go
  // inactiveAccent returns what the accent fades to in a window that is not
 diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/uicheck_debug.go b/ui/uicheck_debug.go
 --- a/ui/uicheck_debug.go	2026-12-15 18:16:43
-+++ b/ui/uicheck_debug.go	2026-12-15 18:38:04
++++ b/ui/uicheck_debug.go	2026-12-15 18:46:08
 @@ -31,6 +31,11 @@
  	FontFamily string
  	LineHeight float32
@@ -310,6 +310,15 @@ diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/uicheck_debug.go b/ui/uich
  	Colour       string
  	Background   string
  	BorderColour string
+@@ -126,7 +131,7 @@
+ 				Tooltip:      e.description,
+ 				TextAlign:    alignName(e.ts.align),
+ 				Cursor:       cursorName(e.cursor),
+-				Disabled:     e.accessDisabled,
++				Disabled:     e.IsDisabled(),
+ 				Scroll:       e.track != nil || e.flags&(flagScrollX|flagScrollY) != 0,
+ 				Modal:        e.role == RoleDialog,
+ 				FocusVisible: e.FocusVisible(),
 @@ -139,6 +144,10 @@
  				Pressed:      pressed == e.id,
  				Siblings:     siblings,

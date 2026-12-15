@@ -375,10 +375,10 @@ func uiTextChanges(a, b []uiNode) []string {
 	return out
 }
 
-func uiDisabled(clickable []uiNode) int {
+func uiDisabled(nodes []uiNode) int {
 	n := 0
-	for _, x := range clickable {
-		if x.Clickable && x.Disabled {
+	for _, x := range nodes {
+		if x.Disabled && uiShown(x) && (x.Clickable || x.Key != "") {
 			n++
 		}
 	}

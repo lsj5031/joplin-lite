@@ -768,3 +768,7 @@ defect found in the sweep.
   (ascent/descent/cap height), not 0.36em below the box top.
 - **`motion/first-paint`** expects two large panes below the narrow breakpoint
   (1024px), where the rail is hidden, and three panes above it.
+- **Live disabled state**: MyGO's debug tree exports the element's effective
+  `Disabled` state (including inherited `Disabled(true)`), not only its static
+  accessibility flag. The `state/busy` probe counts keyed disabled controls,
+  so the disabled sync trigger is visible to the probe.
