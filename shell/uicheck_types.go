@@ -409,6 +409,7 @@ var uiRules = []uiRule{
 	{"layout/long-text", "E", "any break"},
 	{"layout/text-scale", "W", "it does"},
 	{"layout/shadow-clip", "E", "a shadow reaches outside its clipping ancestor or the window"},
+	{"layout/conflict-preview", "E", "a side-by-side preview box under 200 DIPs"},
 
 	{"state/interactive-full", "E", "any missing"},
 	{"state/focus-visible", "E", "focus paints nothing"},
@@ -424,6 +425,8 @@ var uiRules = []uiRule{
 	{"state/menu-dialog", "E", "it stays or answers the wrong one"},
 	{"state/busy", "W", "nothing changes"},
 	{"state/error-place", "W", "footer only"},
+	{"state/error-details", "E", "the footer lacks Details, or the dialog lacks the cause or the next action"},
+	{"state/confirm-permanence", "E", "the dialog omits that deletion is permanent or that attachments go too"},
 	{"state/persist", "E", "it resets"},
 
 	{"motion/no-shift", "W", "layout jumps"},

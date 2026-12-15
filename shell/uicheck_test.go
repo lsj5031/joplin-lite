@@ -417,6 +417,27 @@ var uiStates = []uiState{
 		app.reloadNotes()
 		tt.Frame()
 	}},
+	{name: "conflict-dialog", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, _ := seedCaptures(t, svc)
+		orig := &models.Note{ParentID: work.ID, Title: "Conflict original", Body: strings.Repeat("Original line of the note.\n\n", 14)}
+		if err := svc.CreateNote(orig); err != nil {
+			t.Fatalf("CreateNote original: %v", err)
+		}
+		conf := &models.Note{
+			ParentID: work.ID, Title: "Conflict copy",
+			Body:       strings.Repeat("Conflict line of the note.\n\n", 14),
+			IsConflict: 1, ConflictOriginalID: orig.ID,
+		}
+		if err := svc.CreateNote(conf); err != nil {
+			t.Fatalf("CreateNote conflict: %v", err)
+		}
+		app.reloadNotebooks()
+		app.selectedNotebook = conflictsRail
+		app.reloadNotes()
+		app.showNote(conf.ID)
+		app.openResolveConflict()
+		tt.Frame()
+	}},
 	{name: "delete-confirm", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
 		work, _, long := seedCaptures(t, svc)
 		app.reloadNotebooks()
@@ -434,6 +455,16 @@ var uiStates = []uiState{
 		st := &syncStatus{last: time.Date(2026, 10, 19, 15, 4, 0, 0, time.Local)}
 		app.be = &backend{status: st, cfg: &config.Config{SyncTarget: 7}}
 		st.finish(fmt.Errorf("push: invalid credentials"))
+		tt.Frame()
+	}},
+	{name: "sync-error-details", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		st := &syncStatus{last: time.Date(2026, 10, 19, 15, 4, 0, 0, time.Local)}
+		app.be = &backend{status: st, cfg: &config.Config{SyncTarget: 7}}
+		st.finish(fmt.Errorf("sync refused: permission denied"))
+		app.syncDetailsOpen = true
 		tt.Frame()
 	}},
 	{name: "workspace-text-125", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {

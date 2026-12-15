@@ -158,25 +158,64 @@ func uiIsPopup(n uiNode) bool {
 // uiTextOverlaps adds one finding for every pair of painted text boxes that
 // share ink. It is the body of layout/overlap, and part of layout/min-window,
 // layout/long-text and layout/text-scale.
+func uiVisibleBox(nodes []uiNode, idx map[uint64]int, i int) (x, y, w, h float32) {
+	n := nodes[i]
+	x1, y1, x2, y2 := n.X, n.Y, n.X+n.W, n.Y+n.H
+	cur := n
+	for {
+		p, ok := idx[cur.Parent]
+		if !ok || p == idx[cur.ID] {
+			break
+		}
+		pn := nodes[p]
+		if pn.Clips {
+			if pn.X > x1 {
+				x1 = pn.X
+			}
+			if pn.Y > y1 {
+				y1 = pn.Y
+			}
+			if pn.X+pn.W < x2 {
+				x2 = pn.X + pn.W
+			}
+			if pn.Y+pn.H < y2 {
+				y2 = pn.Y + pn.H
+			}
+		}
+		cur = pn
+	}
+	if x2 <= x1 || y2 <= y1 {
+		return 0, 0, 0, 0
+	}
+	return x1, y1, x2 - x1, y2 - y1
+}
+
 func uiTextOverlaps(res *uiRuleResult, t uiTree, rule string) {
 	idx := uiIndex(t.Nodes)
 	var capW = newCapWriter(res, t, rule)
+	boxes := map[int]uiNode{}
 	var text []int
 	for i, n := range t.Nodes {
 		if uiText(n) && uiShown(n) && n.W > 0.5 && n.H > 0.5 {
+			x, y, w, h := uiVisibleBox(t.Nodes, idx, i)
+			if w <= 0.5 || h <= 0.5 {
+				continue
+			}
+			n.X, n.Y, n.W, n.H = x, y, w, h
+			boxes[i] = n
 			text = append(text, i)
 		}
 	}
 	for a := 0; a < len(text); a++ {
 		for b := a + 1; b < len(text); b++ {
-			na, nb := t.Nodes[text[a]], t.Nodes[text[b]]
+			na, nb := boxes[text[a]], boxes[text[b]]
 			if uiAncestor(t.Nodes, idx, na.ID, nb.ID) || uiAncestor(t.Nodes, idx, nb.ID, na.ID) {
 				continue
 			}
 			// A dialog or popup covers what is under it: the text behind
 			// the panel is not text over text, so only compare within one
 			// layer.
-			if na.Overlay != nb.Overlay {
+			if t.Nodes[text[a]].Overlay != t.Nodes[text[b]].Overlay {
 				continue
 			}
 			area := uiOverlapArea(na, nb)
@@ -392,6 +431,83 @@ func stateErrorPlace(res *uiRuleResult, t uiTree) {
 		}
 	}
 	capW.flush()
+}
+
+// stateConfirmPermanence: a delete confirmation must say that deletion cannot
+// be undone and that attachments go with the note. The check reads the
+// delete-confirm screen's visible dialog copy.
+func stateConfirmPermanence(res *uiRuleResult, t uiTree) {
+	var capW = newCapWriter(res, t, "state/confirm-permanence")
+	var all strings.Builder
+	for _, n := range t.Nodes {
+		if uiShown(n) && uiText(n) {
+			all.WriteString(n.Text)
+			all.WriteString("\n")
+		}
+	}
+	text := strings.ToLower(all.String())
+	if !strings.Contains(text, "cannot be undone") {
+		capW.add("delete dialog", "no permanence warning", "say deletion cannot be undone")
+	}
+	if !strings.Contains(text, "attachments") {
+		capW.add("delete dialog", "no attachment warning", "say attachments used only by the note are deleted")
+	}
+	capW.flush()
+}
+
+// stateErrorDetails: the footer error offers Details, and the dialog names the
+// cause and the next action (Try again and Open settings).
+func stateErrorDetails(res *uiRuleResult, t uiTree) {
+	var capW = newCapWriter(res, t, "state/error-details")
+	hasText := func(want string) bool {
+		for _, n := range t.Nodes {
+			if !uiShown(n) {
+				continue
+			}
+			if strings.Contains(n.Text, want) || strings.Contains(n.Label, want) {
+				return true
+			}
+		}
+		return false
+	}
+	if t.View == "error-footer" {
+		clickable := false
+		for _, n := range t.Nodes {
+			if uiShown(n) && (strings.Contains(n.Text, "Details") || strings.Contains(n.Label, "Details")) {
+				clickable = true
+				break
+			}
+		}
+		if !clickable {
+			capW.add("sync footer", "no clickable Details action", "offer Details on every failed state")
+		}
+	}
+	if t.View == "sync-error-details" {
+		for _, want := range []string{"permission denied", "Try again", "Open settings"} {
+			if !hasText(want) {
+				capW.add("sync details", "missing "+want, "show the cause and the next action")
+			}
+		}
+	}
+	capW.flush()
+}
+
+// stateConflictPreview: both side-by-side preview boxes are at least 200 DIPs
+// high, so a conflict body is not clipped mid-line.
+func stateConflictPreview(res *uiRuleResult, t uiTree) {
+	count := 0
+	for _, n := range t.Nodes {
+		if !n.Scroll || !uiShown(n) || n.W < 200 {
+			continue
+		}
+		if n.H >= 200 {
+			count++
+		}
+	}
+	if count < 2 {
+		uiAdd(res, t, "layout/conflict-preview", "conflict previews",
+			fmt.Sprintf("%d boxes at least 200 DIPs high", count), "two previews at least 200 DIPs high")
+	}
 }
 
 // --- H. Motion and feedback -------------------------------------------------
@@ -722,6 +838,13 @@ func runUIRulesFI(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 			motionFirstPaint(res, t)
 		case "error-footer":
 			stateErrorPlace(res, t)
+			stateErrorDetails(res, t)
+		case "sync-error-details":
+			stateErrorDetails(res, t)
+		case "delete-confirm":
+			stateConfirmPermanence(res, t)
+		case "conflict-dialog":
+			stateConflictPreview(res, t)
 		}
 	}
 	motionDuration(res, tokens)

@@ -1555,3 +1555,198 @@ stacks when the real action is wider. Proof: `long-strings-main-2x.png`.
 - `GOTOOLCHAIN=go1.27.3 bash shell/uicheck.sh`: exit 0,
   `uicheck: E=0 W=0 I=0 unmeasured=0 trees=174`.
 - Captures: `tmp/review/r5/`.
+
+## Round 6 — real data, sync targets, destructive paths and speed (2026-12-16)
+
+Round 6 ran the bundled app on `main` in a real macOS window at 1280×800
+(2× captures) with throwaway vaults under `/tmp` and real files. It covered
+clean first run and relaunch, all seven sync targets and their forms/states,
+conflicts, note/notebook/sample deletion, Markdown import with linked files,
+attachments, Finder drags, JEX export/re-import, note history, and speed.
+Every finding below has before/after captures in `tmp/review/r6/`.
+
+### 1. Destructive actions and real files
+
+**Defect 6.1 — deleting a note left its attachment rows and files behind.**
+Captures `71-delete-attached-note-confirm.png`,
+`72-delete-attached-note-after.png`. The note disappeared, but its exclusive
+PDF and image resources stayed in the database and `data/resources/`.
+`DeleteNoteWithDraft` now finds `:/id` references in the stored note and any
+pending draft, deletes resources that no other live note references, records
+their deletions for sync, and removes their files and rows after commit.
+Shared resources remain. Checked by `TestDeleteNote_RemovesOwnedAttachmentsOnly`
+and `TestDeleteNote_QueuesRemoteDeletion`. Live: vault E imported a note with two images;
+after deleting it, its exclusive image row/file was gone while the image still
+referenced by Deep Note remained (`resources` 2 → 1, one file left), with a
+success toast (`112-fixed-delete-note-toast.png`).
+
+**Defect 6.2 — delete confirmations omitted attachments and permanence, and
+deletion gave no confirmation.** Note/notebook dialogs only said the note was
+removed and queued for sync. The note, bulk and notebook dialogs now say that
+attachments used only by the notes are deleted too and that there is no trash,
+so this cannot be undone (`111-fixed-delete-confirm-wording.png`). Deleting a
+note, several notes or a notebook queues a success toast; bulk and notebook
+copy account for counts. History restore now shows
+`Restored version from Today 04:46. The replaced text is in note history.`
+(`121-fixed-history-restore-toast.png`).
+
+**Defect 6.3 — Markdown import ignored relative linked images/files and made an
+empty `assets` notebook.** Captures `60-md-import-result.png`,
+`61-md-import-broken-image.png`: the result said files stayed where they were,
+images rendered broken, and `assets/` became a notebook. The importer now
+copies linked local files (including `%20`, unicode and balanced parentheses),
+caches duplicates, rewrites links to `:/id`, and skips asset-only folders as
+notebooks. The result and dialog report notes, attachments and notebooks
+(`Imported 3 notes and 2 attachments into 2 notebooks, skipped 0.`); the
+Markdown result copy now says linked images/files were copied and missing links
+are left unchanged. Checked by `TestImportMarkdownFolderCopiesRelativeLinkedFiles`
+and `TestMarkdownImportDialogReportsTheCounts`. Live in fresh vault E
+(`107-fixed-md-import-result.png`, `108-fixed-md-import-folders.png`):
+notebooks are only `R6 Folder` and `Sub` (no `assets`), 2 resources exist, and
+the imported relative links render both images (`109-fixed-md-import-note.png`),
+including the shared Unicode-named image.
+
+**Defect 6.4 — dropping files on the note list did nothing.** Captures
+`87-drag-to-list-after.png` and `88-drag-to-editor-after.png`: the editor drop
+attached, the list drop was ignored. The note list now accepts dropped files,
+highlights while dragging with `Drop files to attach to the open note`, creates
+a note if none is open, and shows `Attached N file(s) to “title”`. Checked by
+`TestDroppingFileOnNoteListAttachesToOpenNote`.
+
+**Defect 6.5 — clicking an inline image did nothing and long attachment names
+had no tooltip.** Image attachments now resolve to a clickable preview kind;
+standalone Markdown images are wrapped in a self-link to `:/id` so the existing
+link handler opens the original file, while authored links keep their
+destination. Attachment rows show the full file name as tooltip when
+ellipsised. Checked by `TestPreviewSourceWrapsImageInSelfLink` and
+`TestPreviewAttachmentKeepsPDFAndImages`. The imported images render live
+(`109-fixed-md-import-note.png`); the click itself is covered by the link
+handler test rather than launching an external viewer during the live run.
+
+### 2. Sync, conflicts and errors
+
+**Defect 6.6 — a resolved conflict came back on the next sync.** Captures
+`84-conflict-reappeared.png`, `85-resolve-then-sync.png`,
+`86-resolve-sync-result.png`. Pull applied a stale remote put for an item whose
+delete was still pending locally, recreating the conflict. Pull now skips
+remote puts/blobs for items with a pending local deletion for the active scope.
+The conflict resolver now queues a sync immediately and confirms the result
+(`Kept this version. The conflict was resolved and will sync.` /
+`Kept the original note. The conflict copy was deleted.`), reopening the
+surviving note when it is in the current list. `TestConflictNoteOnDoubleEdit`
+was extended to delete the conflict copy, force a stale delta and assert no
+resurrection and removal on the target; conflict toast assertions were added to
+shell tests. Live: seeded conflict resolved with toast
+(`117-fixed-conflict-toast.png`), DB conflicts `1 → 0`, notes `3` with no
+conflict row.
+
+**Defect 6.7 — conflict previews clipped text mid-line.** Capture
+`52-conflict-resolve-dialog.png` showed fixed 130px side-by-side boxes cutting
+bodies. Both previews are now 240px high and the comparison row is 522 DIPs so
+the two 255px cards plus the 12px gap no longer spill 2px
+(`116-fixed-conflict-dialog.png`). The harness now measures this with
+`layout/conflict-preview`.
+
+**Defect 6.8 — WebDAV/Nextcloud wrong URL or offline showed misleading errors,
+auth errors exposed no raw cause, and failure details had no next action.**
+Captures `15-webdav-fail-footer.png`, `16-webdav-fail-footer2.png`,
+`17-webdav-fail-details.png`, `20-webdav-connect-fail.png`,
+`21-webdav-connect-fail-details.png`, `23-launch-no-network-details.png`,
+`36-server-fail-footer.png`, `37-server-fail-details.png`,
+`41-nextcloud-wrong.png`, `42-nextcloud-fail-footer.png`. WebDAV transport
+errors dropped their network cause because the URL could hold credentials; the
+backend now keeps only a real `net.OpError`/`net.DNSError` cause (sanitized) and
+still hides URL-bearing non-network causes. `wrapAuthError` no longer labels
+network failures as `authentication failed` and no longer doubles an existing
+prefix. The footer now shows `Details…` for every failed state (including
+offline and auth/target failures), and the details dialog shows the cause (plus
+retry timing for offline) with `Open settings` and `Try again` actions
+(`124-fixed-offline-details-readable.png`: `WebDAV PROPFIND
+http://127.0.0.1:9/notes/: request failed: dial tcp 127.0.0.1:9: connect:
+connection refused`, buttons Open settings / Try again / Close). Checked by
+`TestSyncDetailsAndRetry`, `TestSyncDetailsOffersNextActionForFailedSync`,
+`TestWrapAuthErrorLeavesNetworkCauseReadable` and the WebDAV transport tests.
+
+**Defect 6.9 — the footer stayed `Synced 04:16` after local edits, and Sync Now
+stayed enabled during a pass.** Local saves did not queue a pass until the
+ten-minute ticker; the File menu item remained live while syncing. Saving,
+attaching, deleting, resolving a conflict and restoring history now request a
+sync when a target is enabled, and the menu item disables while a pass is
+pending/running. Live: after editing Organise, the local-folder target file
+`e3500cf152e910e700c1041d68b647e0.md` contained `LOCALEDIT` and the footer
+showed Synced (`125-fixed-sync-start.png`, `126-fixed-local-edit-synced.png`)
+without pressing Sync Now. Existing `TestSyncNowMenuIsDisabledWithTargetOff`
+and footer state tests still pass.
+
+### 3. Clean run, export/import, history, speed
+
+- Fresh first run, welcome card, sample tour, relaunch and clean state behaved
+  as expected (`01`–`04`, `89`). JEX export/re-import was lossless: the
+  confirmation said `5 notes, 4 notebooks and 5 attachments`, explicitly
+  nothing overwritten; after import counts matched, all attachment SHA-256
+  hashes matched, folder tree/tags/Unicode titles were preserved, and the
+  toast reported the same counts (`82`, `83`, `90`, `91`). History restore
+  kept the replaced text in history (`92`–`96`) and now shows the restore
+  toast (`121`).
+- Speed on `/tmp/r6-vault-d` (200 notebooks, 2,000 notes, one 3,000-line note,
+  `JOPLIN_METRICS=verbose`): startup wall to window visible 289 ms, `op.boot`
+  2.13 ms; long note `op.show_note` max 0.207 ms, `ui.markdown_preview` max
+  4.8 ms, `ui.frame` max 9.0 ms; notebook switch `op.reload_notes` p95 4.385
+  ms/max 5.241 ms, rail pane max 6.251 ms; search as you type `zephyr` (40
+  results) `op.reload_notes` max 5.241 ms. No span above 100 ms after startup
+  (`97`–`105`).
+
+### Exceptions
+
+- **Real Dropbox/S3/Nextcloud/Joplin Server connected sync was not run** — no
+  accounts/credentials were available. Forms, validation, wrong URL, offline,
+  paused and failure states were exercised (`05`–`42`); the same backend and
+  error paths are covered by root tests.
+- **No Trash or undo-delete exists.** Deletion is immediate and now states
+  that plainly in every confirmation; building a Trash feature was out of
+  scope for this UI audit.
+- **Finder drop onto the note list was not repeated live after the fix** —
+  the pre-fix miss is captured (`87`) and the fix is covered by
+  `TestDroppingFileOnNoteListAttachesToOpenNote`; the note-list drop path uses
+  the same tested `attachDroppedFiles` helper as the editor drop.
+- **Inline image click was not fired live after the fix** to avoid opening an
+  external viewer; the self-link rewrite and image preview kind are covered by
+  `TestPreviewSourceWrapsImageInSelfLink` and the live preview paints both
+  imported images (`109`).
+- **Auth/target failure details still hide the raw text when the product has a
+  dedicated recovery hint** (e.g. Dropbox reauthorization keeps the
+  `gojoplin dropbox-auth` hint); other failures show the sanitized cause.
+
+### Checks added
+
+- `shell/uicheck_rules_fi.go`: `layout/conflict-preview` (both conflict
+  preview scroll areas at least 200 DIPs high), `state/error-details` (footer
+  offers Details and the dialog shows cause + Try again + Open settings),
+  `state/confirm-permanence` (delete dialog states cannot be undone and
+  attachments go too). Overlap measurement now clips text boxes to their
+  clipping/scroll ancestors, so a scrolled preview is compared by visible ink.
+  New views `conflict-dialog` and `sync-error-details`.
+- `TestDeleteNote_RemovesOwnedAttachmentsOnly` — exclusive attachments and
+  files go with their note, shared ones stay, pending drafts are covered.
+- `TestConflictNoteOnDoubleEdit` (extended) — resolved conflicts are not
+  resurrected by a stale pull and the remote copy is removed.
+- `TestImportMarkdownFolderCopiesRelativeLinkedFiles` — linked local images and
+  files are copied, rewritten and counted; asset-only folders are not notebooks.
+- `TestDroppingFileOnNoteListAttachesToOpenNote` — note-list drop attaches to
+  the open note (and creates one when needed).
+- `TestSyncDetailsOffersNextActionForFailedSync`,
+  `TestWrapAuthErrorLeavesNetworkCauseReadable` — offline classification,
+  readable network cause, cause and next-action buttons in details.
+- `TestPreviewSourceWrapsImageInSelfLink` — standalone images become clickable
+  self-links, authored links keep their destination.
+- Conflict resolution and history restore toast assertions added to existing
+  shell tests.
+
+### Verification
+
+- Root tests `GOTOOLCHAIN=go1.27.3 go test ./...` — exit 0.
+- Shell tests `cd shell && CGO_ENABLED=0 GOTOOLCHAIN=go1.27.3 go test ./...` — exit 0.
+- `GOTOOLCHAIN=go1.27.3 bash shell/uicheck.sh` — exit 0,
+  `E=0 W=0 I=0 unmeasured=0 trees=186`.
+- `bash shell/build.sh` and `bash shell/bundle.sh` — exit 0.
+- Captures: `tmp/review/r6/` (01–105 pre-fix, 106–126 post-fix live).
