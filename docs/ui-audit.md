@@ -1846,3 +1846,137 @@ local files:
 - `demo.webm` 783,643 B `video/webm`
 
 Part A and media commits: `e291811`, `069dbab`, `a049267`, `ad4902b`.
+
+## Round 8 — flat selected rail row and refreshed homepage media (2026-12-16)
+
+Round 8 removed the stacked highlight on the chosen notebook row in the left
+rail. The selected rail row now draws one flat tinted fill, the same
+`chosenPill` style as the selected note-list row.
+
+### Layers found on the chosen rail row
+
+| Layer | Before | Source |
+|---|---|---|
+| Outer band | Full row fill `railSurface()`: light `#E9EEE3`, dark `#151B14`, radius 6, x=17 w=242 h=32 including the 20px tree-arrow gutter | MyGO `Outline` row wrapper, `List.SelectionColor = railSurface()`, `Checked=true` |
+| Inner pill fill | Strong `selectionFill` (`violet .24` light `#566C4A3D`, dark `.30` `#C1D2AD4D`); quiet `tintChosen` (`ink .07` light `#34423812`, dark `rgba(232,236,223,.10)`); x=37 w=222 h=32, radius 6 | `notebookOutlineRow` via `chosenPill` |
+| Inner border | 1px `selectionEdge` (`violet .38` light `#566C4A61`, dark `.62` `#C1D2AD9E`) on strong rows | `pillFrost.PaintMaterial` via `chosenPill` |
+| Frost | Glass blur radius 2 on strong chosen rows | `pillFrost.PaintMaterial` via `chosenPill` |
+| Shadow | No MyGO box shadow (`Shadows=[]`); the perceived shadow/glow was the outer band plus the 1px edge and frost | `Outline` wrapper and `chosenPill` |
+| Hover | Wrapper `SurfaceHover` on unchecked rows; inner `selectionFillHover` / `selectionEdgeHover` or `tintChosenHover` | MyGO `Outline` and `chosenPill` |
+| Focus ring | 2px theme ring `routeBlue` (`#566C4A` light, `#C1D2AD` dark), offset 1, on keyboard focus | Row `Focusable()`, MyGO theme ring |
+
+The note-list row already used `chosenPill` under `listTheme`, which made the
+`ui.List` wrapper transparent, so the list row drew one flat fill.
+
+### Fix
+
+- `shell/design.go`: `listTheme` now also sets `SurfacePressed = Transparent`.
+  It covers `ui.List` and `ui.Outline` row wrappers without a rail-specific
+  color. Removed `pillLook` and `pillFrost` (glass blur and border stroke).
+  `chosenPill` now uses `pillFill`, a paint-only material that draws one
+  `FillRadii` call with no blur and no stroke. It still keeps the paint-only
+  fade (`PaintMaterial` + `p.After`) so selecting a note repaints without
+  rebuilding the Markdown preview (`TestNoteSelectionFadeOnlyRepaints`), and
+  keeps the direct `Background` path for Reduce Motion. A transparent 1px
+  border remains only to preserve the existing 1px content inset.
+- `shell/workspace.go`: `notebookOutline` builds `ui.Outline` under the shared
+  `listTheme`, sets `KeepAccent = true` on the outline list, and removes
+  `SelectionColor = railSurface()`. No outer band is painted on any notebook
+  row, selected or hovered.
+- Chosen rows now draw one flat rounded tint: the same `selectionFill` /
+  `tintChosen` token family and hover/pressed steps as the note list. There is
+  no border stroke, no frost and no shadow. The focus ring is unchanged and
+  still clearly visible around the row. Hover stays visibly lighter than
+  selected through the existing `state/hover-scale` tokens.
+- Exposing the chosen fill to the debug tree also let `contrast/text` measure
+  secondary text on chosen rows. History metadata and command-palette
+  subtitles/shortcuts now use primary ink `inkNavy` when chosen (the note-list
+  snippet and timestamp already did). The note-list conflict `!` uses
+  `inkNavy` when the row is current because `signalRed` falls below 4.5:1 on
+  the dark chosen fill (`3.82:1` on `#343B32`); the red mark stays on
+  unselected rows and the editor conflict banner.
+
+### Rule and tests
+
+- No existing uicheck rule required extra elevation on selected rail rows.
+- Added `state/chosen-flat` (severity E) in `shell/uicheck_types.go` and
+  `shell/uicheck_rules_state.go`. For every chosen fill node it fails on a
+  visible border, any outer shadow, or an ancestor the size of the row that
+  paints a second background band. Segmented-control radios are exempt
+  because their tracked edge is a control, not a row. `TestUIChosenFlatRule`
+  in `shell/uicheck_rules_test.go` proves the rule fires on an outer band,
+  border and shadow, passes a clean chosen row, and ignores a segmented radio.
+- `TestChosenPillRespectsReduceMotion`, `TestControlColorFeedback` and
+  `TestNoteSelectionFadeOnlyRepaints` still cover the fade and reduce-motion
+  behavior.
+
+### Deliberate trade-offs
+
+- The selected notebook row fill starts after the 20px tree-arrow gutter
+  (`x=37 w=222 h=32`), the same inner pill geometry as before. Filling the
+  gutter would put the arrow and tree spine on the fill and widen the row
+  beyond the note-list row shape; the wrapper band that used to fill it is
+  gone.
+- Strong (rail focused) and quiet (list focused) chosen states remain, as in
+  the note list. Both use one flat fill with no border or shadow.
+- Secondary text and the current-row conflict mark switch to primary ink on
+  chosen fills, trading some secondary color contrast for the 4.5:1 text
+  floor. The mark remains red elsewhere.
+
+### Verification
+
+- Root tests `GOTOOLCHAIN=go1.27.3 go test ./...` — exit 0.
+- Shell tests `cd shell && CGO_ENABLED=0 GOTOOLCHAIN=go1.27.3 go test ./...` —
+  exit 0.
+- `GOTOOLCHAIN=go1.27.3 bash shell/uicheck.sh` — exit 0,
+  `E=0 W=0 I=0 unmeasured=0 trees=192`.
+- Headless renders at 1x and 2x in light and dark checked selected,
+  selected+hover and selected+focus: one flat fill, no band, border or
+  shadow; hover visibly lighter than selected; 2px focus ring visible.
+- `bash shell/build.sh` and `bash shell/bundle.sh` — exit 0; bundle
+  `SOURCE.txt` points at `3d88fea`.
+
+### Homepage media from the fixed build
+
+All six files were re-shot from the rebuilt bundle in a real 1280×800 window
+at (0, 33), light theme, real macOS traffic lights, fresh sample notebook with
+real Markdown preview and two-entry note history. Stills were captured from
+the real 1280×754 outer window (2560×1508 at 2×) and resized to 1600×943; the
+poster was captured from the 1280×800 window (2560×1600) and resized to
+1600×1000. The demo was recorded window-only (`screencapture -x -o -v -V62 -l`)
+and encoded from the first 59.000 s at 1280×800, 30 fps, yuv420p, no audio.
+
+| File | Dimensions | Format / frames / duration | Bytes |
+| --- | --- | --- | ---: |
+| `site/img/workspace.webp` | 1600×943 | WebP VP8 | 45,618 |
+| `site/img/getting-started.webp` | 1600×943 | WebP VP8 | 46,540 |
+| `site/img/note-history.webp` | 1600×943 | WebP VP8 | 58,386 |
+| `site/img/demo-poster.webp` | 1600×1000 | WebP VP8 | 43,960 |
+| `site/demo.mp4` | 1280×800 | H.264 High, 30/1 fps, 1770 frames, 59.000000 s, yuv420p, no audio | 725,295 |
+| `site/demo.webm` | 1280×800 | VP9 Profile 0, 30/1 fps, 1770 decoded frames, 59.000000 s, yuv420p, no audio | 946,428 |
+
+Encoded checks: `ffprobe -count_frames` reports 1770 decoded frames for both
+videos; packets are 1770 each (first PTS 0.000000, last 58.933333 MP4 and
+58.967000 WebM); container duration is 59.000000 s for both; each has exactly
+one video stream and no audio. `signalstats` over all frames gives YAVG
+207.208–228.006 (MP4) and 207.197–228.011 (WebM), YDIF max 19.8289/19.6979,
+so there are no blank frames. A 30-frame contact sheet and the final frames of
+both encodings show the clean flat rail and the final `Sunday plans` note, with
+no stale or desktop overlay frames. The stills show the fixed chosen rail row
+with one flat tint in all scenes.
+
+Live Pages check: the push-triggered run `49632311243` failed because
+`deploy-pages` saw zero artifacts right after the upload; a rerun then saw two
+artifacts. A fresh `workflow_dispatch` run `49632682311` on `4996ada` succeeded.
+`https://lsj5031.github.io/joplin-lite/` returned HTTP 200 with version label
+`v0.8.0` (no version or tag change), and all six files returned HTTP 200 with
+the expected Content-Type and SHA-256 matching the local files:
+
+- `img/workspace.webp` 45,618 B `image/webp`
+- `img/getting-started.webp` 46,540 B `image/webp`
+- `img/note-history.webp` 58,386 B `image/webp`
+- `img/demo-poster.webp` 43,960 B `image/webp`
+- `demo.mp4` 725,295 B `video/mp4`
+- `demo.webm` 946,428 B `video/webm`
+
+Code and media commits: `3d88fea`, `4996ada`.
