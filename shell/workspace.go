@@ -741,7 +741,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 				}
 			})
 		}
-		hdr := ui.Row(c).Padding(6, 10, 6, 14).Gap(space1).AlignItems(ui.Center)
+		hdr := ui.Row(c).Padding(space1, space3, space1, space3).Gap(space1).AlignItems(ui.Center)
 		hdr.Children(func() {
 			label(c, "Notebooks")
 			ui.Text(c, fmt.Sprintf("%d", len(a.notebooks))).Font(fontMono).FontFeatures("tnum").
@@ -762,14 +762,14 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 		})
 		ui.Column(c.Key("rail-body")).Grow(1).MinHeight(0).Children(func() {
 			ui.Scroll(c.Key("rail-scroll")).TrackScroll(&a.railScroll).Grow(1).Scrollbars(false).Padding(space1, space2, space1, space2).Children(func() {
-				ui.Column(c).Gap(1).Children(func() {
+				ui.Column(c).Gap(0).Children(func() {
 					a.notebookSection(c, t)
 					// Tags follow the notebook tree instead of being pinned to the
 					// bottom of a growing pane, so a short tree does not open a
 					// hollow middle between two sections that belong together.
 					ui.Box(c).Height(8)
 					hairlineRule(c)
-					ui.Row(c).Padding(space2, space1, space2, 6).Gap(space1).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Padding(space2, space1, space2, space1).Gap(space1).AlignItems(ui.Center).Children(func() {
 						label(c, "Tags")
 						ui.Spacer(c)
 						if iconButton(c, "new-tag", iconPlus, "New tag", "New tag").
@@ -794,7 +794,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 // depth with a hairline spine, chosen in accent, dragging a note onto a row
 // moving it there.
 func (a *nativeApp) notebookSection(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).Gap(1).Role(ui.RoleTree).Label("Notebooks").Children(func() {
+	ui.Column(c).Gap(0).Role(ui.RoleTree).Label("Notebooks").Children(func() {
 		a.railRow(c, t, "all", "", "All notes", "", -1, 0)
 		// Zero conflicts are not news: the row appears when one does, so
 		// its amber count reads as a signal rather than permanent noise.
@@ -1003,7 +1003,7 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 	chosen := a.chosenRail() == id
 	renaming := a.inlineRenameKind == "notebook" && a.inlineRenameID == id
 	row := ui.Row(c).Height(navRowHeight).Grow(1).MinWidth(0).
-		Radius(radiusControl).AlignItems(ui.Center).Gap(6).PaddingEnd(8).TextColor(inkNavy)
+		Radius(radiusControl).AlignItems(ui.Center).Gap(space2).PaddingEnd(8).TextColor(inkNavy)
 	hover := row.Animate("hover", boolF(row.Hovered()), motionHover.Duration)
 	dropping := false
 	if !renaming {
@@ -1021,7 +1021,7 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 		ui.Overlay(c, func() {
 			ui.Text(c.Key("drop:"+id), "Move to “"+nb.Title+"”").
 				AttachTo(row, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(rowHeight+4, 0, 0, 0).
-				MaxWidth(row.Bounds().W).Padding(5, 9).Radius(radiusControl).
+				MaxWidth(row.Bounds().W).Padding(space1, space2).Radius(radiusControl).
 				Background(paperRaised).Border(1, routeBlue).TextColor(routeBlueDeep).FontSize(sizeUI).
 				IgnoreInput(true)
 		})
@@ -1109,7 +1109,7 @@ func (a *nativeApp) chosenNotebookForMenu(id string) {
 // tagRows lists the tags, chosen the same way; the list is capped so many tags
 // cannot take the rail over.
 func (a *nativeApp) tagList(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).Gap(1).Role(ui.RoleTree).Label("Tags").Children(func() {
+	ui.Column(c).Gap(0).Role(ui.RoleTree).Label("Tags").Children(func() {
 		if len(a.tags) == 0 {
 			ui.Text(c, "No tags yet").FontSize(sizeLabel).TextColor(inkSoft).Padding(space1, 6)
 			return
@@ -1131,7 +1131,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 		(isTag && a.inlineRenameKind == "tag" && a.inlineRenameID == tagID)
 
 	row := ui.Row(c.Key("rail:" + key)).Height(navRowHeight).MinHeight(navRowHeight).
-		Radius(radiusControl).AlignItems(ui.Center).Gap(6).Shrink(0).
+		Radius(radiusControl).AlignItems(ui.Center).Gap(space2).Shrink(0).
 		PaddingStart(8 + float32(min(depth, 6))*12).PaddingEnd(8).
 		Role(ui.RoleTreeItem).Level(depth + 1).Selected(chosen).TextColor(inkNavy)
 	hover := row.Animate("hover", boolF(row.Hovered()), motionHover.Duration)
@@ -1159,7 +1159,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 		ui.Overlay(c, func() {
 			ui.Text(c.Key("drop:"+id), "Move to “"+text+"”").
 				AttachTo(row, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(rowHeight+4, 0, 0, 0).
-				MaxWidth(row.Bounds().W).Padding(5, 9).Radius(radiusControl).
+				MaxWidth(row.Bounds().W).Padding(space1, space2).Radius(radiusControl).
 				Background(paperRaised).Border(1, routeBlue).TextColor(routeBlueDeep).FontSize(sizeUI).
 				IgnoreInput(true)
 		})
