@@ -8,9 +8,9 @@ Joplin Lite is a small desktop app for your Joplin notes. It shows your notebook
 
 **[Homepage](https://lsj5031.github.io/joplin-lite/)** — screenshots, the first-run steps and the honest list of what the app does not do.
 
-[![The note list scrolling, a note opened and typed into, and a Ctrl+K search](docs/demo/joplin-lite-demo.webp)](docs/demo/joplin-lite-demo.mp4)
+[![The Joplin Lite window with the Write and save note open](site/img/demo-poster.webp)](site/demo.mp4)
 
-*Eighteen seconds: scroll the note list, open a note, type in it, and find it again with `Ctrl+K`.*
+*Fifty-nine seconds: open a note, write a new one, search for a note, open the settings from the command palette, and return to the list. No sound.*
 
 ## What you need
 
