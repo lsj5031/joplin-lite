@@ -151,6 +151,28 @@ func uiName(n uiNode) string {
 	return fmt.Sprintf("%s#%d", n.Role, n.ID)
 }
 
+// uiOnScreen reports whether a node's box lies inside every scroll container
+// above it: a row scrolled past its list's edge is in the tree but the pointer
+// cannot reach it, so a hover probe on it would measure nothing and mean
+// nothing.
+func uiOnScreen(nodes []uiNode, idx map[uint64]int, i int) bool {
+	n := nodes[i]
+	for p, ok := idx[n.Parent]; ok && p != i; {
+		a := nodes[p]
+		if a.Scroll || a.ID == n.ID {
+			if n.Y < a.Y-0.5 || n.Y+n.H > a.Y+a.H+0.5 || n.X < a.X-0.5 || n.X+n.W > a.X+a.W+0.5 {
+				return false
+			}
+		}
+		next, ok := idx[a.Parent]
+		if !ok || next == p {
+			break
+		}
+		p = next
+	}
+	return true
+}
+
 // uiText reports whether a node paints text.
 func uiText(n uiNode) bool { return strings.TrimSpace(n.Text) != "" }
 

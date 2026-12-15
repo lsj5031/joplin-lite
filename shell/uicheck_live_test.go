@@ -151,13 +151,30 @@ func uiProbeControls(t *testing.T, tt *ui.Tester, rest []uiNode, p *uiProbe) {
 		scale = float32(restImg.Bounds().Dx()) / 1280
 	}
 	seen := 0
+	// What the pointer can reach: a control cut off by its list's edge, or one
+	// behind an open dialog, never gets the pointer, so hovering it and calling
+	// the result a missing state is a fault the measure invents.
+	dialog := false
+	for _, n := range rest {
+		if n.Modal && uiShown(n) {
+			dialog = true
+			break
+		}
+	}
+	idx := uiIndex(rest)
 	for _, c := range rest {
 		if seen >= 12 {
 			break
 		}
 		// A chosen row is measured too: a row that is chosen is still a row a
 		// person points at, and its hover and press must show over the tint.
-		if !c.Clickable || !uiShown(c) || c.Disabled || c.W < 4 || c.H < 4 {
+		if !c.Clickable || !uiShown(c) || c.Disabled || c.Clipped || c.W < 4 || c.H < 4 {
+			continue
+		}
+		if c.Overlay != dialog {
+			continue
+		}
+		if !uiOnScreen(rest, idx, idx[c.ID]) {
 			continue
 		}
 		switch c.Role {
