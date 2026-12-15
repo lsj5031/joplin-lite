@@ -47,6 +47,22 @@ func TestPreviewSourceKeepsCodeAndText(t *testing.T) {
 	}
 }
 
+func TestPreviewSourceWrapsImageInSelfLink(t *testing.T) {
+	const id = "aaaabbbbccccddddeeeeffff00001111"
+	const ref = ":/" + id
+	images := func(string) attachmentPreview { return attachmentPreview{kind: attachmentImage} }
+	got, _ := previewSource(parser.New(parser.Default), "Shot\n\n![Paper]("+ref+")", images)
+	want := "Shot\n\n[![Paper](" + ref + ")](" + ref + ")"
+	if got != want {
+		t.Fatalf("preview source = %q, want %q", got, want)
+	}
+	// A linked image keeps the author's destination.
+	kept := "[![Paper](" + ref + ")](elsewhere)"
+	if got, _ := previewSource(parser.New(parser.Default), kept, images); got != kept {
+		t.Fatalf("linked image changed: %q", got)
+	}
+}
+
 func TestPreviewSourceShowsPDFLinkAsPage(t *testing.T) {
 	id := "aaaabbbbccccddddeeeeffff00001111"
 	body := "Reading\n\n[Field guide](:/" + id + ")\n\nDone"

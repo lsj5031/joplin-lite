@@ -274,6 +274,13 @@ func (a *nativeApp) applyRestore(h *models.NoteHistory) {
 	a.confirmRestoreDraft = false
 	a.draftRestore = nil
 	a.draftRestoreWhat = ""
+	a.queueToast(ui.Toast{
+		ID:      "history-restore-" + n.ID,
+		Title:   "Restored version from " + historyStamp(h.CreatedTime) + ". The replaced text is in note history.",
+		Type:    "success",
+		Timeout: 6 * time.Second,
+	})
+	a.requestSync()
 	a.reloadNoteTags()
 	// The list follows the restore the same way it follows a save.
 	if moved {
@@ -336,7 +343,7 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 		readWidth := min(560, width-80)
 		listWidth := min(250, readWidth-120)
 		ui.Text(c, "Note history").FontSize(sizeBody).Bold()
-		ui.Text(c, "A copy is kept here before a save, move, delete or sync changes the note. Copies stay on this device and never sync.").
+		ui.Text(c, "A copy is kept here before a save, move, delete, restore or sync changes the note. Copies stay on this device and never sync.").
 			MaxWidth(readWidth).TextColor(inkSoft)
 		if a.historyErr != "" {
 			ui.Text(c, a.historyErr).MaxWidth(readWidth).FontSize(sizeSmall).TextColor(signalRed)

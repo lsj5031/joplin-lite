@@ -1325,6 +1325,9 @@ func (a *nativeApp) flush() {
 		row.UpdatedTime = n.UpdatedTime
 	}
 	a.metrics.observeAttrs(spanFlushSave, start, slog.Int("body_bytes", len(n.Body)))
+	// A saved change is a real local change: queue a sync now instead of
+	// leaving the footer on "Synced" until the ten-minute ticker.
+	a.requestSync()
 }
 
 // newNote creates a note in the selected notebook (or the first one) and
@@ -1455,6 +1458,10 @@ func (a *nativeApp) deleteNotebook() {
 		a.notebookBlocked = true
 		return
 	}
+	nbName, nbCount := "notebook", 0
+	if nb := a.notebookByID(id); nb != nil {
+		nbName, nbCount = nb.Title, nb.NoteCount
+	}
 	if a.note != nil && a.note.ParentID != id && !a.flushBeforeTransition() {
 		return
 	}
@@ -1488,6 +1495,17 @@ func (a *nativeApp) deleteNotebook() {
 	a.histPos = 0
 	a.reloadNotebooks()
 	a.reloadNotes()
+	msg := fmt.Sprintf("Deleted notebook “%s”", nbName)
+	if nbCount > 0 {
+		msg += fmt.Sprintf(" and %d %s", nbCount, plural(nbCount, "note"))
+	}
+	a.queueToast(ui.Toast{
+		ID:      "delete-notebook-" + id,
+		Title:   msg,
+		Type:    "success",
+		Timeout: 5 * time.Second,
+	})
+	a.requestSync()
 }
 
 // notebookDialogs draws the create/rename modal and the delete confirmations.
@@ -1564,7 +1582,7 @@ func (a *nativeApp) notebookDialogs(c *ui.Context, t *ui.Theme) {
 		name, count = "“"+nb.Title+"”", nb.NoteCount
 	}
 	if a.confirmDialog(c, "delete-notebook", dangerTheme, &a.confirmDeleteNotebook, "Delete "+name+"?",
-		fmt.Sprintf("This deletes the notebook and its %d %s on this device, and queues the deletions for sync.", count, plural(count, "note")),
+		fmt.Sprintf("This deletes the notebook and its %d %s on this device, including attachments used only by those notes, and queues the deletions for sync. There is no trash, so this cannot be undone.", count, plural(count, "note")),
 		"Delete notebook") == 1 {
 		a.deleteNotebook()
 	}
@@ -1638,7 +1656,7 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 			MaxWidth(520).TextColor(inkSoft)
 
 		if orig := a.conflictOriginal; orig != nil {
-			ui.Row(c).Width(520).Gap(space3).AlignItems(ui.Stretch).Children(func() {
+			ui.Row(c).Width(522).Gap(space3).AlignItems(ui.Stretch).Children(func() {
 				conflictCard := func(heading string, headingColor ui.Color, titleText, bodyText, key string) {
 					card := ui.Column(c).Width(255).Shrink(0).Padding(space2, space3).Gap(space2)
 					wellCard(card)
@@ -1653,7 +1671,7 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 						if preview == "" {
 							preview = "(Empty note)"
 						}
-						ui.Scroll(c.Key(key)).MaxHeight(130).Children(func() {
+						ui.Scroll(c.Key(key)).MaxHeight(240).Children(func() {
 							ui.Text(c, preview).Font(fontMono).FontSize(sizeMonoSm).
 								FixedLineHeight(gridLineHeight(sizeMonoSm)).TextColor(inkSoft).MaxWidth(225)
 						})
@@ -1730,13 +1748,7 @@ func (a *nativeApp) keepOriginalVersion() {
 		return
 	}
 	a.dirty = false
-	a.saveErr = ""
-	a.note = nil
-	a.selectedID = ""
-	a.title, a.body = "", ""
-	a.noteTags = nil
-	a.reloadNotebooks()
-	a.reloadNotes()
+	a.finishConflictResolution("Kept the original note. The conflict copy was deleted.", origID)
 }
 
 // keepConflictVersion copies the conflict's title and body onto the original
@@ -1778,6 +1790,17 @@ func (a *nativeApp) keepConflictVersion() {
 			return
 		}
 	}
+	openID := conflict.ID
+	if original != nil {
+		openID = original.ID
+	}
+	a.finishConflictResolution("Kept this version. The conflict was resolved and will sync.", openID)
+}
+
+// finishConflictResolution clears the closed conflict, refreshes both panes,
+// reopens the surviving note when it is in the current list, reports what
+// happened, and queues a sync so the deleted copy cannot linger on the target.
+func (a *nativeApp) finishConflictResolution(message, openID string) {
 	a.saveErr = ""
 	a.note = nil
 	a.selectedID = ""
@@ -1785,6 +1808,18 @@ func (a *nativeApp) keepConflictVersion() {
 	a.noteTags = nil
 	a.reloadNotebooks()
 	a.reloadNotes()
+	if openID != "" && a.noteInRows(openID) {
+		a.selectedID = openID
+		a.selectedNote = a.rowOf(openID)
+		a.showNote(openID)
+	}
+	a.queueToast(ui.Toast{
+		ID:      "conflict-resolved-" + openID,
+		Title:   message,
+		Type:    "success",
+		Timeout: 5 * time.Second,
+	})
+	a.requestSync()
 }
 
 // openLink handles a click on a link in the rendered note. A Joplin resource
@@ -1868,6 +1903,18 @@ func (a *nativeApp) openLink(link string) {
 	}
 }
 
+// attachDroppedFiles attaches Finder files dropped on the note list. When no
+// note is open, it creates one first so the drop always has a destination.
+func (a *nativeApp) attachDroppedFiles(paths []string) {
+	if len(paths) == 0 {
+		return
+	}
+	if a.note == nil {
+		a.newNote()
+	}
+	a.attachFiles(paths)
+}
+
 // attachFiles creates Joplin resources for each local file path and appends
 // their Markdown references to the open note.
 func (a *nativeApp) attachFiles(paths []string) {
@@ -1887,7 +1934,20 @@ func (a *nativeApp) attachFiles(paths []string) {
 		}
 		refs = append(refs, ref)
 	}
+	if len(refs) == 0 {
+		return
+	}
 	a.insertAttachmentRefs(refs)
+	unit := "file"
+	if len(refs) != 1 {
+		unit = "files"
+	}
+	a.queueToast(ui.Toast{
+		ID:      "attach-files-" + a.note.ID,
+		Title:   fmt.Sprintf("Attached %d %s to “%s”", len(refs), unit, a.titleOfCurrent()),
+		Type:    "success",
+		Timeout: 4 * time.Second,
+	})
 }
 
 func (a *nativeApp) queuePasteFiles(paths []string) bool {
@@ -2015,6 +2075,7 @@ func (a *nativeApp) deleteNote() {
 	// Write the draft first, so the version history keeps when the note goes
 	// holds the text that was on screen, not the save before it.
 	id := a.note.ID
+	title := a.titleOfCurrent()
 	a.flush()
 	if err := a.deleteNoteByID(id); err != nil {
 		a.saveErr = err.Error()
@@ -2024,6 +2085,13 @@ func (a *nativeApp) deleteNote() {
 	a.histPos = 0
 	a.reloadNotebooks()
 	a.reloadNotes()
+	a.queueToast(ui.Toast{
+		ID:      "delete-note-" + id,
+		Title:   "Deleted “" + clip(title, 48) + "”",
+		Type:    "success",
+		Timeout: 5 * time.Second,
+	})
+	a.requestSync()
 }
 
 // Discard the draft only once its own deletion succeeds, even in a partial batch.
@@ -2192,6 +2260,13 @@ func (a *nativeApp) tickSync() {
 		a.refreshAfterSync()
 	}
 	a.syncWatch = active
+	if a.syncNowItem != nil {
+		enabled := a.target != targetOff
+		if a.be != nil {
+			enabled = st.Enabled && !active
+		}
+		a.syncNowItem.SetEnabled(enabled)
+	}
 }
 
 // syncBusy reports whether a pass is running or queued: the frame that shows
@@ -2199,6 +2274,20 @@ func (a *nativeApp) tickSync() {
 func (a *nativeApp) syncBusy() bool {
 	st := a.syncState()
 	return st.Running || st.Pending
+}
+
+// requestSync queues a pass after a local change when a target is configured.
+func (a *nativeApp) requestSync() {
+	if a.be == nil || a.syncOverride != nil {
+		return
+	}
+	if !a.syncState().Enabled {
+		return
+	}
+	if a.be.SyncNow() {
+		a.syncWatch = true
+		a.scheduleSyncPoll()
+	}
 }
 
 // syncNow flushes local edits, queues a sync, and starts watching for its end.
@@ -3078,6 +3167,7 @@ func (a *nativeApp) deleteNotesByIDs(ids []string) {
 			break
 		}
 	}
+	deleted := 0
 	for _, id := range ids {
 		if err := a.deleteNoteByID(id); err != nil {
 			a.reloadNotebooks()
@@ -3085,10 +3175,20 @@ func (a *nativeApp) deleteNotesByIDs(ids []string) {
 			a.saveErr = err.Error()
 			return
 		}
+		deleted++
 	}
 	a.selection.Clear()
 	a.reloadNotebooks()
 	a.reloadNotes()
+	if deleted > 0 {
+		a.queueToast(ui.Toast{
+			ID:      fmt.Sprintf("delete-notes-%d", time.Now().UnixNano()),
+			Title:   fmt.Sprintf("Deleted %d %s", deleted, plural(deleted, "note")),
+			Type:    "success",
+			Timeout: 5 * time.Second,
+		})
+		a.requestSync()
+	}
 }
 
 func (a *nativeApp) modeLabel() string {

@@ -207,8 +207,8 @@ func TestPreviewAttachmentKeepsPDFAndImages(t *testing.T) {
 		t.Fatalf("pdf kind = %d, want a page", preview.kind)
 	}
 	pngRef := addAttachment(t, app, "bbbbccccddddeeeeffff000011112222", "shot.png", "image/png", "png", noisyPNG(t, 40, 40, 2))
-	if preview := app.previewAttachment(attachmentID(t, pngRef)); preview.kind != attachmentLink {
-		t.Fatalf("png kind = %d, want the image path to keep it", preview.kind)
+	if preview := app.previewAttachment(attachmentID(t, pngRef)); preview.kind != attachmentImage {
+		t.Fatalf("png kind = %d, want the clickable image path", preview.kind)
 	}
 }
 

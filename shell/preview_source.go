@@ -94,7 +94,7 @@ func previewSource(doc *parser.Document, body string, resolve func(id string) at
 						if onlyAttachmentOnLine(body, n.Start, n.End) {
 							replace(n.Start, n.End, attachmentBlock(n.Dest, a))
 						}
-					case attachmentPDF:
+					case attachmentPDF, attachmentImage:
 						replace(n.Start, n.End, "["+body[n.Start:n.End]+"]("+n.Dest+")")
 					}
 				}

@@ -198,6 +198,9 @@ func TestNoteHistoryMenuOpensAndRestores(t *testing.T) {
 		t.Fatalf("history dialog does not show the old body; texts = %v", tt.Texts())
 	}
 	click(t, tt, "Restore this version")
+	if !strings.Contains(strings.Join(tt.Texts(), "\n"), "Restored version from") {
+		t.Fatalf("restore gave no confirmation toast: %v", tt.Texts())
+	}
 
 	got, err := svc.GetNote(note.ID)
 	if err != nil {

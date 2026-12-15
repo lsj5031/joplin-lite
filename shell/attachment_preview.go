@@ -23,6 +23,7 @@ type attachmentKind int
 const (
 	attachmentLink     attachmentKind = iota // a link that opens in the default app
 	attachmentPDF                            // a rendered page, as pdf.go lays it out
+	attachmentImage                          // an inline image that opens its file when clicked
 	attachmentText                           // a capped monospace block
 	attachmentMarkdown                       // the note's Markdown view, in place
 	attachmentRow                            // a file row: icon, name, size, Open and Save as
@@ -102,10 +103,10 @@ func (a *nativeApp) previewAttachment(id string) attachmentPreview {
 	if isPDFResource(r) {
 		return attachmentPreview{kind: attachmentPDF, title: attachmentTitle(r)}
 	}
-	// Raster and vector images keep their existing path: decoded inline when
-	// the note shows them as an image, a plain link when it links to one.
+	// Raster and vector images stay inline; the preview wraps a standalone
+	// image in a link to its resource so clicking it opens the original.
 	if strings.HasPrefix(strings.ToLower(r.Mime), "image/") {
-		return attachmentPreview{}
+		return attachmentPreview{kind: attachmentImage, title: attachmentTitle(r)}
 	}
 	ext := attachmentExtension(r)
 	if attachmentNeverPreviewed[ext] {
@@ -359,7 +360,7 @@ func (a *nativeApp) attachmentRowView(c *ui.Context, b *markdown.CodeBlockView) 
 	rowEl.Children(func() {
 		ui.Icon(c, row.icon).Size(20, 20).TextColor(inkSoft).Shrink(0)
 		ui.Column(c).Grow(1).Gap(0).Children(func() {
-			ui.Text(c, row.title).FontSize(sizeBody).TextColor(inkNavy).SingleLine().Ellipsis("…")
+			ui.Text(c, row.title).FontSize(sizeBody).TextColor(inkNavy).SingleLine().Ellipsis("…").Tooltip(row.title)
 			ui.Text(c, formatAttachmentSize(row.size)).FontSize(sizeSmall).TextColor(inkSoft)
 		})
 		actionButton(c, "Open").Label("Open " + row.title).OnClick(func() { a.openLink(ref) })

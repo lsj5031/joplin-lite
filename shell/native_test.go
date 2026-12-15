@@ -460,6 +460,10 @@ func TestNativeConflictsResolve(t *testing.T) {
 	if err := tt.Click("Keep this version"); err != nil {
 		t.Fatalf("click Keep this version: %v", err)
 	}
+	tt.Frame()
+	if !tt.HasText("Kept this version") {
+		t.Fatalf("Keep this version gave no confirmation toast: %v", tt.Texts())
+	}
 
 	got, err := svc.GetNote(original.ID)
 	if err != nil {
@@ -2178,6 +2182,30 @@ func TestSyncDetailsAndRetry(t *testing.T) {
 	}
 }
 
+func TestSyncDetailsOffersNextActionForFailedSync(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	st := &syncStatus{}
+	app.be = &backend{status: st, cfg: &config.Config{SyncTarget: 7}}
+	tt := ui.NewTester(app.view, 1200, 800)
+	st.finish(errors.New("dial tcp 203.0.113.1:443: connect: connection refused"))
+	tt.Frame()
+	if !tt.HasText("Offline · sync paused") {
+		t.Fatalf("offline failure is not classified: %v", tt.Texts())
+	}
+	click(t, tt, "Details…")
+	if !app.modalOpen() || !tt.HasText("connection refused") || !tt.HasText("Try again") || !tt.HasText("Open settings") {
+		t.Fatalf("offline details missing cause or actions: %v", tt.Texts())
+	}
+	click(t, tt, "Close")
+	st.finish(errors.New("sync refused: permission denied"))
+	tt.Frame()
+	click(t, tt, "Details…")
+	if !tt.HasText("sync refused: permission denied") || !tt.HasText("Try again") || !tt.HasText("Open settings") {
+		t.Fatalf("failed sync details missing cause or actions: %v", tt.Texts())
+	}
+	click(t, tt, "Close")
+}
+
 func TestMarkdownToolbarKeepsTypingAtCaret(t *testing.T) {
 	app, _ := openNativeTestApp(t)
 	app.newNote()
@@ -2606,6 +2634,10 @@ func TestNativeConflictDialogComparisonAndKeepOriginal(t *testing.T) {
 	if err := tt.Click("Keep original"); err != nil {
 		t.Fatalf("click Keep original: %v", err)
 	}
+	tt.Frame()
+	if !tt.HasText("Kept the original note") {
+		t.Fatalf("conflict resolution gave no confirmation toast: %v", tt.Texts())
+	}
 	if got, _ := app.svc.GetNote(conflict.ID); got != nil {
 		t.Fatalf("conflict copy still exists after Keep original: %#v", got)
 	}
@@ -2944,5 +2976,44 @@ func TestNativeSettingsS3WithoutEndpoint(t *testing.T) {
 	click(t, tt, "Save")
 	if app.settingsOpen {
 		t.Fatalf("an S3 profile with no endpoint did not save: %q", app.settingsErr)
+	}
+}
+
+func TestDroppingFileOnNoteListAttachesToOpenNote(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	path := filepath.Join(t.TempDir(), "dropped from finder.txt")
+	if err := os.WriteFile(path, []byte("hello from Finder"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	if !tt.DragFiles(150, 400) {
+		t.Fatal("note list did not take a file drag")
+	}
+	tt.Frame()
+	if !tt.HasText("Drop files to attach to the open note") {
+		t.Fatalf("note list gives no drop target feedback; texts = %v", tt.Texts())
+	}
+	if !tt.DropFiles(150, 400, path) {
+		t.Fatal("note list did not take a dropped file")
+	}
+	tt.Frame()
+	n, err := app.svc.GetNote(app.selectedID)
+	if err != nil || n == nil {
+		t.Fatalf("note after drop: %v (err=%v)", n, err)
+	}
+	if !strings.Contains(n.Body, "dropped from finder.txt") || !strings.Contains(n.Body, "](:/") {
+		t.Fatalf("body missing attachment link: %q", n.Body)
+	}
+	res, err := db.GetResourcesByNote(n.ID)
+	if err != nil || len(res) != 1 {
+		t.Fatalf("resources = %v, err = %v", res, err)
+	}
+	data, err := os.ReadFile(db.GetResourceFile(res[0].ID))
+	if err != nil || string(data) != "hello from Finder" {
+		t.Fatalf("attached bytes = %q, err = %v", data, err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("source file was moved or deleted: %v", err)
 	}
 }

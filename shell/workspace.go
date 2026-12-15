@@ -219,8 +219,11 @@ func (a *nativeApp) view(c *ui.Context) {
 		notice := syncNoticeFor(st)
 		ui.Text(c, notice.Line).FontSize(sizeBody).Bold()
 		detail := notice.Hint
-		if notice.Err && st.Kind != syncFailureAuth {
+		if st.Err != "" && st.Kind != syncFailureAuth {
 			detail = st.Err
+			if st.Kind == syncFailureOffline && notice.Hint != "" {
+				detail = notice.Hint + "\n\n" + detail
+			}
 		}
 		if detail != "" {
 			w, h := c.Size()
@@ -228,7 +231,17 @@ func (a *nativeApp) view(c *ui.Context) {
 				ui.Text(c, detail).FontSize(sizeUI).TextColor(inkSoft).Selectable()
 			})
 		}
-		ui.Row(c).Justify(ui.End).Children(func() {
+		ui.Row(c).Gap(space2).Justify(ui.End).Children(func() {
+			if st.Enabled && st.Err != "" {
+				if actionButton(c, "Open settings").Clicked() {
+					a.syncDetailsOpen = false
+					a.openSettings()
+				}
+				if actionButton(c, "Try again").Clicked() {
+					a.syncDetailsOpen = false
+					a.syncNow()
+				}
+			}
 			if actionButton(c, "Close").AutoFocus().Clicked() {
 				a.syncDetailsOpen = false
 			}
@@ -246,7 +259,7 @@ func (a *nativeApp) view(c *ui.Context) {
 	a.shortcutsDialog(c, t)
 
 	if a.confirmDialog(c, "delete-note", dangerTheme, &a.confirmDelete, "Delete note?",
-		"The note is removed from this device and the deletion is queued for the next sync.",
+		"The note is removed from this device and the deletion is queued for the next sync. Attachments used only by this note are deleted too. There is no trash, so this cannot be undone.",
 		"Delete") == 1 {
 		a.deleteCapturedNote()
 	}
@@ -256,7 +269,7 @@ func (a *nativeApp) view(c *ui.Context) {
 
 	if a.confirmBulkDelete {
 		choice := a.confirmDialog(c, "delete-notes", dangerTheme, &a.confirmBulkDelete, "Delete notes?",
-			fmt.Sprintf("The %d selected notes are removed from this device and the deletions are queued for the next sync.", a.bulkDeleteCount),
+			fmt.Sprintf("The %d selected notes are removed from this device and the deletions are queued for the next sync. Attachments used only by them are deleted too. There is no trash, so this cannot be undone.", a.bulkDeleteCount),
 			"Delete notes")
 		switch {
 		case choice == 1:
@@ -633,7 +646,7 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 	if !st.Enabled {
 		w, _ := c.MeasureText(0, ui.Span{Text: setupLabel, Size: t.FontSize})
 		reserve = w + 18
-	} else if notice.Err {
+	} else if st.Err != "" && !(st.Running || st.Pending) {
 		w, _ := c.MeasureText(0, ui.Span{Text: "Details…", Size: t.FontSize})
 		reserve = w + 18
 		if st.Kind != syncFailureAuth && st.Kind != syncFailureTarget {
@@ -672,7 +685,7 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 			}
 			return
 		}
-		if notice.Err {
+		if st.Err != "" && !(st.Running || st.Pending) {
 			if footerAction(c, "Details…", "Show sync error and recovery instructions").Clicked() {
 				a.syncDetailsOpen = true
 			}
@@ -1446,7 +1459,19 @@ func (a *nativeApp) notesPane(c *ui.Context, t *ui.Theme) {
 	} else {
 		pane.Grow(1)
 	}
+	if files := pane.DroppedFiles(); len(files) > 0 {
+		a.attachDroppedFiles(files)
+	}
+	dropOver := pane.FileDragOver()
+	if dropOver {
+		pane.Border(2, routeBlue)
+	}
 	pane.Children(func() {
+		if dropOver {
+			ui.Row(c).Padding(space1, space3).Children(func() {
+				ui.Text(c, "Drop files to attach to the open note").FontSize(sizeSmall).TextColor(routeBlue)
+			})
+		}
 		ui.Row(c).Padding(space1, space3, space1, space3).Gap(space2).AlignItems(ui.Center).Children(func() {
 			a.historyButtons(c)
 			name, scoped := a.searchScopeName()
