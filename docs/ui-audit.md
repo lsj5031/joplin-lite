@@ -385,9 +385,11 @@ The harness changed with the code:
   `wasOpen` guard); that scrim took the pointer from the whole window. Fixing
   it is why the hover findings fell.
 
-Counts: E 7648 → 7630, W 3620 → 3580, I 292 → 292, unmeasured 0. The drop is
-real: 12 hover findings and 40 warnings left with the scrim, and no rule was
-removed. The one rule added, `state/confirm-outside`, reports 0 findings.
+Counts: E 7648 → 7638, W 3620 → 3580, I 292 → 292, unmeasured 0. The states
+group alone took E to 7630 (the scrim's 12 hover findings and 40 warnings
+left); the cuts moved the live walk's twelve probed controls, so the total
+came back up by 8 with no new rule failing. Nothing was removed except the
+`c.Checked` skip, and `state/confirm-outside` is new: it reports 0 findings.
 
 Screen wording: "Find in Note" lost its second title, the clipper helper lost
 its token clause, and the palette subtitles name a notebook. No other sentence

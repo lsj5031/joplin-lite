@@ -39,3 +39,7 @@ Thumbs.db
 
 # Local release packages (built by shell/package-windows.sh).
 /dist/
+
+# Desktop build output: a plain `go build` in shell/ drops the binary here.
+/shell/shell
+/shell/shell.exe
