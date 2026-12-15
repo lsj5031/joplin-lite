@@ -227,6 +227,37 @@ func TestSearchPagesByOffsetAndStopsAtCap(t *testing.T) {
 
 // An exclusion of a CJK word too short for trigrams is still enforced: the
 // whole query falls back to the scan, rather than dropping the NOT.
+
+// A body match inside Markdown renders as its words, not raw syntax, and a
+// passage that starts or ends mid-word drops the broken token and says so.
+func TestSearchSnippetCleansMarkdownAndCutWords(t *testing.T) {
+	db := testDB(t)
+	body := strings.Repeat("filler text here ", 40) +
+		"![Watercolour study](:/aaa0000bb11cccdddeeeeffff00001111)\n\n" +
+		"They walked over the water. We wrote down what we saw."
+	searchTestNote(t, db, "rich", "", "Weekly", body, 100)
+
+	notes, _, _, err := db.ListNoteSummaries(NoteQuery{Query: "water", WithMatchSnippet: true}, 10, "")
+	if err != nil || len(notes) != 1 {
+		t.Fatalf("got %d notes, %v", len(notes), err)
+	}
+	snippet := notes[0].MatchSnippet
+	for _, bad := range []string{"![", "](", ":/", "\n", "  "} {
+		if strings.Contains(snippet, bad) {
+			t.Errorf("snippet %q leaks %q", snippet, bad)
+		}
+	}
+	if len([]rune(snippet)) > 96 || !strings.Contains(snippet, "water") {
+		t.Fatalf("snippet = %q (%d runes)", snippet, len([]rune(snippet)))
+	}
+	if !strings.HasPrefix(snippet, "…") || !strings.HasSuffix(snippet, "…") {
+		t.Errorf("cut passage %q should be elided at both ends", snippet)
+	}
+	if strings.Contains(snippet, "…ed ") || strings.Contains(snippet, "w…") {
+		t.Errorf("passage %q kept a cut word", snippet)
+	}
+}
+
 func TestSearchShortCJKExclusionIsEnforced(t *testing.T) {
 	db := testDB(t)
 	searchTestNote(t, db, "keep", "", "周记", "今天写了中文笔记。", 100)

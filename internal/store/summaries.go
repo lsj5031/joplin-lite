@@ -3,8 +3,10 @@ package store
 import (
 	"encoding/base64"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/lsj5031/joplin-lite/internal/models"
 )
@@ -365,9 +367,10 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 		); err != nil {
 			return nil, false, "", err
 		}
+		rawExcerpt := s.Excerpt
 		s.Excerpt = noteExcerpt(s.Excerpt)
 		if s.MatchSnippet != "" {
-			s.MatchSnippet = strings.Join(strings.Fields(s.MatchSnippet), " ")
+			s.MatchSnippet = noteSnippet(s.MatchSnippet, rawExcerpt)
 		}
 		if tagIDs != "" {
 			s.TagIDs = strings.Split(tagIDs, ",")
@@ -413,6 +416,113 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 // The fast path does not allocate: most bodies are already one short line,
 // and this runs once per list row on every page (the benchmark in
 // summaries_bench_test.go tracks it).
+
+var (
+	snippetImage  = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)?`)
+	snippetLink   = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)?`)
+	snippetTag    = regexp.MustCompile(`</?[a-zA-Z][^>]*>`)
+	snippetBold   = regexp.MustCompile(`\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~`)
+	snippetItalic = regexp.MustCompile(`\*([^*\s][^*]*?)\*`)
+	snippetHead   = regexp.MustCompile(`(^| )#{1,6} +`)
+	snippetQuote  = regexp.MustCompile(`(^| )>+ +`)
+	snippetTask   = regexp.MustCompile(`\[[ xX]\] `)
+	snippetBullet = regexp.MustCompile(`^([-*+]|\d+\.) +`)
+)
+
+// noteSnippet turns the raw 96-character window SQL returns around a search
+// match into a clean one-line passage: Markdown syntax is rendered down to
+// its text, a word cut at either edge is dropped, and an ellipsis marks a
+// passage that continues outside the window.
+func noteSnippet(raw, bodyPrefix string) string {
+	raw = strings.TrimRight(raw, "\r\n")
+	if strings.TrimSpace(raw) == "" {
+		return ""
+	}
+	startsAtStart := strings.HasPrefix(bodyPrefix, raw)
+	truncatedEnd := len([]rune(bodyPrefix)) > len([]rune(raw))
+	truncatedStart := !startsAtStart
+	s := raw
+	if truncatedStart {
+		s = trimPartialEdgeToken(s, true)
+	}
+	if truncatedEnd {
+		s = trimPartialEdgeToken(s, false)
+	}
+	s = snippetImage.ReplaceAllString(s, "$1")
+	s = snippetLink.ReplaceAllString(s, "$1")
+	s = snippetTag.ReplaceAllString(s, "")
+	s = snippetBold.ReplaceAllStringFunc(s, func(m string) string {
+		return strings.Trim(m, "*_~")
+	})
+	s = snippetItalic.ReplaceAllStringFunc(s, func(m string) string {
+		return strings.Trim(m, "*")
+	})
+	s = strings.ReplaceAll(s, "`", "")
+	s = snippetHead.ReplaceAllString(s, "$1")
+	s = snippetQuote.ReplaceAllString(s, "$1")
+	s = snippetTask.ReplaceAllString(s, "")
+	s = strings.Join(strings.Fields(s), " ")
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	s = snippetBullet.ReplaceAllString(s, "")
+	if truncatedStart {
+		s = "…" + s
+	}
+	if truncatedEnd && !strings.HasSuffix(s, "…") {
+		s += "…"
+	}
+	return truncateRunes(s, 96)
+}
+
+// trimPartialEdgeToken removes the first token when a snippet starts inside a
+// word, or the last token when it ends inside one. Only short tokens with a
+// space beside them are touched, so CJK passages without spaces stay whole.
+func trimPartialEdgeToken(s string, start bool) string {
+	if start {
+		s = strings.TrimLeftFunc(s, unicode.IsSpace)
+		if s == "" || !unicode.IsLetter(rune(s[0])) && !unicode.IsDigit(rune(s[0])) {
+			return s
+		}
+		i := strings.IndexFunc(s, unicode.IsSpace)
+		if i <= 0 || i > 16 {
+			return s
+		}
+		if !unicode.IsLetter(rune(s[i-1])) && !unicode.IsDigit(rune(s[i-1])) {
+			return s
+		}
+		return s[i:]
+	}
+	s = strings.TrimRightFunc(s, unicode.IsSpace)
+	if s == "" {
+		return s
+	}
+	last := s[len(s)-1]
+	if !unicode.IsLetter(rune(last)) && !unicode.IsDigit(rune(last)) {
+		return s
+	}
+	i := strings.LastIndexFunc(s, unicode.IsSpace)
+	if i < 0 || len([]rune(s[i+1:])) > 16 {
+		return s
+	}
+	return s[:i]
+}
+
+func truncateRunes(s string, max int) string {
+	if len([]rune(s)) <= max {
+		return s
+	}
+	r := []rune(s)
+	if max < 2 {
+		return string(r[:max])
+	}
+	if r[max-1] == '…' {
+		return string(r[:max])
+	}
+	return string(r[:max-1]) + "…"
+}
+
 func noteExcerpt(body string) string {
 	body = strings.TrimSpace(body)
 	if i := strings.IndexAny(body, "\r\n"); i >= 0 {

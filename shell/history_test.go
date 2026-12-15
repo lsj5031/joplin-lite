@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -225,5 +226,18 @@ func TestHistoryStampNamesRecentDays(t *testing.T) {
 	older := today.AddDate(0, 0, -3)
 	if got, want := historyStamp(older.UnixMilli()), noteDate(older.UnixMilli())+" 14:32"; got != want {
 		t.Fatalf("older = %q, want %q", got, want)
+	}
+}
+
+// historyPreview renders Markdown down to the words in the list row, including
+// headings that start a later line of the snapshot.
+func TestHistoryPreviewStripsMarkdown(t *testing.T) {
+	h := &models.NoteHistory{Preview: "An earlier version of the note.\n\n## Before the beta\n\nSee [the notes](docs/x.md) and **bold** text."}
+	got := historyPreview(h)
+	if strings.Contains(got, "##") || strings.Contains(got, "](") || strings.Contains(got, "**") {
+		t.Fatalf("history preview leaks Markdown: %q", got)
+	}
+	if !strings.Contains(got, "An earlier version") || !strings.Contains(got, "Before the beta") {
+		t.Fatalf("history preview = %q", got)
 	}
 }

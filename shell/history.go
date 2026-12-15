@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -39,9 +40,26 @@ func historyTitle(h *models.NoteHistory) string {
 	return "Untitled"
 }
 
-// historyPreview is the snapshot's one-line body preview.
+var (
+	historyImage = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)?`)
+	historyLink  = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)?`)
+	historyMark  = regexp.MustCompile(`\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|\*([^*\s][^*]*?)\*`)
+	historyHead  = regexp.MustCompile(`(^| )#{1,6} +`)
+	historyQuote = regexp.MustCompile(`(^| )>+ +`)
+)
+
+// historyPreview is the snapshot's one-line body preview, with Markdown
+// markers rendered down to the words a reader would see.
 func historyPreview(h *models.NoteHistory) string {
-	text := strings.TrimSpace(strings.ReplaceAll(h.Preview, "\n", " "))
+	text := strings.ReplaceAll(h.Preview, "\r\n", " ")
+	text = historyImage.ReplaceAllString(text, "$1")
+	text = historyLink.ReplaceAllString(text, "$1")
+	text = historyMark.ReplaceAllStringFunc(text, func(m string) string { return strings.Trim(m, "*_~") })
+	text = strings.ReplaceAll(text, "`", "")
+	text = strings.Join(strings.Fields(strings.ReplaceAll(text, "\n", " ")), " ")
+	text = historyHead.ReplaceAllString(text, "$1")
+	text = historyQuote.ReplaceAllString(text, "$1")
+	text = strings.TrimSpace(text)
 	if text == "" {
 		return "(Empty note)"
 	}
@@ -357,8 +375,8 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 						body = "(Empty note)"
 					}
 					ui.Scroll(c.Key("history-body")).MaxHeight(220).Children(func() {
-						ui.Text(c, body).Font(fontMono).FontSize(sizeMonoSm).FixedLineHeight(gridLineHeight(sizeMonoSm)).
-							TextColor(inkSoft).Selectable()
+						ui.Text(c, body).Font(fontSans).FontSize(sizeUI).FixedLineHeight(gridLineHeight(sizeUI)).
+							TextColor(inkNavy).Selectable()
 					})
 				})
 			})
