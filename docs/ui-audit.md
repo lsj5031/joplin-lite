@@ -1980,3 +1980,157 @@ the expected Content-Type and SHA-256 matching the local files:
 - `demo.webm` 946,428 B `video/webm`
 
 Code and media commits: `3d88fea`, `4996ada`.
+
+## Round 9 — shared note-list inset, meta pills and one menu recipe (2026-12-16)
+
+Round 9 turned the six look-pass findings into shared recipes: one boundary per
+surface in Settings and cards, one left inset for the note-list pane, one meta
+pill recipe aligned with the note title, and one popup-menu recipe for every
+app-drawn menu including context menus.
+
+### 1. One boundary per surface
+
+`wellCard` is now a border-only hairline card with no tonal fill, so a card no
+longer adds both a border and a fill behind its contents. The segmented control
+track and the selected pill use fills only and no borders. The settings
+Appearance card now has one boundary (its card hairline), the track has none,
+and the selected `Light` / `Dark` pill has none; selection reads through its
+fill and bold label. Focus rings, light and dark themes, text fields, drop-down
+boundaries and buttons keep their single control boundary. The sweep covered
+the shared card/control recipes, dialog chrome and field rows; no other
+nested card-plus-control border stack was found.
+
+Deliberate exception: decorative section card hairlines remain; they are the
+one boundary for that surface, and removing them would lose the settings card
+grouping.
+
+### 2. Note-list inset
+
+`noteListInset = space3` (12 DIP) is now one shared left and right inset for
+the search field, the notebook header row, the list rows and their pills/hover
+fills, and the footer (`Local only` and `Set up sync`). The row controls keep
+their boxes aligned on the shared inset; the row text/icon ink stays inset
+inside its own button/pill. This is deliberate: the clickable row/pill box is
+the aligned box, while ink is padded inside it like the rest of the list.
+The shortcut badge stays inside the search field, and the 900×600 narrow
+window keeps the inset without clipping.
+
+### 3. Editor meta bar
+
+The editor meta bar uses one 28-DIP `metaPill` recipe: `Pad 4/8`, radius 6,
+gap 4, no border, `paperSunken` fill. The notebook chip, the timestamp, `Edit`
+and the overflow `…` button use the same geometry and fill. The timestamp is
+a non-interactive pill (`metaPillText`) so it reads as separate from the
+buttons without pretending to be clickable. The active to-do state uses the
+selection fill. The bar's left content starts on the same left edge as the
+note title and body; long notebook names truncate inside the chip, tags stay
+in their own pill, and dark mode and narrow windows use the same recipe.
+
+### 4–6. One shared menu recipe
+
+The menu spacing and typography recipe now lives in shared constants and
+styles in `shell/design.go`, and `SetMenuPresentation(ui.PopoverMenus)` is
+enabled. The MyGO patch `shell/patches/mygo-r9-menu-recipe.patch` adds
+`MenuBorder` and `MenuShadow` theme fields and draws panels with pad 8, gap 4,
+radius 9; rows with minimum height 36, pad 8/12, radius 6, gap 8; a quiet
+`SurfaceHover` highlight; separators with no extra margin; and the adjusted
+submenu offset. The recipe applies to the sort menu, the note-list header
+menu, the note `…` menu, saved-search menus, the sync-target picker, the
+command palette, dialogs, and all app-drawn context menus (including the new
+`note-context-menu` uicheck state). Plain app menu rows keep the default
+button role; an earlier `RoleMenuItem` change was removed because it broke
+the live note-menu probe. The sort menu's `Sort by` header now has its own
+inset and gap, rows have horizontal inset and breathing room, and a divider
+separates the selected sort from the rest.
+
+### Rules and tests
+
+- Added E rules in `shell/uicheck_rules_ae.go` and registered them in
+  `shell/uicheck_types.go`: `align/note-list-inset` (search field, header,
+  rows/pills and footer share the inset on both edges),
+  `align/editor-meta-bar` (pill geometry and title/body left alignment), and
+  `space/menu-spacing` (menu panel padding, header gap, row height/inset,
+  row gap, separators).
+- `ruleMenuSpacing` also recognizes keyless toolkit-drawn menus by panel and
+  row shape, so context menus and the sync picker are covered; separator
+  detection handles keyless drawn separators. Synthetic drift and drawn-menu
+  tests live in `shell/uicheck_rules_test.go`.
+- Added the `note-context-menu` state in `shell/uicheck_test.go`. No separate
+  sort-menu state was added because at 900×600 its floating shadow reaches
+  9 px past the window edge; that is existing popover placement, unrelated to
+  this look pass.
+
+### Deliberate exceptions
+
+- The shared note-list inset aligns control and pill boxes, not the text/icon
+  ink inside list rows; ink stays inset inside its button/pill.
+- The segmented control has no track border and stays readable through the
+  selected pill fill and bold label.
+- The meta-bar timestamp is a non-interactive pill, not a button.
+- Decorative section card hairlines remain as the one boundary of those
+  surfaces.
+- The system menu bar and Dock stay system-rendered; app menus follow the
+  shared recipe.
+- The sort-menu uicheck state is not added because of the pre-existing 900×600
+  popover shadow overflow; the spacing rule still measures the popup itself.
+
+### Verification
+
+- Root tests `GOTOOLCHAIN=go1.27.3 go test ./...` — exit 0.
+- Shell tests `cd shell && CGO_ENABLED=0 GOTOOLCHAIN=go1.27.3 go test ./...` —
+  exit 0.
+- `GOTOOLCHAIN=go1.27.3 bash shell/uicheck.sh` — exit 0,
+  `E=0 W=0 I=0 unmeasured=0 trees=198` (33 states × 3 sizes × 2 themes).
+- `bash shell/build.sh` and `bash shell/bundle.sh` — exit 0; bundle
+  `SOURCE.txt` points at `47c57a0a0b8a4792565f2bda159bbbfbde8c7393`.
+- Real-window checks covered Settings Appearance, the note-list header and
+  search inset, the editor meta bar, the note `…` menu and sort menu,
+  context menus, the command palette, and normal and narrow windows.
+
+### Homepage media from the fixed build
+
+All six files were re-shot from the final bundle in a real 1280-wide window
+at (0, 33), light theme, real macOS traffic lights, fresh sample notebook with
+real Markdown preview and two-entry note history. Stills were captured from
+the real 1280×754 outer window (2560×1508 at 2×) and resized to 1600×943;
+the poster was captured from the 1280×800 window (2560×1600 at 2×) and resized
+to 1600×1000 to keep the 16:10 video frame. The demo was recorded window-only
+(`screencapture -x -o -v -V63 -l`) and encoded from the first 59.000 s at
+1280×800, 30 fps, yuv420p, no audio.
+
+| File | Dimensions | Format / frames / duration | Bytes | SHA-256 |
+| --- | --- | --- | ---: | --- |
+| `site/img/workspace.webp` | 1600×943 | WebP VP8 | 40,526 | `add840fb0378913cf5f1bff62f1016b78d72d6449b190e141748643a3376459d` |
+| `site/img/getting-started.webp` | 1600×943 | WebP VP8 | 41,200 | `6e591fa05ae348a4afeb7cdc2adb82db5a9a20dedef9cd88423f7cfb1bcdcb90` |
+| `site/img/note-history.webp` | 1600×943 | WebP VP8 | 52,370 | `b505ef713c9ddc5880c361a40175f1a27a5cf4bb918a968771f1d5a8b73a2364` |
+| `site/img/demo-poster.webp` | 1600×1000 | WebP VP8 | 27,348 | `9c8a1418657917da13e2cbd3ebae30fa2b997f0ff4f3e2d9026a7bbbb3ae753d` |
+| `site/demo.mp4` | 1280×800 | H.264 High, 30/1 fps, 1770 frames, 59.000000 s, yuv420p, no audio | 562,050 | `0ff141cd06092318a442feced737c8e7cef815effca3a4216b1a8504af335152` |
+| `site/demo.webm` | 1280×800 | VP9 Profile 0, 30/1 fps, 1770 decoded frames, 59.000000 s, yuv420p, no audio | 697,150 | `5ea13c10686fe29fa631ef3d12ed1a16b98e3543209fddbecef3cf2cc1afd9d9` |
+
+Encoded checks: `ffprobe -count_frames` reports 1770 decoded frames for both
+videos; MP4 `nb_frames=1770`, both container durations are 59.000000 s, each
+has one video stream and no audio. `signalstats` gives YAVG 210.407–227.846
+(MP4) and 210.484–227.850 (WebM), YDIF max 18.0442/18.062, so there are no
+blank frames. The demo shows the real interactions in order: Getting started,
+new `Sunday plans` note written and previewed, search for `waterfront`,
+Settings Appearance (borderless segmented control), and return to the
+`Sunday plans` note; the final frames hold that clean state. The stills show
+the shared inset, meta pills and menu-ready build with no overlay or debug
+chrome.
+
+Live Pages check: the first media push run `49645717660` on `96f3a05`
+succeeded, and the poster-aspect correction run `49646007091` on `b37892a`
+succeeded. `https://lsj5031.github.io/joplin-lite/` returned HTTP 200 with the
+version label `v0.8.0` twice (no version or tag change); all six files
+returned HTTP 200 with the expected Content-Type, dimensions and SHA-256
+matching the local files:
+
+- `img/workspace.webp` 40,526 B 1600×943 `image/webp`
+- `img/getting-started.webp` 41,200 B 1600×943 `image/webp`
+- `img/note-history.webp` 52,370 B 1600×943 `image/webp`
+- `img/demo-poster.webp` 27,348 B 1600×1000 `image/webp`
+- `demo.mp4` 562,050 B `video/mp4`
+- `demo.webm` 697,150 B `video/webm`
+
+Code and media commits: `47c57a0`, `96f3a05`, `b37892a`. No release, tag or
+version bump.
