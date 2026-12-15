@@ -49,6 +49,9 @@ const (
 	// attachmentRowFence marks the block a file row draws; its body is the
 	// reference, so the row knows which resource Open and Save as act on.
 	attachmentRowFence = "joplin-att"
+	// attachmentPDFFence marks the block a PDF attachment draws: its page,
+	// with the page controls directly under it.
+	attachmentPDFFence = "joplin-pdf"
 )
 
 // attachmentMarkdownExtensions render through the note's own Markdown view.
@@ -97,7 +100,7 @@ func (a *nativeApp) previewAttachment(id string) attachmentPreview {
 		return attachmentPreview{}
 	}
 	if isPDFResource(r) {
-		return attachmentPreview{kind: attachmentPDF}
+		return attachmentPreview{kind: attachmentPDF, title: attachmentTitle(r)}
 	}
 	// Raster and vector images keep their existing path: decoded inline when
 	// the note shows them as an image, a plain link when it links to one.
@@ -296,6 +299,9 @@ func nthNewline(s string, n int) int {
 func attachmentBlock(ref string, a attachmentPreview) string {
 	if a.kind == attachmentRow {
 		return attachmentRowBlock(ref)
+	}
+	if a.kind == attachmentPDF {
+		return "\n```" + attachmentPDFFence + "\n" + ref + "\n```\n"
 	}
 	info := a.lang
 	if a.kind == attachmentMarkdown {

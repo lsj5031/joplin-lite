@@ -52,7 +52,7 @@ func TestPreviewSourceShowsPDFLinkAsPage(t *testing.T) {
 	body := "Reading\n\n[Field guide](:/" + id + ")\n\nDone"
 	pdf := map[string]bool{id: true}
 	src, _ := previewSource(parser.New(parser.Default), body, pdfAttachments(pdf))
-	want := "Reading\n\n[![Field guide](:/" + id + ")](:/" + id + ")\n\nDone"
+	want := "Reading\n\n```joplin-pdf\n:/" + id + "\nField guide\n```\n\nDone"
 	if src != want {
 		t.Fatalf("preview source = %q, want %q", src, want)
 	}

@@ -23,7 +23,15 @@ type MarkdownImportResult struct {
 
 // Summary is the one-line result the UI shows.
 func (r *MarkdownImportResult) Summary() string {
-	return fmt.Sprintf("Imported %d notes into %d notebooks, skipped %d.", r.Notes, r.Folders, r.Skipped)
+	return fmt.Sprintf("Imported %d %s into %d %s, skipped %d.",
+		r.Notes, countWord(r.Notes, "note"), r.Folders, countWord(r.Folders, "notebook"), r.Skipped)
+}
+
+func countWord(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
 }
 
 // ImportMarkdownFolder reads a folder of Markdown files into notebooks: the

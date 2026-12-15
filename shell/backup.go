@@ -59,8 +59,9 @@ func (a *nativeApp) exportAll() {
 			a.finishBackup("", "Could not export: "+err.Error())
 			return
 		}
-		note := fmt.Sprintf("Exported %d notes, %d notebooks and %d attachments to %s",
-			stats.Notes, stats.Folders, stats.Resources, filepath.Base(path))
+		note := fmt.Sprintf("Exported %d %s, %d %s and %d %s to %s",
+			stats.Notes, plural(stats.Notes, "note"), stats.Folders, plural(stats.Folders, "notebook"),
+			stats.Resources, plural(stats.Resources, "attachment"), filepath.Base(path))
 		if len(stats.Warnings) > 0 {
 			note += fmt.Sprintf(" (%d warnings)", len(stats.Warnings))
 		}
@@ -124,8 +125,9 @@ func (a *nativeApp) startImport() {
 			if err != nil {
 				a.backupErr = "Could not import: " + err.Error()
 			} else {
-				a.backupNotice = fmt.Sprintf("Imported %d notes, %d notebooks and %d attachments",
-					result.Notes, result.Folders, result.Resources)
+				a.backupNotice = fmt.Sprintf("Imported %d %s, %d %s and %d %s",
+					result.Notes, plural(result.Notes, "note"), result.Folders, plural(result.Folders, "notebook"),
+					result.Resources, plural(result.Resources, "attachment"))
 				if len(result.Warnings) > 0 {
 					a.backupNotice += fmt.Sprintf(" (%d warnings)", len(result.Warnings))
 				}
@@ -241,8 +243,9 @@ func (a *nativeApp) backupDialogs(c *ui.Context, t *ui.Theme) {
 		return
 	}
 	p := a.importPlan
-	message := fmt.Sprintf("%d notes, %d notebooks and %d attachments from \"%s\".\n\nEvery item gets a new id, so nothing is overwritten; importing the same archive twice adds a second copy.",
-		p.Notes, p.Folders, p.Resources, filepath.Base(a.importPath))
+	message := fmt.Sprintf("%d %s, %d %s and %d %s from \"%s\".\n\nEvery item gets a new id, so nothing is overwritten; importing the same archive twice adds a second copy.",
+		p.Notes, plural(p.Notes, "note"), p.Folders, plural(p.Folders, "notebook"),
+		p.Resources, plural(p.Resources, "attachment"), filepath.Base(a.importPath))
 	if a.confirmDialog(c, "confirm:import", actionTheme, &a.confirmImport, "Import archive?", message, "Import") == 1 {
 		a.startImport()
 	} else if !a.confirmImport {

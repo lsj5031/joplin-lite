@@ -135,6 +135,12 @@ type nativeApp struct {
 	railScroll   ui.ScrollState
 	listMeasured bool
 	railMeasured bool
+	// settingsScroll and shortcutsScroll tell the modal scroll panes
+	// whether their content continues below the bottom edge.
+	settingsScroll    ui.ScrollState
+	shortcutsScroll   ui.ScrollState
+	settingsMeasured  bool
+	shortcutsMeasured bool
 	// pendingToasts are handed to the window on the next frame: a move happens
 	// in an event handler, where the context is out of reach. It is a queue so
 	// a second toast never clobbers one a just-finished action queued.
@@ -354,7 +360,6 @@ type nativeApp struct {
 	pdf             pdfRenderer
 	loadImagePage   func(string, int) (ui.ImageSource, error)
 	pdfPages        map[string]int // image reference → selected zero-based page in this note
-	previewImages   []previewImage
 	pdfRevision     int
 	mdTheme         *markdown.Theme
 	mdThemeDark     bool
@@ -1552,7 +1557,7 @@ func (a *nativeApp) notebookDialogs(c *ui.Context, t *ui.Theme) {
 		name, count = "“"+nb.Title+"”", nb.NoteCount
 	}
 	if a.confirmDialog(c, "delete-notebook", dangerTheme, &a.confirmDeleteNotebook, "Delete "+name+"?",
-		fmt.Sprintf("This deletes the notebook and %d note(s) on this device, and queues the deletions for sync.", count),
+		fmt.Sprintf("This deletes the notebook and its %d %s on this device, and queues the deletions for sync.", count, plural(count, "note")),
 		"Delete notebook") == 1 {
 		a.deleteNotebook()
 	}
@@ -1691,7 +1696,7 @@ func conflictDiffSummary(conflictBody, origBody string) string {
 	if strings.TrimSpace(origBody) == "" {
 		ol = 0
 	}
-	return fmt.Sprintf("Conflict: %d words (%d lines)  ·  Original: %d words (%d lines)", cw, cl, ow, ol)
+	return fmt.Sprintf("Conflict: %d %s (%d %s)  ·  Original: %d %s (%d %s)", cw, plural(cw, "word"), cl, plural(cl, "line"), ow, plural(ow, "word"), ol, plural(ol, "line"))
 }
 
 // keepOriginalVersion discards the conflict copy and keeps the original note.
@@ -2585,181 +2590,187 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		// error line and the actions: the dialog caps its own height, and this
 		// scroll gives up height first, so a short window scrolls its fields
 		// rather than squeezing a card's helper line past the card's edge.
-		ui.Scroll(c.Key("settings-fields")).Width(480).Shrink(1).Children(func() {
-			ui.Column(c).Gap(space2).Shrink(0).Children(func() {
-				// Group 1: Appearance, with each track named above it.
-				settingsCard(c, space2, func() {
-					ui.Text(c, "Appearance").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
-					appearancePick := 0
-					if a.settings.Dark {
-						appearancePick = 1
-					}
-					if segmentedControl(c, "Theme", &appearancePick, "Light", "Dark") {
-						a.settings.Dark = appearancePick == 1
-						a.dark = a.settings.Dark
-					}
+		ui.Column(c).Shrink(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("settings-fields")).TrackScroll(&a.settingsScroll).Width(480).Shrink(1).MinHeight(0).Children(func() {
+				ui.Column(c).Gap(space2).Shrink(0).Children(func() {
+					// Group 1: Appearance, with each track named above it.
+					settingsCard(c, space2, func() {
+						ui.Text(c, "Appearance").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
+						appearancePick := 0
+						if a.settings.Dark {
+							appearancePick = 1
+						}
+						if segmentedControl(c, "Theme", &appearancePick, "Light", "Dark") {
+							a.settings.Dark = appearancePick == 1
+							a.dark = a.settings.Dark
+						}
 
-				})
-
-				// Group 2: Synchronization on its own, so its target is not read
-				// as a third appearance choice.
-				syncCard := settingsCard(c, space2, func() {
-					// The switch shares the heading's line and sits above every
-					// field it reveals, so a password typed below is never covered
-					// by the hand that typed it.
-					ui.Row(c).Width(settingsCardContent).AlignItems(ui.Center).
-						Justify(ui.SpaceBetween).Children(func() {
-						ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
-						ui.Checkbox(c, &a.settingsReveal, "Show passwords")
 					})
-					label(c, "Sync target")
 
-					a.syncTargetPicker(c)
+					// Group 2: Synchronization on its own, so its target is not read
+					// as a third appearance choice.
+					syncCard := settingsCard(c, space2, func() {
+						// The switch shares the heading's line and sits above every
+						// field it reveals, so a password typed below is never covered
+						// by the hand that typed it.
+						ui.Row(c).Width(settingsCardContent).AlignItems(ui.Center).
+							Justify(ui.SpaceBetween).Children(func() {
+							ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
+							ui.Checkbox(c, &a.settingsReveal, "Show passwords")
+						})
+						label(c, "Sync target")
 
-					switch a.settings.Target {
-					case targetFolder:
-						ui.Text(c, "Sync folder").FontSize(scaledText(c, 12)).Bold()
-						ui.TextInput(c.Key("settings-folder"), &a.settings.LocalDir).
-							Placeholder("Folder Joplin's File system target uses").
-							Label("Sync folder path").Width(454)
-					case targetServer:
-						ui.Text(c, "Server URL").FontSize(scaledText(c, 12)).Bold()
-						ui.TextInput(c.Key("settings-url"), &a.settings.ServerURL).
-							Placeholder("https://sync.example.com").
-							Label("Joplin Server URL").Width(454)
-						ui.Text(c, "Email").FontSize(scaledText(c, 12)).Bold()
-						ui.TextInput(c.Key("settings-user"), &a.settings.Username).
-							Label("Server account email").Width(454)
-						ui.Text(c, "Password").FontSize(scaledText(c, 12)).Bold()
-						password := ui.TextInput(c.Key("settings-pass"), &a.settings.Password).
-							Label("Server account password").Width(454)
-						if !a.settingsReveal {
-							password.Password()
-						}
-					case targetWebDAV, targetNextcloud:
-						name := targetLabel(a.settings.Target)
-						ui.Text(c, "Folder URL").FontSize(scaledText(c, 12)).Bold()
-						davURL := ui.TextInput(c.Key("settings-webdav-url"), &a.settings.WebDAVURL).
-							Label(name + " folder URL").Width(454)
-						if a.settings.Target == targetNextcloud {
-							davURL.Placeholder("https://cloud.example.com/remote.php/dav/files/you/Joplin")
-						} else {
-							davURL.Placeholder("https://dav.example.com/Joplin")
-						}
-						ui.Text(c, "Username").FontSize(scaledText(c, 12)).Bold()
-						ui.TextInput(c.Key("settings-webdav-user"), &a.settings.WebDAVUsername).
-							Label(name + " username").Width(454)
-						ui.Text(c, "Password").FontSize(scaledText(c, 12)).Bold()
-						password := ui.TextInput(c.Key("settings-webdav-pass"), &a.settings.WebDAVPassword).
-							Label(name + " password").Width(454)
-						if !a.settingsReveal {
-							password.Password()
-						}
-						if a.settings.Target == targetNextcloud {
-							ui.Text(c, "An app password from Nextcloud ▸ Settings ▸ Security is the one to use here.").
+						a.syncTargetPicker(c)
+
+						switch a.settings.Target {
+						case targetFolder:
+							ui.Text(c, "Sync folder").FontSize(scaledText(c, 12)).Bold()
+							ui.TextInput(c.Key("settings-folder"), &a.settings.LocalDir).
+								Placeholder("Folder Joplin's File system target uses").
+								Label("Sync folder path").Width(454)
+						case targetServer:
+							ui.Text(c, "Server URL").FontSize(scaledText(c, 12)).Bold()
+							ui.TextInput(c.Key("settings-url"), &a.settings.ServerURL).
+								Placeholder("https://sync.example.com").
+								Label("Joplin Server URL").Width(454)
+							ui.Text(c, "Email").FontSize(scaledText(c, 12)).Bold()
+							ui.TextInput(c.Key("settings-user"), &a.settings.Username).
+								Label("Server account email").Width(454)
+							ui.Text(c, "Password").FontSize(scaledText(c, 12)).Bold()
+							password := ui.TextInput(c.Key("settings-pass"), &a.settings.Password).
+								Label("Server account password").Width(454)
+							if !a.settingsReveal {
+								password.Password()
+							}
+						case targetWebDAV, targetNextcloud:
+							name := targetLabel(a.settings.Target)
+							ui.Text(c, "Folder URL").FontSize(scaledText(c, 12)).Bold()
+							davURL := ui.TextInput(c.Key("settings-webdav-url"), &a.settings.WebDAVURL).
+								Label(name + " folder URL").Width(454)
+							if a.settings.Target == targetNextcloud {
+								davURL.Placeholder("https://cloud.example.com/remote.php/dav/files/you/Joplin")
+							} else {
+								davURL.Placeholder("https://dav.example.com/Joplin")
+							}
+							ui.Text(c, "Username").FontSize(scaledText(c, 12)).Bold()
+							ui.TextInput(c.Key("settings-webdav-user"), &a.settings.WebDAVUsername).
+								Label(name + " username").Width(454)
+							ui.Text(c, "Password").FontSize(scaledText(c, 12)).Bold()
+							password := ui.TextInput(c.Key("settings-webdav-pass"), &a.settings.WebDAVPassword).
+								Label(name + " password").Width(454)
+							if !a.settingsReveal {
+								password.Password()
+							}
+							if a.settings.Target == targetNextcloud {
+								ui.Text(c, "An app password from Nextcloud ▸ Settings ▸ Security is the one to use here.").
+									FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+							}
+						case targetDropbox:
+							ui.Text(c, "App key").FontSize(scaledText(c, 12)).Bold()
+							ui.TextInput(c.Key("settings-dropbox-key"), &a.settings.DropboxAppKey).
+								Label("Dropbox app key").Width(454)
+							ui.Text(c, "App secret").FontSize(scaledText(c, 12)).Bold()
+							dropboxSecret := ui.TextInput(c.Key("settings-dropbox-secret"), &a.settings.DropboxAppSecret).
+								Label("Dropbox app secret").Width(454)
+							if !a.settingsReveal {
+								dropboxSecret.Password()
+							}
+							a.dropboxSignIn(c, t)
+						case targetS3:
+							ui.Text(c, "Endpoint").FontSize(scaledText(c, 12)).Bold()
+							ui.TextInput(c.Key("settings-s3-url"), &a.settings.S3URL).
+								Placeholder("https://s3.example.com").
+								Label("S3 endpoint").Width(454)
+							ui.Text(c, "Region").FontSize(scaledText(c, 12)).Bold()
+							ui.TextInput(c.Key("settings-s3-region"), &a.settings.S3Region).
+								Placeholder("us-east-1").
+								Label("S3 region").Width(454)
+							ui.Text(c, "Bucket").FontSize(scaledText(c, 12)).Bold()
+							ui.TextInput(c.Key("settings-s3-bucket"), &a.settings.S3Bucket).
+								Label("S3 bucket").Width(454)
+							ui.Text(c, "Access key").FontSize(scaledText(c, 12)).Bold()
+							ui.TextInput(c.Key("settings-s3-key"), &a.settings.S3AccessKey).
+								Label("S3 access key").Width(454)
+							ui.Text(c, "Secret key").FontSize(scaledText(c, 12)).Bold()
+							s3Secret := ui.TextInput(c.Key("settings-s3-secret"), &a.settings.S3SecretKey).
+								Label("S3 secret key").Width(454)
+							if !a.settingsReveal {
+								s3Secret.Password()
+							}
+							ui.Checkbox(c, &a.settings.S3ForcePathStyle, "Path-style addressing")
+						case targetOff:
+							ui.Text(c, "Notes stay on this device; nothing is sent anywhere.").
 								FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 						}
-					case targetDropbox:
-						ui.Text(c, "App key").FontSize(scaledText(c, 12)).Bold()
-						ui.TextInput(c.Key("settings-dropbox-key"), &a.settings.DropboxAppKey).
-							Label("Dropbox app key").Width(454)
-						ui.Text(c, "App secret").FontSize(scaledText(c, 12)).Bold()
-						dropboxSecret := ui.TextInput(c.Key("settings-dropbox-secret"), &a.settings.DropboxAppSecret).
-							Label("Dropbox app secret").Width(454)
-						if !a.settingsReveal {
-							dropboxSecret.Password()
-						}
-						a.dropboxSignIn(c, t)
-					case targetS3:
-						ui.Text(c, "Endpoint").FontSize(scaledText(c, 12)).Bold()
-						ui.TextInput(c.Key("settings-s3-url"), &a.settings.S3URL).
-							Placeholder("https://s3.example.com").
-							Label("S3 endpoint").Width(454)
-						ui.Text(c, "Region").FontSize(scaledText(c, 12)).Bold()
-						ui.TextInput(c.Key("settings-s3-region"), &a.settings.S3Region).
-							Placeholder("us-east-1").
-							Label("S3 region").Width(454)
-						ui.Text(c, "Bucket").FontSize(scaledText(c, 12)).Bold()
-						ui.TextInput(c.Key("settings-s3-bucket"), &a.settings.S3Bucket).
-							Label("S3 bucket").Width(454)
-						ui.Text(c, "Access key").FontSize(scaledText(c, 12)).Bold()
-						ui.TextInput(c.Key("settings-s3-key"), &a.settings.S3AccessKey).
-							Label("S3 access key").Width(454)
-						ui.Text(c, "Secret key").FontSize(scaledText(c, 12)).Bold()
-						s3Secret := ui.TextInput(c.Key("settings-s3-secret"), &a.settings.S3SecretKey).
-							Label("S3 secret key").Width(454)
-						if !a.settingsReveal {
-							s3Secret.Password()
-						}
-						ui.Checkbox(c, &a.settings.S3ForcePathStyle, "Path-style addressing")
-					case targetOff:
-						ui.Text(c, "Notes stay on this device; nothing is sent anywhere.").
-							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
-					}
-				})
-				// The welcome card's first way in opens Settings here, not at
-				// the top of the form.
-				if a.welcomeSettings {
-					syncCard.ScrollIntoView()
-					a.welcomeSettings = false
-				}
-
-				// Encryption only matters once items leave this device; a local-only
-				// vault should not be asked for a master password.
-				if a.settings.Target != targetOff {
-					settingsCard(c, space1, func() {
-						ui.Text(c, "Master password (E2EE)").FontSize(scaledText(c, 12)).Bold()
-						master := ui.TextInput(c.Key("settings-e2ee"), &a.settings.MasterPassword).
-							Placeholder("Leave empty when E2EE is off").
-							Label("E2EE master password").Width(454)
-						if !a.settingsReveal {
-							master.Password()
-						}
-						ui.Text(c, "Decrypts synced notes on this device. Stored locally in this vault and never sent anywhere.").
-							FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 					})
-				}
+					// The welcome card's first way in opens Settings here, not at
+					// the top of the form.
+					if a.welcomeSettings {
+						syncCard.ScrollIntoView()
+						a.welcomeSettings = false
+					}
 
-				// Group 3: Web Clipper Token
-				settingsCard(c, space1, func() {
-					ui.Text(c, "Clipper token").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
-					settingsFieldRow(c, func() {
-						// One row, as wide as every other field on the page, with the
-						// value grown to fill its inset; Copy and Regenerate wrap under
-						// it. The field stays editable at any length: a long token is
-						// scrolled in place, never frozen or cut to its two ends.
-						size := tokenFontSize(c, t, a.settings.APIToken)
-						width := settingsCardContent
-						changed := ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
-							Label("Clipper API token").Font(fontMono).
-							FontSize(size).Width(width).Changed()
-						if changed {
-							a.settingsCopied = false
-						}
-					}, func() {
-						copyToken := actionButton(c, "Copy").Label("Copy clipper token").
-							Tooltip("Copy the token to the clipboard")
-						copyToken.Disabled(strings.TrimSpace(a.settings.APIToken) == "")
-						if copyToken.Clicked() && a.settings.APIToken != "" {
-							c.Services().WriteClipboard(a.settings.APIToken)
-							a.settingsCopied = true
-						}
-						if actionButton(c, "Regenerate").Tooltip("Replace the token with a fresh one; saving signs out any old token").Clicked() {
-							if token, err := randomToken(); err == nil {
-								a.settings.APIToken = token
-								a.settingsCopied = false
-							} else {
-								a.settingsErr = err.Error()
+					// Encryption only matters once items leave this device; a local-only
+					// vault should not be asked for a master password.
+					if a.settings.Target != targetOff {
+						settingsCard(c, space1, func() {
+							ui.Text(c, "Master password (E2EE)").FontSize(scaledText(c, 12)).Bold()
+							master := ui.TextInput(c.Key("settings-e2ee"), &a.settings.MasterPassword).
+								Placeholder("Leave empty when E2EE is off").
+								Label("E2EE master password").Width(454)
+							if !a.settingsReveal {
+								master.Password()
 							}
-						}
-					})
-					note := "Generated on first run. Copy it into the Joplin Web Clipper."
-					if a.settingsCopied {
-						note = "Copied to the clipboard."
+							ui.Text(c, "Decrypts synced notes on this device. Stored locally in this vault and never sent anywhere.").
+								FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+						})
 					}
-					ui.Text(c, note).FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+
+					// Group 3: Web Clipper Token
+					settingsCard(c, space1, func() {
+						ui.Text(c, "Clipper token").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
+						settingsFieldRow(c, func() {
+							// One row, as wide as every other field on the page, with the
+							// value grown to fill its inset; Copy and Regenerate wrap under
+							// it. The field stays editable at any length: a long token is
+							// scrolled in place, never frozen or cut to its two ends.
+							size := tokenFontSize(c, t, a.settings.APIToken)
+							width := settingsCardContent
+							changed := ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
+								Label("Clipper API token").Font(fontMono).
+								FontSize(size).Width(width).Changed()
+							if changed {
+								a.settingsCopied = false
+							}
+						}, func() {
+							copyToken := actionButton(c, "Copy").Label("Copy clipper token").
+								Tooltip("Copy the token to the clipboard")
+							copyToken.Disabled(strings.TrimSpace(a.settings.APIToken) == "")
+							if copyToken.Clicked() && a.settings.APIToken != "" {
+								c.Services().WriteClipboard(a.settings.APIToken)
+								a.settingsCopied = true
+							}
+							if actionButton(c, "Regenerate").Tooltip("Replace the token with a fresh one; saving signs out any old token").Clicked() {
+								if token, err := randomToken(); err == nil {
+									a.settings.APIToken = token
+									a.settingsCopied = false
+								} else {
+									a.settingsErr = err.Error()
+								}
+							}
+						})
+						note := "Generated on first run. Copy it into the Joplin Web Clipper."
+						if a.settingsCopied {
+							note = "Copied to the clipboard."
+						}
+						ui.Text(c, note).FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+					})
 				})
 			})
+			if !a.settingsMeasured || a.settingsScroll.MaxY > a.settingsScroll.Y+0.5 {
+				listEdgeFade(c, "settings-edge", paperRaised)
+			}
+			a.settingsMeasured = true
 		})
 
 		if a.settingsErr != "" {
@@ -3467,7 +3478,6 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 		a.previewLines = lines
 		a.previewRows = rows
 		a.previewBody = formatMarkdownPreviewWithDoc(a.previewDoc, source)
-		a.previewImages = attachmentImages(a.previewDoc, a.previewBody)
 		pieces := previewChunksAbove(a.previewDoc, a.previewBody, previewChunkRunes, previewVirtualizeRunes, a.mdTheme)
 		a.previewChunks = nil
 		a.previewChunkStarts = a.previewChunkStarts[:0]
@@ -3494,6 +3504,7 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 			"Mermaid":               a.mermaidView, // the fence as some notes spell it
 			attachmentMarkdownFence: a.attachmentMarkdown,
 			attachmentRowFence:      a.attachmentRowView,
+			attachmentPDFFence:      a.pdfBlockView,
 		}
 	}
 	a.attachmentMD.Theme = a.md.Theme

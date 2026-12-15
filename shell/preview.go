@@ -93,6 +93,40 @@ func (a *nativeApp) matchBlock(d *parser.Document, _ string) int {
 	return -1
 }
 
+// markFindPreview wraps the active find match in <mark> inside the source a
+// preview view renders, so the match the find bar scrolled to is visible in
+// read mode as well as selected in the editor.
+func (a *nativeApp) markFindPreview(source string, start int) string {
+	if !a.findOpen || a.findQuery == "" {
+		return source
+	}
+	hits := findHits(a.previewBody, a.findQuery)
+	if len(hits) == 0 || a.findMatch < 0 {
+		return source
+	}
+	hit := hits[min(a.findMatch, len(hits)-1)]
+	rel, end := hit.start-start, hit.end-start
+	if rel < 0 || end > len(source) || rel >= end {
+		return source
+	}
+	seg := source[rel:end]
+	if strings.ContainsAny(seg, "\n<>") {
+		return source
+	}
+	// Do not touch a link destination or an HTML tag: wrapping those breaks
+	// the address instead of highlighting what it shows.
+	before := source[:rel]
+	if i := strings.LastIndex(before, "]("); i >= 0 {
+		if strings.IndexByte(before[i+2:], ')') < 0 && strings.IndexByte(source[rel:], ')') >= 0 {
+			return source
+		}
+	}
+	if i := strings.LastIndexByte(before, '<'); i > strings.LastIndexByte(before, '>') {
+		return source
+	}
+	return source[:rel] + "<mark>" + seg + "</mark>" + source[end:]
+}
+
 func (a *nativeApp) previewMarkdown(c *ui.Context, source string, start int, top float32) {
 	a.md.OnTask = nil
 	if a.note != nil && a.note.EncryptionApplied == 0 {
@@ -105,8 +139,7 @@ func (a *nativeApp) previewMarkdown(c *ui.Context, source string, start int, top
 			a.setPreviewTask(id, raw, preview, start+offset, checked)
 		}
 	}
-	a.pdfNavigation(c, start, start+len(source))
-	view := markdown.View(c.Key(a.pdfRevision), source, a.md)
+	view := markdown.View(c.Key(a.pdfRevision), a.markFindPreview(source, start), a.md)
 	if top > 0 {
 		// A chunk in its own view loses the spacing its first block gets
 		// from following the previous chunk's last block.
@@ -127,57 +160,57 @@ type attachmentMarkdownKey struct {
 	index int
 }
 
-type previewImage struct {
-	ref   string
-	start int
-}
-
-// Locate attachment images in the final preview so virtualized sections get
-// controls only for the PDFs they display.
-func attachmentImages(doc *parser.Document, body string) []previewImage {
-	if !strings.Contains(body, ":/") {
-		return nil
+// pdfBlockView draws a PDF attachment where the note put it: the page, and
+// directly under it the page controls, so they never appear above unrelated
+// text at the top of the note.
+func (a *nativeApp) pdfBlockView(c *ui.Context, b *markdown.CodeBlockView) {
+	raw := strings.TrimSpace(b.Code())
+	lines := strings.Split(raw, "\n")
+	ref := strings.TrimSpace(lines[0])
+	alt := ""
+	if len(lines) > 1 {
+		alt = strings.TrimSpace(lines[1])
 	}
-	if doc.Source() != body {
-		doc.Set(body)
+	id, ok := previewResourceID(ref)
+	if !ok {
+		return
 	}
-	var images []previewImage
-	for i := 1; i < doc.Len(); i++ {
-		for _, n := range doc.Inlines(i) {
-			if n.Kind == parser.Image && strings.HasPrefix(n.Dest, ":/") {
-				images = append(images, previewImage{n.Dest, n.Start})
-			}
-		}
+	title := alt
+	if p := a.previewAttachment(id); p.title != "" {
+		title = p.title
 	}
-	return images
-}
-
-func (a *nativeApp) pdfNavigation(c *ui.Context, start, end int) {
-	var shown map[string]bool
-	for _, image := range a.previewImages {
-		if image.start < start || image.start >= end || shown[image.ref] {
-			continue
-		}
-		v, ok := a.pdf.documents.Load(image.ref)
+	if alt == "" {
+		alt = title
+	}
+	if alt == "" {
+		alt = "PDF"
+	}
+	ui.Column(c.Key(pdfBlockKey{b.Index})).Gap(space2).Children(func() {
+		src := "[![" + markdownText(alt) + "](" + ref + ")](" + ref + ")"
+		markdown.View(c.Key(pdfPageKey{b.Index, a.pdfRevision}), src, a.attachmentMD)
+		v, ok := a.pdf.documents.Load(ref)
 		if !ok {
-			continue
+			return
 		}
 		doc := v.(pdfDocument)
 		if doc.pages <= 1 {
-			continue
+			return
 		}
-		if shown == nil {
-			shown = make(map[string]bool)
-		}
-		shown[image.ref] = true
-		page := a.pdfPages[image.ref]
-		ui.Row(c.Key(image.ref)).Wrap().Gap(space2).AlignItems(ui.Center).FocusGroup(ui.Horizontal).Children(func() {
-			ui.Text(c, doc.title).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…").Shrink(1)
-			actionButton(c, "Previous").Label("Previous page of " + doc.title).Disabled(page == 0).OnClick(func() { a.selectPDFPage(image.ref, page-1) })
-			ui.Text(c, fmt.Sprintf("Page %d of %d", page+1, doc.pages)).FontSize(sizeSmall).Role(ui.RoleStatus)
-			actionButton(c, "Next").Label("Next page of " + doc.title).Disabled(page+1 >= doc.pages).OnClick(func() { a.selectPDFPage(image.ref, page+1) })
-		})
-	}
+		a.pdfNavigationRow(c, c.Key("pdf-nav:"+ref), ref, doc)
+	})
+}
+
+type pdfBlockKey struct{ index int }
+type pdfPageKey struct{ index, revision int }
+
+func (a *nativeApp) pdfNavigationRow(c *ui.Context, key any, ref string, doc pdfDocument) {
+	page := a.pdfPages[ref]
+	ui.Row(c.Key(key)).Wrap().Gap(space2).AlignItems(ui.Center).FocusGroup(ui.Horizontal).Children(func() {
+		ui.Text(c, doc.title).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…").Shrink(1)
+		actionButton(c, "Previous").Label("Previous page of " + doc.title).Disabled(page == 0).OnClick(func() { a.selectPDFPage(ref, page-1) })
+		ui.Text(c, fmt.Sprintf("Page %d of %d", page+1, doc.pages)).FontSize(sizeSmall).Role(ui.RoleStatus)
+		actionButton(c, "Next").Label("Next page of " + doc.title).Disabled(page+1 >= doc.pages).OnClick(func() { a.selectPDFPage(ref, page+1) })
+	})
 }
 
 func (a *nativeApp) selectPDFPage(ref string, page int) {

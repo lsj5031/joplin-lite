@@ -127,23 +127,29 @@ func (a *nativeApp) shortcutsDialog(c *ui.Context, t *ui.Theme) {
 		ui.Column(c).Width(panelW).Gap(space3).Children(func() {
 			ui.Text(c, "Keyboard shortcuts").FontSize(sizeBody).Bold().
 				Role(ui.RoleHeading).Level(2)
-			ui.Scroll(c.Key("shortcuts-list")).Height(listH).Shrink(0).Children(func() {
-				if panelW < scaledText(c, 460) {
-					shortcutGroupStack(c, t, groups, 14)
-					return
-				}
-				// Two columns keep every group in view at the compact
-				// window, where one column would need a long scroll.
-				ui.Row(c).AlignItems(ui.Start).Gap(space5).PaddingEnd(space3).Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-						shortcutGroupStack(c, t, groups[:min(2, len(groups))], 14)
-					})
-					if len(groups) > 2 {
-						ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-							shortcutGroupStack(c, t, groups[2:], 14)
-						})
+			ui.Column(c).Height(listH).Shrink(0).Children(func() {
+				ui.Scroll(c.Key("shortcuts-list")).TrackScroll(&a.shortcutsScroll).Height(listH).Shrink(0).Children(func() {
+					if panelW < scaledText(c, 460) {
+						shortcutGroupStack(c, t, groups, 14)
+						return
 					}
+					// Two columns keep every group in view at the compact
+					// window, where one column would need a long scroll.
+					ui.Row(c).AlignItems(ui.Start).Gap(space5).PaddingEnd(space3).Children(func() {
+						ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+							shortcutGroupStack(c, t, groups[:min(2, len(groups))], 14)
+						})
+						if len(groups) > 2 {
+							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+								shortcutGroupStack(c, t, groups[2:], 14)
+							})
+						}
+					})
 				})
+				if !a.shortcutsMeasured || a.shortcutsScroll.MaxY > a.shortcutsScroll.Y+0.5 {
+					listEdgeFade(c, "shortcuts-edge", paperRaised)
+				}
+				a.shortcutsMeasured = true
 			})
 			ui.Text(c, "While typing, Delete edits text.").
 				FontSize(sizeSmall).TextColor(t.TextMuted)

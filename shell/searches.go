@@ -169,9 +169,13 @@ func (a *nativeApp) savedSearchDialog(c *ui.Context, t *ui.Theme) {
 // has its own delete action, so a row is never both.
 func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Width(238).Gap(0).Children(func() {
-		ui.Text(c, "Saved searches").FontSize(sizeLabel).TextColor(t.TextMuted)
+		ui.Row(c).Padding(space1, space1+space3).Children(func() {
+			ui.Text(c, "Saved searches").FontSize(sizeLabel).TextColor(t.TextMuted)
+		})
 		if len(a.savedSearches) == 0 {
-			ui.Text(c, "No saved searches yet").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+			ui.Row(c).Padding(space2, space1+space3).Children(func() {
+				ui.Text(c, "No saved searches yet").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+			})
 		} else {
 			height := min(float32(len(a.savedSearches))*40, float32(240))
 			ui.Scroll(c).Height(height).Shrink(0).Children(func() {
@@ -196,7 +200,9 @@ func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
 		}
 		ui.Divider(c)
 		if strings.TrimSpace(a.query) == "" {
-			ui.Text(c, "Search first to save it").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+			ui.Row(c).Padding(space2, space1+space3).Children(func() {
+				ui.Text(c, "Search first to save it").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+			})
 			return
 		}
 		entry := menuRow(c, "save-current-search", false).Label("Save current search")

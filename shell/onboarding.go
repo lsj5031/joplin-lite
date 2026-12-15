@@ -500,15 +500,15 @@ Your notes are plain Markdown, so nothing is locked in.`,
 var tourSteps = []struct{ title, body string }{
 	{
 		"Notebooks sidebar",
-		"Your notebooks and tags live in the left column. Open one to filter the note list; drag a note onto a notebook to move it. Ctrl+\\ (⌘\\) hides the column.",
+		"Your notebooks and tags live in the sidebar. Open one to filter the note list; drag a note onto a notebook to move it. Ctrl+\\ (⌘\\) hides the sidebar.",
 	},
 	{
 		"Note list",
-		"The middle column lists the notes in the current view, newest first. Click one to open it, or hold Ctrl (⌘) or Shift and click to pick several.",
+		"The note list shows the notes in the current view, newest first. Click one to open it, or hold Ctrl (⌘) or Shift and click to pick several.",
 	},
 	{
 		"Editor",
-		"The right column holds the note. Write in it, then press Ctrl+E (⌘E) or the header button to read the Markdown preview.",
+		"The editor holds the note. Write in it, then press Ctrl+E (⌘E) or the header button to read the Markdown preview.",
 	},
 	{
 		"Footer and search",

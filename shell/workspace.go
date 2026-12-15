@@ -206,6 +206,11 @@ func (a *nativeApp) view(c *ui.Context) {
 	a.tick()
 	a.tickSync()
 
+	width, _ := c.Size()
+	a.fitPanes(width)
+	if a.narrow && a.railOpen {
+		a.railOverlay(c, t)
+	}
 	a.notebookDialogs(c, t)
 	a.tagDialogs(c, t)
 	a.settingsDialog(c, t)
@@ -223,9 +228,11 @@ func (a *nativeApp) view(c *ui.Context) {
 				ui.Text(c, detail).FontSize(sizeUI).TextColor(inkSoft).Selectable()
 			})
 		}
-		if actionButton(c, "Close").AutoFocus().Clicked() {
-			a.syncDetailsOpen = false
-		}
+		ui.Row(c).Justify(ui.End).Children(func() {
+			if actionButton(c, "Close").AutoFocus().Clicked() {
+				a.syncDetailsOpen = false
+			}
+		})
 	})
 	a.savedSearchDialog(c, t)
 	a.conflictDialog(c, t)
@@ -260,8 +267,6 @@ func (a *nativeApp) view(c *ui.Context) {
 		}
 	}
 
-	width, _ := c.Size()
-	a.fitPanes(width)
 	if windowsChrome {
 		a.windowsTitleBar(c, t)
 	} else if a.narrow {
@@ -308,9 +313,6 @@ func (a *nativeApp) view(c *ui.Context) {
 	if line, tone := a.backupStatus(); line != "" {
 		ui.Text(c, line).MinHeight(28).Shrink(0).Padding(space1, space3).
 			TextColor(tone).Background(paperRaised).SingleLine().Tooltip(line)
-	}
-	if a.narrow && a.railOpen {
-		a.railOverlay(c, t)
 	}
 }
 

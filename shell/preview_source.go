@@ -80,7 +80,11 @@ func previewSource(doc *parser.Document, body string, resolve func(id string) at
 					k = n.Next - 1
 				case attachmentPDF:
 					label := markdownText(parser.PlainText(in[k+1 : n.Next]))
-					replace(n.Start, n.End, "[!["+label+"]("+n.Dest+")]("+n.Dest+")")
+					if ownLine {
+						replace(n.Start, n.End, attachmentPDFBlock(n.Dest, label))
+					} else {
+						replace(n.Start, n.End, "[!["+label+"]("+n.Dest+")]("+n.Dest+")")
+					}
 					k = n.Next - 1
 				}
 			case parser.Image:
@@ -212,6 +216,16 @@ func rewriteHTMLImages(source string, offset int, linked bool, replace func(int,
 		}
 		replace(start, offset, image)
 	}
+}
+
+// attachmentPDFBlock rewrites a PDF link on its own line into a block so the
+// rendered page and its page controls stay together, where the note put them.
+func attachmentPDFBlock(ref, alt string) string {
+	alt = markdownText(alt)
+	if alt == "" {
+		alt = "PDF"
+	}
+	return "```" + attachmentPDFFence + "\n" + ref + "\n" + alt + "\n```"
 }
 
 func markdownText(text string) string {

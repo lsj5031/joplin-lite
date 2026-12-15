@@ -2597,7 +2597,7 @@ func TestNativeConflictDialogComparisonAndKeepOriginal(t *testing.T) {
 		"Original note",
 		"Original title",
 		"original body line 1",
-		"Conflict: 4 words (1 lines)  ·  Original: 8 words (2 lines)",
+		"Conflict: 4 words (1 line)  ·  Original: 8 words (2 lines)",
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("conflict comparison dialog missing %q; texts = %v", want, tt.Texts())
