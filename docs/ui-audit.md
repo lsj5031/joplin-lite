@@ -735,3 +735,9 @@ splitter, 26 trees by 4 sizes and themes. Nothing else was left small, and
 nothing was grown that would make two targets overlap.
 
 Counts: `target/macos-min` 104 → 0, `target/hit-area` 0 → 1, E 8341 → 8238.
+
+Tried once more: the splitter drawn last, as an absolute 20px band over the gap,
+so it is the later sibling for its whole width. The band's `Left` offset was
+ignored and it landed on the gap's start, so the right 6px still lost to the
+editor column. `target/hit-area` fails on the splitter's right 6px because of
+the toolkit's hit test, and the fix costs a visible 12px pane move.
