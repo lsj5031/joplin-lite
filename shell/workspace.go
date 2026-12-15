@@ -1579,7 +1579,7 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 			if i >= 0 && i < len(a.notes) {
 				a.noteRow(c, t, i, &postListAction)
 			}
-		}).TrackScroll(&a.listScroll).Padding(2, space2)
+		}).TrackScroll(&a.listScroll).Padding(space1, space2)
 	}).Grow(1)
 	if postListAction != nil {
 		postListAction()
@@ -1594,14 +1594,14 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 		}
 	}
 	if a.hasMore || a.lastLoadedCount > 0 {
-		bar := ui.Row(c).Padding(6, space3).Gap(space2).AlignItems(ui.Center).Shrink(0)
+		bar := ui.Row(c).Padding(space2, space3).Gap(space2).AlignItems(ui.Center).Shrink(0)
 		if a.lastLoadedCount > 0 {
 			pulse := 1 - loadProgress(c, a.loadedAt, 550*time.Millisecond)
 			bar.Background(violet.Alpha(0.10 * pulse)).Radius(radiusControl)
 		}
 		bar.Children(func() {
 			if a.hasMore {
-				more := actionButton(c, "Load more").Label("Load more notes").Padding(5, 11)
+				more := actionButton(c, "Load more").Label("Load more notes").Padding(space1, space3)
 				if more.Clicked() {
 					a.loadMore(c.Now())
 				}
@@ -1744,7 +1744,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 	listFocused := a.list.FocusWithin(c)
 	current := a.note != nil && i == a.selectedNote
 	bulk := a.selection.Has(n.ID)
-	row := ui.Row(c).Padding(6, 14).Gap(space2).AlignItems(ui.Center).MinHeight(rowHeight).Key(n.ID)
+	row := ui.Row(c).Padding(space1, space3).Gap(space2).AlignItems(ui.Center).MinHeight(rowHeight).Key(n.ID)
 	row.ContextMenu(func(m *ui.Menu) {
 		selectNote := func() {
 			if a.selectedNote != i || a.note == nil || a.note.ID != n.ID {
@@ -1878,7 +1878,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		}
 
 		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(space2).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(0).Children(func() {
 				var name ui.Element
 				if q := a.searchHighlight; q != "" {
 					name = ui.RichText(c, highlightSpans(title, q)...).
