@@ -2602,7 +2602,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		// scroll gives up height first, so a short window scrolls its fields
 		// rather than squeezing a card's helper line past the card's edge.
 		ui.Column(c).Shrink(1).MinHeight(0).Children(func() {
-			ui.Scroll(c.Key("settings-fields")).TrackScroll(&a.settingsScroll).Width(480).Shrink(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("settings-fields")).TrackScroll(&a.settingsScroll).KeepScrollbars(true).Width(480).Shrink(1).MinHeight(0).Children(func() {
 				ui.Column(c).Gap(space2).Shrink(0).Children(func() {
 					// Group 1: Appearance, with each track named above it.
 					settingsCard(c, space2, func() {

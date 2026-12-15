@@ -1,0 +1,24 @@
+--- a/ui/list.go
++++ b/ui/list.go
+@@ -45,6 +45,12 @@
+ 	// avoid building too many rows before the first layout. Once rows are
+ 	// measured their average takes over. Zero uses the theme's default.
+ 	EstimatedRowHeight float32
++
++	// RowsAsGroups exposes each row as a group rather than as an item of
++	// a list or a table row. Use it for a list that is a layout device for
++	// a document, as a long preview's virtual chunks are, where a table of
++	// rows is not what the content is.
++	RowsAsGroups bool
+ 
+ 	// Key returns an identity for the item row i shows, such as its ID:
+ 	// comparable, and unique among the rows. Without it, a row is its
+@@ -935,6 +941,8 @@
+ 		w.Role(RoleTreeItem)
+ 	case f.flat:
+ 		w.Role(RoleRow)
++	case s.RowsAsGroups:
++		w.Role(RoleGroup)
+ 	default:
+ 		w.Role(RoleListItem)
+ 	}

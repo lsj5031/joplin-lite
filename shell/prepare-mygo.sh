@@ -17,6 +17,7 @@ patches=(
   "$root/shell/patches/mygo-state-scale.patch"
   "$root/shell/patches/mygo-r3-fixes.patch"
   "$root/shell/patches/mygo-r4-textscale.patch"
+  "$root/shell/patches/mygo-r5-preview-groups.patch"
 )
 dest="$root/tmp/mygo-patched"
 stamp="$version:$(git hash-object "${patches[@]}")"
@@ -59,4 +60,4 @@ done
 printf '%s\n' "$stamp" > "$stage/.joplin-patch"
 mv "$stage" "$dest"
 stage=""
-echo "Prepared MyGO $version with preview row estimates, the modal tooltip fix, inline images, underlined links, the uicheck layout tree export, token-scale controls, ink-centred label icons, the shared state scale, the Round 3 input, Markdown and debug-tree fixes, and the Round 4 macOS Text Size preference."
+echo "Prepared MyGO $version with preview row estimates, the modal tooltip fix, inline images, underlined links, the uicheck layout tree export, token-scale controls, ink-centred label icons, the shared state scale, the Round 3 input, Markdown and debug-tree fixes, the Round 4 macOS Text Size preference, and the Round 5 preview-group accessibility fix."

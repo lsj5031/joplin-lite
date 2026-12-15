@@ -54,6 +54,30 @@ func manyParagraphFixture() string {
 	return b.String()
 }
 
+// A long note's preview builds its text in virtual chunks, but assistive
+// technology must read it as the document it is, not as a table whose rows
+// bundle fifty lines each.
+func TestLongPreviewReadsAsDocumentNotTable(t *testing.T) {
+	registerFonts()
+	app := &nativeApp{body: longPreviewFixture(), md: &markdown.Options{}}
+	tt := ui.NewTester(app.previewContent, 796, 600)
+	var preview, rows int
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleTable {
+			t.Fatalf("long preview exposed a table: %q", a.Name)
+		}
+		if a.Role == ui.RoleGroup && a.Name == "Note preview" {
+			preview++
+		}
+		if a.Role == ui.RoleGroup && a.Name != "Note preview" {
+			rows++
+		}
+	}
+	if preview != 1 || rows == 0 {
+		t.Fatalf("long preview exposed as groups: preview=%d rows=%d", preview, rows)
+	}
+}
+
 func TestPreviewVirtualizedOpeningScrollingAndReplacement(t *testing.T) {
 	registerFonts()
 	app := &nativeApp{body: longPreviewFixture(), md: &markdown.Options{}}

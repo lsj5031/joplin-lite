@@ -27,6 +27,7 @@ func (a *nativeApp) previewContent(c *ui.Context) {
 		a.scrollPreviewToFind()
 	}
 	if len(a.previewChunks) > 0 {
+		a.previewList.RowsAsGroups = true
 		ui.List(c.Key("preview-pages"), &a.previewList, len(a.previewChunks), func(row int) {
 			ui.Row(c).FillWidth().Children(func() {
 				ui.Column(c).Grow(1).MaxWidth(contentMeasure).Children(func() {
@@ -37,7 +38,7 @@ func (a *nativeApp) previewContent(c *ui.Context) {
 					a.previewMarkdown(c, a.previewChunks[row], a.previewChunkStarts[row], top)
 				})
 			})
-		}).Fill().Gap(0).Padding(space5, a.contentPadding()).Label("Note preview")
+		}).Fill().Gap(0).Padding(space5, a.contentPadding()).Label("Note preview").Role(ui.RoleGroup)
 		return
 	}
 	ui.Scroll(c).Fill().TrackScroll(&a.previewScroll).Padding(space5, a.contentPadding()).Children(func() {

@@ -5,7 +5,7 @@ The shell pins MyGO v0.11.1 and replaces it with `tmp/mygo-patched`.
 cache and applies `mygo-list-estimate.patch`, `mygo-tooltip-modal.patch`,
 `mygo-linked-images.patch`, `mygo-link-underline.patch`,
 `mygo-outline-prefix-item.patch`, `mygo-uicheck-debug.patch`,
-`mygo-token-scale.patch` and `mygo-label-ink-align.patch`.
+`mygo-token-scale.patch`, `mygo-label-ink-align.patch` and the Round 5 preview-group patch.
 `shell/build.sh` runs this step before building.
 
 The directory is a derived copy, not a checkout: do not edit it, and do not
@@ -125,3 +125,12 @@ Checked 2026-12-05 against v0.11.1. `EstimatedRowHeight`, the tooltip modal
 guard and linked-image rendering are still absent upstream; `Options.OnTask` is
 present. If a later release adds one, delete that patch and its entry from
 `shell/prepare-mygo.sh`.
+
+### `mygo-r5-preview-groups.patch`
+
+Adds `ui.ListState.RowsAsGroups`. A long note's preview is built from virtual
+chunks in a `List`, and by default MyGO exposes a `List` as an `AXTable` whose
+rows are `AXRow` items. VoiceOver announced the preview as "table, No
+selection", and each row bundled fifty lines of prose. With `RowsAsGroups` set
+and the preview list labelled as a group, each chunk is an `AXGroup` holding
+its Markdown elements in reading order. Other lists keep their table rows.
