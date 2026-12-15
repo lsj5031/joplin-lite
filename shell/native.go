@@ -1614,7 +1614,7 @@ func (a *nativeApp) conflictDialog(c *ui.Context, t *ui.Theme) {
 			MaxWidth(520).TextColor(inkSoft)
 
 		if orig := a.conflictOriginal; orig != nil {
-			ui.Row(c).Width(520).Gap(10).AlignItems(ui.Stretch).Children(func() {
+			ui.Row(c).Width(520).Gap(space3).AlignItems(ui.Stretch).Children(func() {
 				conflictCard := func(heading string, headingColor ui.Color, titleText, bodyText, key string) {
 					ui.Column(c).Width(255).Shrink(0).Padding(10, space3).Gap(6).
 						Background(paperSunken).Border(1, hairline).Radius(radiusControl).Children(func() {

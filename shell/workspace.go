@@ -448,7 +448,7 @@ func chromeButton(c *ui.Context, label string) ui.Element {
 	chrome.TextMuted = navyText
 	chrome.InverseText = inkNavy
 	return underTheme(c, func() *ui.Theme { return chrome }, func() ui.Element {
-		return actionButton(c, label).Padding(6, 10).Radius(radiusControl)
+		return actionButton(c, label).Padding(space1, space3).Radius(radiusControl)
 	})
 }
 
@@ -649,14 +649,14 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 	}
 
 	if stacked {
-		ui.Column(c).MinHeight(32).Shrink(0).Gap(space2).Padding(3, space2).
+		ui.Column(c).MinHeight(32).Shrink(0).Gap(space2).Padding(space1, space2).
 			BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).Children(func() {
 			status(false)
 			ui.Row(c).Justify(ui.End).Gap(space2).AlignItems(ui.Center).Children(actions)
 		})
 		return
 	}
-	ui.Row(c).MinHeight(32).Shrink(0).AlignItems(ui.Center).Gap(space2).Padding(3, space2).
+	ui.Row(c).MinHeight(32).Shrink(0).AlignItems(ui.Center).Gap(space2).Padding(space1, space2).
 		BorderWidth(1, 0, 0, 0).BorderColor(hairline.Alpha(0.65)).Children(func() {
 		status(true)
 		ui.Row(c).Shrink(0).Gap(space2).AlignItems(ui.Center).Children(actions)
@@ -2431,7 +2431,7 @@ func menuPanel(c *ui.Context, anchor ui.Element, open *bool, key string, width f
 		return ui.Element{}
 	}
 	return ui.PopoverBase(c.Key("menu:"+key), anchor, open, func(panel ui.Element) {
-		panel.Padding(6).Gap(2).MinWidth(width)
+		panel.Padding(space1).Gap(0).MinWidth(width)
 		panelStyle(panel, width)
 		panelIn(panel)
 		build(panel)
@@ -2519,7 +2519,7 @@ func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
 				height = 240
 			}
 			ui.Scroll(c).Width(228).Height(height).Children(func() {
-				ui.Column(c).Gap(2).Children(func() {
+				ui.Column(c).Gap(0).Children(func() {
 					initial := 0
 					if opening {
 						for i, tag := range filtered {
@@ -2592,7 +2592,7 @@ func (a *nativeApp) notebookPicker(c *ui.Context, t *ui.Theme, heading, current 
 		height = 280
 	}
 	ui.Scroll(c).Width(228).Height(height).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
+		ui.Column(c).Gap(0).Children(func() {
 			for _, nb := range filtered {
 				chosen := current != "" && current == nb.ID
 				row := menuRow(c, "move:"+nb.ID, chosen)
@@ -2836,7 +2836,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 			pointerMoved := inside && position != *previous
 			*previous = position
 			results.Children(func() {
-				ui.Column(c).Gap(2).Children(func() {
+				ui.Column(c).Gap(0).Children(func() {
 					if len(entries) == 0 {
 						ui.Text(c, "No matching notes or commands").Padding(space3, 10).FontSize(sizeSmall).TextColor(inkSoft)
 						return

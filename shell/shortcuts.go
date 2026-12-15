@@ -161,7 +161,7 @@ func (a *nativeApp) shortcutsDialog(c *ui.Context, t *ui.Theme) {
 func shortcutGroupStack(c *ui.Context, t *ui.Theme, groups []shortcutGroup, gap float32) {
 	ui.Column(c).Gap(gap).Children(func() {
 		for _, group := range groups {
-			ui.Column(c).Key("shortcuts:" + group.title).Gap(2).Children(func() {
+			ui.Column(c).Key("shortcuts:" + group.title).Gap(0).Children(func() {
 				ui.Text(c, group.title).FontSize(sizeLabel).Bold().
 					TextColor(t.TextMuted).Role(ui.RoleHeading).Level(3)
 				for _, entry := range group.entries {

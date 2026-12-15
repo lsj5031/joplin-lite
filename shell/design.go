@@ -387,7 +387,7 @@ func (a *nativeApp) modal(c *ui.Context, key string, open *bool, fn func()) {
 		width, height := c.Size()
 		v := back.Keyframes("scrim", motionBackdropFrames)
 		back.Background(inkNavy.Alpha(0.30 * v))
-		panel.Padding(20).Gap(space3).Radius(radiusPanel).Background(paperRaised).
+		panel.Padding(space5).Gap(space3).Radius(radiusPanel).Background(paperRaised).
 			Border(1, hairline).MaxWidth(width-40).MaxHeight(height-40).
 			Shadow(0, 10, 30, 0, shadowPopover)
 		panelIn(panel)
@@ -472,7 +472,7 @@ func iconButtonInk(c *ui.Context, key string, icon *ui.SVG, ink ui.Color, label,
 }
 
 func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
-	btn := chromeButton(c.Key(key), "").MinHeight(28).Padding(space1, 9).Gap(5).Label(label).Tooltip(tip)
+	btn := chromeButton(c.Key(key), "").MinHeight(28).Padding(space1, space2).Gap(space1).Label(label).Tooltip(tip)
 	btn.Children(func() {
 		iconOnCap(c, icon, 13, inkNavy)
 		ui.Text(c, text).SingleLine().MinWidth(0).Shrink(1)
@@ -641,7 +641,7 @@ func contextPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip strin
 // another line of status text.
 func footerAction(c *ui.Context, text, tip string) ui.Element {
 	return actionButton(c, text).Label(text).Tooltip(tip).
-		Padding(3, 8).Radius(radiusControl).
+		Padding(space1, space2).Radius(radiusControl).
 		Border(1, outlineControl)
 }
 
@@ -739,7 +739,7 @@ const (
 // its content and it never shrinks, so a helper line that wraps to a second or
 // third line stays inside the same bottom padding as every other card.
 func settingsCard(c *ui.Context, gap float32, fn func()) ui.Element {
-	card := ui.Column(c).Width(settingsCardWidth).Padding(space2, 10).Gap(gap).
+	card := ui.Column(c).Width(settingsCardWidth).Padding(space2).Gap(gap).
 		Background(paperSunken.Alpha(0.55)).Radius(radiusControl).Shrink(0)
 	card.Children(fn)
 	return card
@@ -849,7 +849,7 @@ func panelIn(p ui.Element) {
 // over the chrome, a 9px radius, a hairline/top-lit edge and the popover
 // shadow (DESIGN.md's Shadow Vocabulary).
 func panelStyle(p ui.Element, width float32) ui.Element {
-	p = elevateSurface(p).Gap(2)
+	p = elevateSurface(p).Gap(0)
 	if width > 0 {
 		p = p.Width(width)
 	}
@@ -861,7 +861,7 @@ func panelStyle(p ui.Element, width float32) ui.Element {
 // primary action and focus (the Service Color Rule) — and the chosen row keeps
 // the violet selection tint.
 func menuRow(c *ui.Context, key string, chosen bool) ui.Element {
-	row := ui.ButtonBase(c.Key(key)).Justify(ui.Start).Padding(6, 10).Radius(radiusControl).Gap(6)
+	row := ui.ButtonBase(c.Key(key)).Justify(ui.Start).Padding(space1, space3).Radius(radiusControl).Gap(space2)
 	base := ui.Color{}
 	if chosen {
 		base = violet.Alpha(0.12)

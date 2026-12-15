@@ -351,7 +351,7 @@ func (a *nativeApp) attachmentRowView(c *ui.Context, b *markdown.CodeBlockView) 
 	ui.Row(c.Key(attachmentRowKey{b.Index})).FillWidth().Gap(space3).AlignItems(ui.Center).Padding(space2, space3).
 		Background(paperSunken).Radius(radiusControl).Border(1, hairline).Children(func() {
 		ui.Icon(c, row.icon).Size(20, 20).TextColor(inkSoft).Shrink(0)
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
+		ui.Column(c).Grow(1).Gap(0).Children(func() {
 			ui.Text(c, row.title).FontSize(sizeBody).TextColor(inkNavy).SingleLine().Ellipsis("…")
 			ui.Text(c, formatAttachmentSize(row.size)).FontSize(sizeSmall).TextColor(inkSoft)
 		})

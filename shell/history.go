@@ -287,14 +287,14 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 				MaxWidth(readWidth).FontSize(sizeSmall).TextColor(signalRed)
 		}
 
-		ui.Row(c).Width(readWidth).Gap(10).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Width(readWidth).Gap(space3).AlignItems(ui.Stretch).Children(func() {
 			ui.Column(c).Width(listWidth).Shrink(0).Children(func() {
 				if len(a.historyItems) == 0 {
 					ui.Text(c, "No earlier versions yet.").FontSize(sizeSmall).TextColor(inkSoft).Padding(space2, 2)
 					return
 				}
 				ui.Scroll(c.Key("history-list")).MaxHeight(300).Children(func() {
-					ui.Column(c).Gap(2).Children(func() {
+					ui.Column(c).Gap(0).Children(func() {
 						for _, h := range a.historyItems {
 							h := h
 							chosen := a.historyPick != nil && a.historyPick.ID == h.ID
@@ -332,7 +332,7 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 					return
 				}
 				h := a.historyPick
-				ui.Column(c).Padding(10, space3).Gap(6).Background(paperSunken).
+				ui.Column(c).Padding(space2, space3).Gap(6).Background(paperSunken).
 					Border(1, hairline).Radius(radiusControl).Children(func() {
 					ui.Text(c, historyStamp(h.CreatedTime)).Font(fontMono).FontFeatures("tnum").
 						FontSize(sizeMonoSm).TextColor(inkSoft)

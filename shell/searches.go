@@ -161,7 +161,7 @@ func (a *nativeApp) savedSearchDialog(c *ui.Context, t *ui.Theme) {
 // savedSearchMenu lists the saved searches; each row applies the query and
 // has its own delete action, so a row is never both.
 func (a *nativeApp) savedSearchMenu(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).Width(238).Gap(2).Children(func() {
+	ui.Column(c).Width(238).Gap(0).Children(func() {
 		ui.Text(c, "Saved searches").FontSize(sizeLabel).TextColor(t.TextMuted)
 		if len(a.savedSearches) == 0 {
 			ui.Text(c, "No saved searches yet").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)

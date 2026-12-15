@@ -110,7 +110,7 @@ func (a *nativeApp) dismissWelcome() {
 // drops into the ordinary empty state.
 func (a *nativeApp) welcomeCard(c *ui.Context, t *ui.Theme) {
 	paneBody(c, "welcome").AlignItems(ui.Center).Justify(ui.Center).Padding(space5).Children(func() {
-		card := ui.Column(c).Width(min(440, max(300, a.panes.editor-96))).Gap(10).
+		card := ui.Column(c).Width(min(440, max(300, a.panes.editor-96))).Gap(space3).
 			Padding(22, 24).Background(paperSunken.Alpha(0.55)).
 			Border(1, hairline).Radius(radiusPanel).Shrink(0)
 		card.Children(func() {
@@ -119,7 +119,7 @@ func (a *nativeApp) welcomeCard(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, "A quiet place for your notes. They save on this device as you type, and stay here until you choose to sync.").
 				MaxWidth(380).FontSize(sizeUI).TextColor(inkSoft).TextAlign(ui.Center)
 
-			ui.Column(c).Gap(6).PaddingTop(4).Children(func() {
+			ui.Column(c).Gap(space2).PaddingTop(space1).Children(func() {
 				if actionButton(c, "Connect a sync target").Label("Connect a sync target").
 					Tooltip("Open Settings at Synchronization").Clicked() {
 					a.dismissWelcome()
