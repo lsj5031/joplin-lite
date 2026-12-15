@@ -383,6 +383,9 @@ func (a *nativeApp) modal(c *ui.Context, key string, open *bool, fn func()) {
 	if !*open {
 		return
 	}
+	// A surface over the workspace closes every popover: two panels, one of
+	// them not dimmed and not usable, is the state this prevents.
+	a.closeMenus()
 	ui.DialogBase(c.Key("modal:"+key), open, func(back, panel ui.Element) {
 		width, height := c.Size()
 		v := back.Keyframes("scrim", motionBackdropFrames)

@@ -557,6 +557,10 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 					a.savedMenuOpen = !a.savedMenuOpen
 				}
 				a.menu(c, saved, &a.savedMenuOpen, "saved", 250, func() { a.savedSearchMenu(c, t) })
+			} else if a.savedMenuOpen {
+				// Its anchor is gone: a menu that comes back later without a
+				// click would be a surprise.
+				a.savedMenuOpen = false
 			}
 			// The badge hints at the search shortcut and belongs to this input.
 			// It fades out of the way while the field is focused, where the user
@@ -1605,7 +1609,13 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 		if a.narrow && c.Modifiers()&(ui.Cmd|ui.Shift) == 0 {
 			a.narrowEditor = true
 		}
+		chosen := a.selectedNote
 		a.loadNote()
+		if !a.searchDue.IsZero() && chosen >= 0 && chosen < len(a.notes) {
+			// A search is still settling. Keep the row this click opened, even
+			// if the result set that follows does not hold it.
+			a.keepAfterReload = a.notes[chosen].ID
+		}
 		if a.narrow && !a.narrowEditor {
 			a.focusBody = false
 		}
@@ -2168,6 +2178,10 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 			if move.Clicked() {
 				a.moveFilter = ""
 				a.moveOpen = !a.moveOpen
+				if a.moveOpen {
+					// Pin the note the menu speaks for: the editor may move on.
+					a.moveNoteID = a.note.ID
+				}
 			}
 
 			if len(a.noteTags) == 0 {
@@ -2636,13 +2650,22 @@ func (a *nativeApp) notebookPicker(c *ui.Context, t *ui.Theme, heading, current 
 
 // moveMenu lists the notebooks the open note can move to.
 func (a *nativeApp) moveMenu(c *ui.Context, t *ui.Theme) {
+	target := a.moveNoteID
+	if target == "" && a.note != nil {
+		target = a.note.ID
+	}
 	current := ""
-	if a.note != nil {
+	if a.note != nil && a.note.ID == target {
 		current = a.note.ParentID
 	}
 	a.notebookPicker(c, t, "Move to notebook", current, func(id string) {
 		a.moveOpen = false
-		a.moveTo(id)
+		a.moveNoteID = ""
+		if target == "" {
+			return
+		}
+		// The note the menu was opened for, not whichever one is open now.
+		a.moveNotes([]string{target}, id)
 	})
 }
 

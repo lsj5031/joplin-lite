@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lsj5031/joplin-lite/internal/models"
@@ -287,5 +288,270 @@ func TestBulkDeleteRefusesWhenTheSelectionChanged(t *testing.T) {
 	}
 	if len(app.pendingToasts) == 0 || !strings.Contains(app.pendingToasts[0].Title, "selection changed") {
 		t.Fatalf("no word about the changed selection: %+v", app.pendingToasts)
+	}
+}
+
+// --- Group B ---------------------------------------------------------------
+
+// TestFailedSaveWritesOncePerPeriod covers a vault that refuses: the retry
+// waits, instead of writing on every frame.
+func TestFailedSaveWritesOncePerPeriod(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	svc := service.New(db)
+	folder := newFolder(t, svc, "Notes")
+	note := addTestNote(t, svc, folder.ID, "Plan", "body")
+	openInEditor(app, note)
+	if _, err := db.Exec(`CREATE TRIGGER refuse_save BEFORE UPDATE ON notes
+		BEGIN SELECT RAISE(ABORT, 'vault busy'); END`); err != nil {
+		t.Fatalf("trigger: %v", err)
+	}
+
+	draftText(app, "Plan", "typed while the vault refuses")
+	app.saveDue = time.Now().Add(-time.Millisecond)
+	for i := 0; i < 10; i++ {
+		app.tick()
+	}
+	// One attempt, not ten: the trigger refuses every write, so only the
+	// counter can tell how often the app tried.
+	if app.saveTries != 1 {
+		t.Fatalf("%d vault attempts for one change, want one", app.saveTries)
+	}
+	if app.saveErr == "" {
+		t.Fatal("the failure is not reported")
+	}
+	if got := app.statusText(); !strings.HasPrefix(got, "Could not save: ") {
+		t.Fatalf("status line %q, want one line about the save", got)
+	}
+	if !app.saveDue.After(time.Now()) {
+		t.Fatal("the retry is due at once, so it writes again this frame")
+	}
+}
+
+// TestSearchClickDuringTheDebounceKeepsTheRow covers a click made while the
+// query is still settling: the row the person chose stays open.
+func TestSearchClickDuringTheDebounceKeepsTheRow(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	svc := service.New(db)
+	folder := newFolder(t, svc, "Notes")
+	one := addTestNote(t, svc, folder.ID, "One", "first")
+	addTestNote(t, svc, folder.ID, "Two", "second")
+	app.reloadNotebooks()
+	app.selectedNotebook = folder.ID
+	app.reloadNotes()
+	app.railOpen = false
+
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	// The person types, and the rows still describe the old query.
+	app.query = "Two"
+	app.searchDue = time.Now().Add(time.Hour)
+	tt.Frame()
+	if err := tt.Click("One"); err != nil {
+		t.Fatalf("click One: %v", err)
+	}
+	tt.Frame()
+	if app.note == nil || app.note.ID != one.ID {
+		t.Fatalf("the click did not open One: %+v", app.note)
+	}
+	if app.keepAfterReload != one.ID {
+		t.Fatalf("the click left %q to be replaced", app.keepAfterReload)
+	}
+
+	// The search lands: One is not in its results, and must stay open.
+	app.reloadNotes()
+	if app.note == nil || app.note.ID != one.ID {
+		t.Fatalf("the reload replaced the chosen note with %+v", app.note)
+	}
+}
+
+// TestMenusCloseWhenASurfaceOpens covers the two panels at once: a dialog or
+// the palette closes every popover, so Escape reaches the dialog.
+func TestMenusCloseWhenASurfaceOpens(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	tt := ui.NewTester(app.view, 1280, 800)
+
+	app.noteMenuOpen = true
+	app.openSettings()
+	tt.Frame()
+	if app.noteMenuOpen {
+		t.Fatal("the note menu stayed open under the settings dialog")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if app.settingsOpen {
+		t.Fatal("Escape did not close the dialog")
+	}
+
+	app.moveOpen = true
+	app.openPalette()
+	tt.Frame()
+	if app.moveOpen {
+		t.Fatal("the move menu stayed open under the palette")
+	}
+}
+
+// TestSavedSearchMenuDoesNotReturn covers a menu whose anchor is gone: without
+// the badge there is no popover to come back to.
+func TestSavedSearchMenuDoesNotReturn(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.query = ""
+	app.savedSearches = nil
+	app.savedMenuOpen = true
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	if app.savedMenuOpen {
+		t.Fatal("the saved-search menu stayed open with no badge to hang from")
+	}
+}
+
+// TestMoveMenuClosesWhenTheNoteChanges covers a menu opened for one note: a
+// jump to another note ends it, so it cannot act on the new one.
+func TestMoveMenuClosesWhenTheNoteChanges(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	svc := service.New(db)
+	folder := newFolder(t, svc, "Notes")
+	one := addTestNote(t, svc, folder.ID, "One", "")
+	two := addTestNote(t, svc, folder.ID, "Two", "")
+	app.reloadNotebooks()
+	app.selectedNotebook = folder.ID
+	app.reloadNotes()
+	app.showNote(one.ID)
+
+	app.moveOpen = true
+	app.moveNoteID = one.ID
+	app.showNote(two.ID)
+	if app.moveOpen || app.moveNoteID != "" {
+		t.Fatalf("the move menu follows the new note: open=%v id=%q", app.moveOpen, app.moveNoteID)
+	}
+}
+
+// TestBackSkipsADeletedNote covers a visited note that is gone: Back drops it
+// and moves on, rather than spending a step on nothing.
+func TestBackSkipsADeletedNote(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	svc := service.New(db)
+	folder := newFolder(t, svc, "Notes")
+	one := addTestNote(t, svc, folder.ID, "One", "")
+	two := addTestNote(t, svc, folder.ID, "Two", "")
+	app.reloadNotebooks()
+	app.selectedNotebook = folder.ID
+	app.reloadNotes()
+	app.showNote(two.ID)
+	app.history = []string{one.ID, two.ID}
+	app.histPos = 1
+
+	if err := svc.DeleteNote(two.ID); err != nil {
+		t.Fatalf("DeleteNote: %v", err)
+	}
+	app.reloadNotes()
+	app.goHistory(-1)
+	if app.note == nil || app.note.ID != one.ID {
+		t.Fatalf("Back did not reach the note before the deleted one: %+v", app.note)
+	}
+
+	// Forward must not step onto the deleted note either.
+	app.history = []string{one.ID, two.ID}
+	app.histPos = 0
+	app.goHistory(+1)
+	if app.histPos != 0 || app.note == nil || app.note.ID != one.ID {
+		t.Fatalf("Forward stepped onto a deleted note: pos=%d note=%+v", app.histPos, app.note)
+	}
+	if n, _ := db.GetNote(one.ID); n == nil {
+		t.Fatal("the open note was lost")
+	}
+}
+
+// TestDraftQuestionCountsAsModal covers the gate: the restore question stops
+// the menu bar, like every other dialog.
+func TestDraftQuestionCountsAsModal(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	if app.modalOpen() {
+		t.Fatal("an idle app reports a modal")
+	}
+	app.confirmRestoreDraft = true
+	if !app.modalOpen() {
+		t.Fatal("the restore question is missing from modalOpen")
+	}
+}
+
+// TestToastUndoWaitsForADialog covers an undo pressed while a dialog is up: it
+// must not change the vault behind it.
+func TestToastUndoWaitsForADialog(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	svc := service.New(db)
+	from := newFolder(t, svc, "From")
+	to := newFolder(t, svc, "To")
+	note := addTestNote(t, svc, from.ID, "Plan", "")
+	app.reloadNotebooks()
+	app.selectedNotebook = from.ID
+	app.reloadNotes()
+	app.showNote(note.ID)
+
+	app.moveNotes([]string{note.ID}, to.ID)
+	if len(app.pendingToasts) != 1 || app.pendingToasts[0].OnAction == nil {
+		t.Fatalf("no undo toast: %+v", app.pendingToasts)
+	}
+	undo := app.pendingToasts[0].OnAction
+	app.settingsOpen = true
+	undo()
+	stored, err := svc.GetNote(note.ID)
+	if err != nil || stored == nil {
+		t.Fatalf("GetNote: %v", err)
+	}
+	if stored.ParentID != to.ID {
+		t.Fatal("a toast undo ran behind a dialog and moved the note back")
+	}
+	app.settingsOpen = false
+	undo()
+	if stored, _ = svc.GetNote(note.ID); stored == nil || stored.ParentID != from.ID {
+		t.Fatalf("the undo no longer works outside a dialog: %+v", stored)
+	}
+}
+
+// TestSecondSettingsOpenKeepsTheDraft covers the one-stack rule: a second open
+// reloads nothing, so typed fields survive.
+func TestSecondSettingsOpenKeepsTheDraft(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.loadSettings = func() desktopSettings { return desktopSettings{LocalDir: "from-disk"} }
+	app.openSettings()
+	app.settings.LocalDir = "typed by hand"
+	app.openSettings()
+	if app.settings.LocalDir != "typed by hand" {
+		t.Fatalf("the second open reloaded the draft: %q", app.settings.LocalDir)
+	}
+}
+
+// TestTourWaitsForADialog covers the tour offer landing on a dialog: it waits.
+func TestTourWaitsForADialog(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	if err := db.SetSetting(settingTourState, tourPending); err != nil {
+		t.Fatalf("SetSetting: %v", err)
+	}
+	app.settingsOpen = true
+	app.tourOfferCheck()
+	if app.tourOpen {
+		t.Fatal("the tour opened over a dialog")
+	}
+	app.settingsOpen = false
+	app.tourOfferCheck()
+	if !app.tourOpen {
+		t.Fatal("the tour never offers once the dialog is gone")
+	}
+}
+
+// TestSavedSearchDeleteFailureIsNotANoteSaveError covers the status strip: a
+// failed saved-search delete is not reported as a note that did not save.
+func TestSavedSearchDeleteFailureIsNotANoteSaveError(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	app.savedSearches = []savedSearch{{Name: "Water", Query: "water"}}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	app.deleteSavedSearch("Water")
+	if app.saveErr != "" {
+		t.Fatalf("the note-save strip says %q", app.saveErr)
+	}
+	if len(app.pendingToasts) == 0 {
+		t.Fatal("the failure was not reported at all")
 	}
 }

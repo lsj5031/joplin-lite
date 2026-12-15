@@ -104,6 +104,9 @@ type nativeApp struct {
 	searchAllNotes bool
 	sort           string
 	sortOpen       bool
+	// moveNoteID is the note the move menu was opened for. The menu acts on
+	// that note even if the editor moved on underneath it.
+	moveNoteID string
 
 	savedSearches []savedSearch
 	savedMenuOpen bool
@@ -138,7 +141,14 @@ type nativeApp struct {
 	pendingToasts []ui.Toast
 	saveDue       time.Time
 	saveTimer     *time.Timer
-	invalidate    func()
+	// saveTries counts the attempts since the last successful save. It drives
+	// the retry wait (half a second, doubling to eight), so a vault that
+	// refuses gets one attempt per period instead of one per frame.
+	saveTries int
+	// keepAfterReload holds a row the person just chose while a search was
+	// still settling, so the reload cannot open a different note.
+	keepAfterReload string
+	invalidate      func()
 	// beep is the system alert sound. A menu action that a dialog refuses
 	// plays it, so the choice does not look ignored. nil in headless tests.
 	beep        func()
@@ -876,7 +886,11 @@ func (a *nativeApp) reloadNotes() {
 		a.searchHighlight = store.SearchHighlightTerms(a.searchApplied)
 	}
 	idx := a.rowOf(a.selectedID)
-	if idx < 0 && len(a.notes) > 0 {
+	// A row chosen while a search was still typing stays open even when the
+	// new result set does not hold it: the click must not be undone.
+	keepOpen := a.keepAfterReload != "" && a.keepAfterReload == a.selectedID
+	a.keepAfterReload = ""
+	if idx < 0 && len(a.notes) > 0 && !keepOpen {
 		idx = 0
 	}
 	a.selectedNote = idx
@@ -1012,6 +1026,11 @@ func (a *nativeApp) showNote(id string) {
 	if id == "" {
 		return
 	}
+	if !a.noteInRows(id) || a.note != nil && a.note.ID != id {
+		// The move menu belongs to the note it was opened for.
+		a.moveOpen = false
+		a.moveNoteID = ""
+	}
 	if a.note != nil && a.note.ID == id {
 		a.selectedID = id
 		a.selectedNote = -1
@@ -1146,33 +1165,54 @@ func historyHint(forward bool) string {
 // hidden by the current filters, it falls back to All notes or Conflicts so
 // the note can be shown again with a matching selected row.
 func (a *nativeApp) goHistory(delta int) {
-	pos := a.histPos + delta
-	if pos < 0 || pos >= len(a.history) {
-		return
-	}
 	if !a.flushBeforeTransition() {
 		return
 	}
-	id := a.history[pos]
-	if !a.noteInRows(id) {
+	for {
+		pos := a.histPos + delta
+		if pos < 0 || pos >= len(a.history) {
+			return
+		}
+		id := a.history[pos]
 		note, err := a.svc.GetNote(id)
 		if err != nil {
 			a.saveErr = err.Error()
 			return
 		}
-		a.query = ""
-		a.selectedNotebook = ""
-		if note != nil && note.IsConflict != 0 {
-			a.selectedNotebook = conflictsRail
+		if note == nil {
+			// A note that is gone is not a step: drop it and look further in
+			// the same direction, so Back never spends itself on nothing.
+			a.dropFromHistory(pos)
+			continue
 		}
-		a.selectedTag = ""
-		a.restoring = true
-		a.reloadNotes()
-		a.restoring = false
+		a.histPos = pos
+		if !a.noteInRows(id) {
+			a.query = ""
+			a.selectedNotebook = ""
+			if note.IsConflict != 0 {
+				a.selectedNotebook = conflictsRail
+			}
+			a.selectedTag = ""
+			a.restoring = true
+			a.reloadNotes()
+			a.restoring = false
+		}
+		if a.note == nil || a.note.ID != id {
+			a.showNote(id)
+		}
+		return
 	}
-	a.histPos = pos
-	if a.note == nil || a.note.ID != id {
-		a.showNote(id)
+}
+
+// dropFromHistory removes one visited step and keeps the cursor on the note it
+// was showing.
+func (a *nativeApp) dropFromHistory(pos int) {
+	a.history = append(a.history[:pos], a.history[pos+1:]...)
+	if pos < a.histPos {
+		a.histPos--
+	}
+	if a.histPos >= len(a.history) {
+		a.histPos = max(0, len(a.history)-1)
 	}
 }
 
@@ -1190,6 +1230,7 @@ func (a *nativeApp) markDirty() {
 			}
 		}
 	}
+	a.saveTries = 0
 	a.saveDue = time.Now().Add(nativeSaveDelay)
 	a.metrics.observeAttrs(spanMarkDirty, start, slog.Int("body_bytes", len(a.body)))
 	if a.invalidate == nil {
@@ -1244,8 +1285,14 @@ func (a *nativeApp) flush() {
 	}
 	if err := a.svc.UpdateNote(&n); err != nil {
 		a.saveErr = err.Error()
+		// One attempt per period: a frame-by-frame retry writes nothing and
+		// hammers a vault that is not ready.
+		a.saveTries++
+		wait := nativeSaveDelay << min(a.saveTries-1, 4)
+		a.saveDue = time.Now().Add(wait)
 		return
 	}
+	a.saveTries = 0
 	a.note = &n
 	a.dirty = false
 	a.paletteEntries = nil
@@ -1989,6 +2036,13 @@ func (a *nativeApp) deleteNoteByID(id string) error {
 	if a.note == nil || a.note.ID != id {
 		return nil
 	}
+	// The note leaves the visited list too, so Back never lands on it.
+	for i, hid := range a.history {
+		if hid == id {
+			a.dropFromHistory(i)
+			break
+		}
+	}
 	a.dirty = false
 	a.note = nil
 	a.selectedID = ""
@@ -2206,6 +2260,11 @@ func (a *nativeApp) refreshAfterSync() {
 
 // openSettings loads the effective settings into the dialog's draft.
 func (a *nativeApp) openSettings() {
+	if a.settingsOpen {
+		// One settings stack: a second open would reload the draft and drop
+		// every typed field.
+		return
+	}
 	switch {
 	case a.loadSettings != nil:
 		a.settings = a.loadSettings()
@@ -2901,13 +2960,20 @@ func (a *nativeApp) reportMoved(count int, target *models.Folder) {
 	a.undoSeq++
 	seq, undo := a.undoSeq, a.undoMove
 	a.queueToast(ui.Toast{
-		ID:       fmt.Sprintf("move-%d", seq),
-		Title:    a.moveNotice,
-		Type:     "success",
-		Action:   "Undo",
-		Timeout:  8 * time.Second,
-		OnAction: func() { a.undoMoveOf(undo, seq) },
-		OnClose:  func() { a.clearUndo(seq) },
+		ID:      fmt.Sprintf("move-%d", seq),
+		Title:   a.moveNotice,
+		Type:    "success",
+		Action:  "Undo",
+		Timeout: 8 * time.Second,
+		OnAction: func() {
+			// The toast outlives the frame that made it; an undo behind a
+			// dialog would change the vault unseen.
+			if a.modalOpen() {
+				return
+			}
+			a.undoMoveOf(undo, seq)
+		},
+		OnClose: func() { a.clearUndo(seq) },
 	})
 	// Two successive single-note moves can produce the same words.
 	delete(a.announcedStatus, "move")
@@ -3575,7 +3641,8 @@ func (a *nativeApp) modalOpen() bool {
 		a.confirmDeleteTag || a.notebookBlocked || a.notebookOpen || a.tagOpen ||
 		a.settingsOpen || a.syncDetailsOpen || a.savedOpen || a.savedDelete != "" ||
 		a.resolveConflict || a.paletteOpen || a.shortcutsOpen || a.confirmImport ||
-		a.confirmRemoveSample || a.historyOpen || a.tourOpen || a.mdImportOpen
+		a.confirmRemoveSample || a.historyOpen || a.tourOpen || a.mdImportOpen ||
+		a.confirmRestoreDraft
 }
 
 // anyMenuOpen reports a popover that holds the pointer or the keys. Menus are
@@ -3584,6 +3651,13 @@ func (a *nativeApp) modalOpen() bool {
 func (a *nativeApp) anyMenuOpen() bool {
 	return a.sortOpen || a.savedMenuOpen || a.tagMenuOpen || a.noteMenuOpen ||
 		a.moveOpen || a.bulkMoveOpen
+}
+
+// closeMenus closes every popover. A dialog or the palette takes the screen,
+// and a menu left open over its scrim looks live but cannot be used.
+func (a *nativeApp) closeMenus() {
+	a.sortOpen, a.savedMenuOpen, a.tagMenuOpen = false, false, false
+	a.noteMenuOpen, a.moveOpen, a.bulkMoveOpen = false, false, false
 }
 
 func (a *nativeApp) menuAction(fn func()) func(*mygo.MenuItem, *mygo.Window) {

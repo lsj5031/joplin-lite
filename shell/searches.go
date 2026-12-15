@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -105,7 +106,13 @@ func (a *nativeApp) deleteSavedSearch(name string) {
 		}
 	}
 	if err := a.persistSavedSearches(next); err != nil {
-		a.saveErr = err.Error()
+		// Not the note-save strip: this is a saved search, not a note.
+		a.queueToast(ui.Toast{
+			ID:      "saved-search-delete",
+			Title:   "Could not delete “" + name + "”: " + err.Error(),
+			Type:    "info",
+			Timeout: 6 * time.Second,
+		})
 	}
 }
 

@@ -83,7 +83,8 @@ func (a *nativeApp) welcomeCheck() {
 // tourOfferCheck opens the tour when an earlier start could not: a dialog was
 // open when the sample notebook was made, so the offer was left pending.
 func (a *nativeApp) tourOfferCheck() {
-	if a.db == nil || a.tourOpen || a.welcomeOpen {
+	if a.db == nil || a.tourOpen || a.welcomeOpen || a.modalOpen() {
+		// One stack: the offer waits for a dialog instead of landing on it.
 		return
 	}
 	state, err := a.db.GetSetting(settingTourState)
