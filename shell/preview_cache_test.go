@@ -79,7 +79,7 @@ func BenchmarkPreviewColdOpen(b *testing.B) {
 						app.previewContent(c)
 						return
 					}
-					ui.Scroll(c).Fill().Padding(20, 48, 48, 48).Children(func() {
+					ui.Scroll(c).Fill().Padding(space5, 48, 48, 48).Children(func() {
 						ui.Column(c).FillWidth().MaxWidth(700).Gap(0).Children(func() {
 							if len(app.previewChunks) == 0 {
 								markdown.View(c, preview, app.md)

@@ -111,7 +111,7 @@ func (a *nativeApp) dismissWelcome() {
 func (a *nativeApp) welcomeCard(c *ui.Context, t *ui.Theme) {
 	paneBody(c, "welcome").AlignItems(ui.Center).Justify(ui.Center).Padding(space5).Children(func() {
 		card := ui.Column(c).Width(min(440, max(300, a.panes.editor-96))).Gap(space3).
-			Padding(22, 24).Background(paperSunken.Alpha(0.55)).
+			Padding(space5).Background(paperSunken.Alpha(0.55)).
 			Border(1, hairline).Radius(radiusPanel).Shrink(0)
 		card.Children(func() {
 			ui.Text(c, "Welcome to Joplin Lite").Font(fontHeading).FontSize(sizeTitle).

@@ -487,7 +487,7 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 					SelectionColor(routeBlueSoft.Alpha(0.35)).
 					Background(ui.Transparent).
 					Border(0, ui.Transparent).
-					Padding(4, 2).
+					Padding(space1, space1).
 					Grow(1)
 
 				if a.focusSearch {
@@ -2793,7 +2793,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 					Label("Command palette search").
 					Role(ui.RoleComboBox).HasPopup(ui.PopupListBox).Expanded(true).
 					Background(ui.Transparent).
-					Padding(4, 2).
+					Padding(space1, space1).
 					Grow(1).
 					AutoFocus()
 				if a.paletteFocus {
@@ -2838,7 +2838,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 			results.Children(func() {
 				ui.Column(c).Gap(0).Children(func() {
 					if len(entries) == 0 {
-						ui.Text(c, "No matching notes or commands").Padding(space3, 10).FontSize(sizeSmall).TextColor(inkSoft)
+						ui.Text(c, "No matching notes or commands").Padding(space3, space2).FontSize(sizeSmall).TextColor(inkSoft)
 						return
 					}
 					for idx, item := range entries {

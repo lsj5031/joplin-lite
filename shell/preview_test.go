@@ -101,7 +101,7 @@ func comparePreviewFirstScreen(t *testing.T, body string, dark bool, width, heig
 	rendered := app.prepareMarkdownOptions()
 	reference := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(designTheme())
-		ui.Scroll(c).Fill().Padding(20, 48, 48, 48).Children(func() {
+		ui.Scroll(c).Fill().Padding(space5, 48, 48, 48).Children(func() {
 			ui.Row(c).FillWidth().Children(func() {
 				ui.Column(c).Grow(1).MaxWidth(700).Children(func() {
 					markdown.View(c, rendered, app.md)
