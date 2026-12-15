@@ -1750,3 +1750,99 @@ and footer state tests still pass.
   `E=0 W=0 I=0 unmeasured=0 trees=186`.
 - `bash shell/build.sh` and `bash shell/bundle.sh` — exit 0.
 - Captures: `tmp/review/r6/` (01–105 pre-fix, 106–126 post-fix live).
+
+## Round 7 — close-out, tightened rules and homepage media (2026-12-16)
+
+Round 7 ran the final `main` bundle through the full sweep and the live window
+at 2× and minimum width, fixed what the live pass found, tightened the Round 6
+state rules, and re-shot the homepage media from that build.
+
+### Part A — findings and fixes
+
+The live window at 1280×800 and minimum width covered the six homepage screens
+and the Round 4–6 states (theme switch with overlays open, settings with an
+error, delete confirm, sync error details, conflict dialog and import result
+toast). It found three defects:
+
+- **Theme shortcut while Settings was open left the draft stale.** Pressing
+  the theme shortcut with the Settings dialog open changed the live theme but
+  left `a.settings.Dark` on the old choice, so Appearance showed the old value
+  and Save reverted the theme. `toggleDark()` now updates the draft when
+  `a.settingsOpen`; `TestToggleDarkMenuWorksWithDialogOpen` covers it.
+- **A note already open did not reopen after resizing into the narrow list.**
+  In narrow layout clicking the current row produced no `List.Changed`, so the
+  editor stayed hidden. `noteRow` now calls `RowClicked()` and opens the editor
+  for the current note when in narrow list mode
+  (`TestNarrowResizeKeepsOpenNote`).
+- **A toast overlapped the footer `Set up sync` control with the rail open.**
+  App toasts now use `toastViewport(c)` in `shell/design.go` with the shared
+  toast base and `MarginBottom(space5*2+space1)` lift; empty toast space adds no
+  layout padding. `layout/toast-clearance` and the new `toast` state (192 trees
+  total) cover it.
+
+Rules that passed for the wrong reason were tightened in
+`shell/uicheck_rules_fi.go`:
+
+- `state/confirm-permanence` reads only visible text inside the dialog overlay
+  (`uiInDialog`), not background decoys.
+- `state/error-details` requires the footer Details control to be a styled
+  control box and the details dialog to contain cause text plus styled action
+  controls.
+- `state/conflict-preview` counts only overlay dialog scroll boxes at least
+  200 DIPs high with distinct X positions (side-by-side).
+- Added `uiControlBox`, `uiInListChrome`, `layout/toast-clearance`, and
+  `TestUIStateRulesIgnoreBackgroundDecoys` (plus toast clearance assertions).
+
+Part A verification: root tests `GOTOOLCHAIN=go1.27.3 go test ./...` exit 0;
+shell tests `cd shell && CGO_ENABLED=0 GOTOOLCHAIN=go1.27.3 go test ./...`
+exit 0; `GOTOOLCHAIN=go1.27.3 bash shell/uicheck.sh` exit 0 with
+`E=0 W=0 I=0 unmeasured=0 trees=192`; `shell/build.sh` and `shell/bundle.sh`
+exit 0 (bundle `SOURCE.txt` points at `a049267`). The three live fixes were
+re-checked in a throwaway vault with the rebuilt bundle.
+
+### Part B — homepage media from the final build
+
+All six files were re-shot from the final bundle in a real 1280×800 window at
+(0, 33), light theme, real macOS traffic lights, fresh sample notes, real
+markdown preview/history content, and no debug chrome. Stills were captured
+from the real 1280×754 outer window (2560×1508 at 2×) and resized to
+1600×943; the poster was captured from the 1280×800 window (2560×1600) and
+resized to 1600×1000. The demo was recorded window-only (`screencapture -v -l`
+on the app window, so the desktop overlay outside the window was excluded) and
+encoded from the first 59.000 s at 1280×800, 30 fps, yuv420p, no audio.
+
+| File | Dimensions | Format / frames / duration | Bytes |
+| --- | --- | --- | ---: |
+| `site/img/workspace.webp` | 1600×943 | WebP VP8 | 44,836 |
+| `site/img/getting-started.webp` | 1600×943 | WebP VP8 | 45,716 |
+| `site/img/note-history.webp` | 1600×943 | WebP VP8 | 57,494 |
+| `site/img/demo-poster.webp` | 1600×1000 | WebP VP8 | 46,692 |
+| `site/demo.mp4` | 1280×800 | H.264 High, 30/1 fps, 1770 frames, 59.000000 s, yuv420p, no audio | 680,895 |
+| `site/demo.webm` | 1280×800 | VP9 Profile 0, 30/1 fps, 1770 frames, 59.000000 s, yuv420p, no audio | 783,643 |
+
+Encoded checks: `ffprobe -count_frames` reports 1770 decoded frames for both
+videos and the MP4 `nb_frames=1770`; packet counts are 1770 (first PTS 0.0,
+last 58.933333 for MP4 and 58.967 for WebM); container duration is 59.000000 s
+for both; each has exactly one video stream and no audio. `signalstats` over
+all frames gives YAVG 206.99–227.94 (MP4) and 206.99–227.93 (WebM), YDIF max
+19.06/19.03, so there are no blank frames; a 30-frame contact sheet (one every
+2 s) shows every beat and the final `Sunday plans` note state, with no stale
+or overlay frames. The stills show real traffic lights, no overlay or debug
+chrome, and the existing ink check (`align/icon-text`) measures 0 findings in
+the final sweep across all 192 trees (light and dark, including the workspace,
+note-history and history-selected states).
+
+Live Pages check: workflow run `49601178171` deployed `ad4902b` successfully.
+`https://lsj5031.github.io/joplin-lite/` returned HTTP 200, showed the same
+version label `v0.8.0` twice (no version or tag change), and all six files
+returned HTTP 200 with the expected Content-Type and SHA-256 matching the
+local files:
+
+- `img/workspace.webp` 44,836 B `image/webp`
+- `img/getting-started.webp` 45,716 B `image/webp`
+- `img/note-history.webp` 57,494 B `image/webp`
+- `img/demo-poster.webp` 46,692 B `image/webp`
+- `demo.mp4` 680,895 B `video/mp4`
+- `demo.webm` 783,643 B `video/webm`
+
+Part A and media commits: `e291811`, `069dbab`, `a049267`, `ad4902b`.
