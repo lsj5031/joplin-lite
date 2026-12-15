@@ -50,7 +50,7 @@ func TestMarkdownImportDialogReportsTheCounts(t *testing.T) {
 	if !tt.HasText("Import finished") || !tt.HasText("Imported 0 notes into 2 notebooks, skipped 2.") {
 		t.Fatalf("result dialog does not report the counts; texts = %v", tt.Texts())
 	}
-	if !tt.HasText("Only Markdown files (.md and .markdown) were read. Images, PDFs and other files were left where they are.") {
+	if !tt.HasText("Markdown files were read. Linked images and files found in the folder were copied into the vault; links to files that were not found were left as they are.") {
 		t.Fatalf("result dialog does not say what was read; texts = %v", tt.Texts())
 	}
 	if !tt.HasText("Skipped: One.md, Two.md") {

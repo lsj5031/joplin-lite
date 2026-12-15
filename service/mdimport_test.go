@@ -3,6 +3,8 @@ package service
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -278,5 +280,92 @@ func TestImportMarkdownFolderCaseSiblings(t *testing.T) {
 		} else if ids != original || len(batch.Folders) != 0 {
 			t.Fatalf("reimport IDs %v, want %v without new notebooks", ids, original)
 		}
+	}
+}
+
+func TestImportMarkdownFolderCopiesRelativeLinkedFiles(t *testing.T) {
+	db, svc := newTestStore(t)
+	root := filepath.Join(t.TempDir(), "R6 Folder")
+	write := func(rel string, data []byte) {
+		t.Helper()
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	png := []byte("\x89PNG\r\n\x1a\nfake-png-r6")
+	pdf := []byte("%PDF-1.4 fake-r6")
+	write("assets/photo (1).png", png)
+	write("assets/éàü 画像.png", png)
+	write("files/Doc.pdf", pdf)
+	write("Top Level.md", []byte("# Top Level\n\n![A gradient](assets/photo%20(1).png)\n\n![Odd](assets/éàü%20画像.png)\n\n[pdf](files/Doc.pdf)\n"))
+	write("Sub/Deep Note.md", []byte("# Deep Note\n\n![Again](../assets/photo%20(1).png)\n"))
+	write("assets/only-image.png", png)
+
+	res, err := svc.ImportMarkdownFolder(root, nil)
+	if err != nil {
+		t.Fatalf("ImportMarkdownFolder: %v", err)
+	}
+	if res.Notes != 2 || res.Folders != 2 || res.Resources != 3 {
+		t.Fatalf("result = %+v, want 2 notes, 2 notebooks (no assets notebook), 3 attachments", res)
+	}
+	if res.Summary() != "Imported 2 notes and 3 attachments into 2 notebooks, skipped 0." {
+		t.Fatalf("summary = %q", res.Summary())
+	}
+	roots, _, err := db.ListFolders("title", "ASC", 100, 0)
+	if err != nil {
+		t.Fatalf("ListFolders: %v", err)
+	}
+	byTitle := map[string]*models.Folder{}
+	for _, f := range roots {
+		byTitle[f.Title] = f
+	}
+	if byTitle["assets"] != nil {
+		t.Fatalf("asset-only folder became a notebook: %+v", byTitle)
+	}
+	top, sub := byTitle["R6 Folder"], byTitle["Sub"]
+	if top == nil || sub == nil || sub.ParentID != top.ID {
+		t.Fatalf("notebook tree = %v", byTitle)
+	}
+	note, err := noteByTitle(svc, top.ID, "Top Level")
+	if err != nil || note == nil {
+		t.Fatalf("Top Level note: %v err=%v", note, err)
+	}
+	if strings.Contains(note.Body, "assets/") || strings.Contains(note.Body, "files/") {
+		t.Fatalf("relative links were not rewritten: %q", note.Body)
+	}
+	ids := regexp.MustCompile(`:/[0-9a-f]{32}`).FindAllString(note.Body, -1)
+	if len(ids) != 3 {
+		t.Fatalf("Top Level body has %d resource links, want 3: %q", len(ids), note.Body)
+	}
+	resources, err := db.GetResourcesByNote(note.ID)
+	if err != nil || len(resources) != 3 {
+		t.Fatalf("GetResourcesByNote = %d, err=%v", len(resources), err)
+	}
+	hasPng, hasPDF := false, false
+	for _, r := range resources {
+		data, err := os.ReadFile(db.GetResourceFile(r.ID))
+		if err != nil {
+			t.Fatalf("read resource %s: %v", r.ID, err)
+		}
+		if r.Title == "Doc.pdf" && string(data) == string(pdf) {
+			hasPDF = true
+		}
+		if strings.HasSuffix(r.Title, ".png") && string(data) == string(png) {
+			hasPng = true
+		}
+	}
+	if !hasPng || !hasPDF {
+		t.Fatalf("attachments missing or bytes changed: png=%v pdf=%v resources=%+v", hasPng, hasPDF, resources)
+	}
+	deep, err := noteByTitle(svc, sub.ID, "Deep Note")
+	if err != nil || deep == nil {
+		t.Fatalf("Deep Note note: %v err=%v", deep, err)
+	}
+	if strings.Contains(deep.Body, "..") || !strings.Contains(deep.Body, "](:/") {
+		t.Fatalf("nested relative link was not rewritten: %q", deep.Body)
 	}
 }

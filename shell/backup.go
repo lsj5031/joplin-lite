@@ -215,7 +215,7 @@ func (a *nativeApp) mdImportDialog(c *ui.Context, t *ui.Theme) {
 	a.modal(c, "md-import", &a.mdImportOpen, func() {
 		ui.Text(c, "Import finished").FontSize(sizeBody).Bold()
 		ui.Text(c, r.Summary()).MaxWidth(420).TextColor(inkNavy)
-		ui.Text(c, "Only Markdown files (.md and .markdown) were read. Images, PDFs and other files were left where they are.").
+		ui.Text(c, "Markdown files were read. Linked images and files found in the folder were copied into the vault; links to files that were not found were left as they are.").
 			MaxWidth(420).FontSize(sizeSmall).TextColor(inkSoft)
 		if len(r.SkippedNames) > 0 {
 			ui.Text(c, "Skipped: "+clip(strings.Join(r.SkippedNames, ", "), 120)).
