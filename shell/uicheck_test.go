@@ -65,8 +65,11 @@ func TestUICheck(t *testing.T) {
 					applyPalette(app.dark)
 					tt.Frame()
 					// Dialogs and panels fade and rise in; settle them so the
-					// tree and the image are the screen a person sees.
-					tt.Advance(240 * time.Millisecond)
+					// tree and the image are the screen a person sees. The
+					// scroll that brings a chosen row into view runs longer
+					// than a fade, and a half-finished one shows a different
+					// number of rows on every run.
+					tt.Advance(1200 * time.Millisecond)
 					tt.Frame()
 					tree := uiTree{
 						View: st.name, Size: size.name, Theme: theme,
@@ -141,10 +144,25 @@ type uiState struct {
 // timestamps are equal, so the database returns them in any order, and two
 // runs of the same screen then wrap different text.
 func uiStableSample(app *nativeApp) {
-	sort.SliceStable(app.notes, func(i, j int) bool { return app.notes[i].Title < app.notes[j].Title })
+	sort.SliceStable(app.notes, uiNoteLess(app.notes))
 	if len(app.notes) > 0 {
 		app.selectedNote = 0
 		app.loadNote()
+	}
+}
+
+// uiNoteLess orders notes by title, then by body: two sample notes can share a
+// title, and their IDs are new on every run, so the body is the tie-break that
+// makes the order the same twice.
+func uiNoteLess(notes []*models.NoteSummary) func(i, j int) bool {
+	return func(i, j int) bool {
+		if notes[i].Title != notes[j].Title {
+			return notes[i].Title < notes[j].Title
+		}
+		if notes[i].Excerpt != notes[j].Excerpt {
+			return notes[i].Excerpt < notes[j].Excerpt
+		}
+		return notes[i].CreatedTime < notes[j].CreatedTime
 	}
 }
 
@@ -157,7 +175,7 @@ func uiStableNotes(app *nativeApp) {
 	if app.note != nil {
 		id = app.note.ID
 	}
-	sort.SliceStable(app.notes, func(i, j int) bool { return app.notes[i].Title < app.notes[j].Title })
+	sort.SliceStable(app.notes, uiNoteLess(app.notes))
 	if id == "" {
 		return
 	}

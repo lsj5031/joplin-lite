@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log/slog"
+	"math"
 	"runtime"
 	"sort"
 	"strings"
@@ -605,7 +606,11 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 	st := a.syncState()
 	notice := syncNoticeFor(st)
 
+	// Round the measured width up before it decides the layout: a sub-pixel
+	// difference in text measurement must not flip the footer between one row
+	// and two, or two runs of the same screen disagree.
 	textW, _ := c.MeasureText(0, ui.Span{Text: notice.Line, Size: sizeSmall})
+	textW = float32(math.Ceil(float64(textW)))
 	reserve := float32(28)
 	if !st.Enabled {
 		w, _ := c.MeasureText(0, ui.Span{Text: "Set up sync", Size: t.FontSize})
