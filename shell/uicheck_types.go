@@ -33,6 +33,10 @@ type uiNode struct {
 	FontWeight int     `json:"FontWeight"`
 	FontFamily string  `json:"FontFamily"`
 	LineHeight float32 `json:"LineHeight"`
+	// TextWidth is the width of the widest laid-out text line, and TextLines
+	// how many lines the text laid out to.
+	TextWidth float32 `json:"TextWidth"`
+	TextLines int     `json:"TextLines"`
 
 	Colour       string  `json:"Colour"`
 	Background   string  `json:"Background"`

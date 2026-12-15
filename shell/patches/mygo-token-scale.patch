@@ -268,6 +268,32 @@ diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/theme.go b/ui/theme.go
  }
  
  // inactiveAccent returns what the accent fades to in a window that is not
+diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/uicheck_debug.go b/ui/uicheck_debug.go
+--- a/ui/uicheck_debug.go	2026-12-15 18:16:43
++++ b/ui/uicheck_debug.go	2026-12-15 18:34:08
+@@ -31,6 +31,11 @@
+ 	FontFamily string
+ 	LineHeight float32
+ 
++	// TextWidth is the widest laid-out line of a text element, and TextLines
++	// how many lines it laid out to. Both are zero when it paints no text.
++	TextWidth float32
++	TextLines int
++
+ 	Colour       string
+ 	Background   string
+ 	BorderColour string
+@@ -139,6 +144,10 @@
+ 				Pressed:      pressed == e.id,
+ 				Siblings:     siblings,
+ 				Overlay:      inOverlay,
++			}
++			if e.tl != nil {
++				n.TextWidth = e.tl.Width
++				n.TextLines = len(e.tl.Lines)
+ 			}
+ 			if e.st != nil {
+ 				n.Clipped = e.st.clips
 diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/widgets.go b/ui/widgets.go
 --- a/ui/widgets.go	2026-12-15 18:16:43
 +++ b/ui/widgets.go	2026-12-15 18:16:44

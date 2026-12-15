@@ -387,18 +387,23 @@ func stateErrorPlace(res *uiRuleResult, t uiTree) {
 
 // --- H. Motion and feedback -------------------------------------------------
 
-// motionFirstPaint: the first frame shows the three panes, no empty flash.
-// The check: three large surfaces, and text in each third of the window.
+// motionFirstPaint: the first frame shows the panes, no empty flash. The
+// narrow layout hides the rail, so it has two panes, not three.
+// The check: the layout's large surfaces, and text in each third.
 func motionFirstPaint(res *uiRuleResult, t uiTree) {
 	var capW = newCapWriter(res, t, "motion/first-paint")
+	want, label := 3, "three panes"
+	if t.Width < narrowWidth {
+		want, label = 2, "two panes"
+	}
 	surfaces := 0
 	for _, n := range t.Nodes {
 		if n.Background != "" && n.W >= 180 && n.H >= 180 && uiShown(n) {
 			surfaces++
 		}
 	}
-	if surfaces < 3 {
-		capW.add("window", fmt.Sprintf("%d large surfaces", surfaces), "three panes")
+	if surfaces < want {
+		capW.add("window", fmt.Sprintf("%d large surfaces", surfaces), label)
 	}
 	thirds := [3]bool{}
 	for _, n := range t.Nodes {

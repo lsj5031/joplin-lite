@@ -329,13 +329,7 @@ func ruleRowHeight(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uin
 			if _, ok := uiDescText(t.Nodes, kids, n.ID); !ok {
 				continue
 			}
-			wrapped := false
-			for _, d := range kids[n.ID] {
-				if t.Nodes[d].Truncated || (t.Nodes[d].LineHeight > 0 && t.Nodes[d].H > 2.2*t.Nodes[d].LineHeight) {
-					wrapped = true
-				}
-			}
-			if wrapped {
+			if uiWrappedRow(t.Nodes, kids, n.ID) {
 				continue
 			}
 			key := uiRowPrefix(n.Key)
@@ -360,6 +354,34 @@ func ruleRowHeight(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uin
 			}
 		}
 	}
+}
+
+// uiWrappedRow reports whether a row holds truncated or multi-line text.
+// A two-line row is 2 x its text line height, so anything past 1.5 x is
+// wrapped, wherever in the row the text sits.
+func uiWrappedRow(nodes []uiNode, kids map[uint64][]int, id uint64) bool {
+	stack := append([]int(nil), kids[id]...)
+	for len(stack) > 0 {
+		i := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		n := nodes[i]
+		if !uiShown(n) {
+			continue
+		}
+		if n.Truncated || n.TextLines > 1 {
+			return true
+		}
+		if uiText(n) {
+			if n.LineHeight > 0 && n.H > 1.5*n.LineHeight {
+				return true
+			}
+			if n.LineHeight <= 0 && n.FontSize > 0 && n.H > 1.8*n.FontSize {
+				return true
+			}
+		}
+		stack = append(stack, kids[n.ID]...)
+	}
+	return false
 }
 
 // uiRowPrefix is a key up to its last colon: "palette:note:5b4a" gives
@@ -557,7 +579,10 @@ func ruleIconText(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint
 			continue
 		}
 		iconMid := icon.Y + icon.H/2
-		capMid := label.Y + 0.36*label.FontSize
+		// A line box centres its leading. With a typical 0.8em ascent, 0.2em
+		// descent and 0.72em cap height, the cap middle sits about 0.06em above
+		// the box middle, not 0.36em below its top.
+		capMid := label.Y + label.H/2 - 0.06*label.FontSize
 		if d := float32(math.Abs(float64(iconMid - capMid))); d > 2 {
 			uiFail(res, t, "align/icon-text", uiName(*icon),
 				fmt.Sprintf("icon middle %s, cap middle %s", uiFmt(iconMid), uiFmt(capMid)), "2px", &c)
@@ -737,9 +762,13 @@ func ruleMeasure(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint6
 		if !uiText(n) || !uiShown(n) || n.FontSize < 16 || n.W <= 0 {
 			continue
 		}
-		// An average glyph is about half the size wide; a line that
-		// holds more than 90 of them is too long to read.
-		perLine := n.W / (0.5 * n.FontSize)
+		// An average glyph is about half the size wide. Measure the painted
+		// text's widest line, not a grown box that stretches past it.
+		painted := n.TextWidth
+		if painted <= 0 {
+			painted = n.W
+		}
+		perLine := painted / (0.5 * n.FontSize)
 		if perLine > 90 {
 			uiFail(res, t, "type/measure", uiName(n),
 				fmt.Sprintf("about %.0f characters per line", perLine), "90", &c)
