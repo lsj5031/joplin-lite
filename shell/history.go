@@ -327,16 +327,16 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 						for _, h := range a.historyItems {
 							h := h
 							chosen := a.historyPick != nil && a.historyPick.ID == h.ID
-							row := ui.Row(c.Key(fmt.Sprintf("history:%d", h.ID))).AlignItems(ui.Center).
+							row := ui.ButtonBase(c.Key(fmt.Sprintf("history:%d", h.ID))).AlignItems(ui.Center).
 								Padding(6, 8).Radius(radiusControl).Cursor(ui.CursorPointer).
 								Role(ui.RoleOption).Label(historyStamp(h.CreatedTime) + " " + historyTitle(h)).
 								Checked(chosen)
-							if chosen {
-								row.Background(paperSunken).Border(1, hairline)
-							}
 							if row.Clicked() {
 								a.pickHistory(h)
 							}
+							// The same pill the note list uses, so one row of a list
+							// never feels dead beside the others.
+							chosenPill(row, chosen, true, row.Hovered(), row.Pressed())
 							row.Children(func() {
 								ui.Column(c).Gap(1).Grow(1).MinWidth(0).Children(func() {
 									name := ui.Text(c, historyTitle(h)).FontSize(sizeUI).

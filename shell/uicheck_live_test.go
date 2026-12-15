@@ -155,7 +155,9 @@ func uiProbeControls(t *testing.T, tt *ui.Tester, rest []uiNode, p *uiProbe) {
 		if seen >= 12 {
 			break
 		}
-		if !c.Clickable || !uiShown(c) || c.Disabled || c.Checked || c.W < 4 || c.H < 4 {
+		// A chosen row is measured too: a row that is chosen is still a row a
+		// person points at, and its hover and press must show over the tint.
+		if !c.Clickable || !uiShown(c) || c.Disabled || c.W < 4 || c.H < 4 {
 			continue
 		}
 		switch c.Role {
@@ -479,6 +481,36 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 		}
 		out = append(out, uiProbe{View: "settings-sync", Size: "1280x800", Theme: "light",
 			Stack: &uiStackProbe{First: first, Second: second, OneAtATime: dialogs <= 1}})
+		_ = db.Close()
+	}
+
+	// state/confirm-outside: a miss on a destructive confirm does nothing, and
+	// Escape answers it.
+	{
+		app, db := openNativeTestApp(t)
+		svc := service.New(db)
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		tt := ui.NewTesterWith(app.view, 1280, 800, ui.TesterOptions{Now: uiProbeNow()})
+		tt.Frame()
+		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
+		app.confirmDelete = true
+		tt.Frame()
+		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
+		tt.ClickAt(40, 300)
+		tt.Frame()
+		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
+		stayed := app.confirmDelete
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
+		out = append(out, uiProbe{View: "delete-confirm", Size: "1280x800", Theme: "light",
+			Outside: &uiOutsideProbe{Name: "Delete note", Stayed: stayed, Escaped: !app.confirmDelete}})
 		_ = db.Close()
 	}
 

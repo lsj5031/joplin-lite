@@ -425,7 +425,19 @@ func dangerTheme() *ui.Theme {
 // Cancel, or -1 otherwise.
 func (a *nativeApp) confirmDialog(c *ui.Context, key string, theme func() *ui.Theme, open *bool, title, message, action string) int {
 	chosen := -1
-	a.modal(c, key, open, func() {
+	if !*open {
+		return chosen
+	}
+	// The dialog's own flag: a press outside it closes this and nothing else,
+	// so a destructive question is answered with Cancel or Escape, never by a
+	// miss. Escape reads the key rather than the overlay, which answers it
+	// first.
+	shown := true
+	a.modal(c, key, &shown, func() {
+		if c.KeyDown(ui.KeyEscape) {
+			chosen = 0
+			*open = false
+		}
 		ui.Text(c, title).FontSize(sizeBody).Bold()
 		ui.Text(c, message).MaxWidth(320).TextColor(inkSoft)
 		ui.Row(c).Gap(space2).Justify(ui.End).Children(func() {
@@ -438,10 +450,6 @@ func (a *nativeApp) confirmDialog(c *ui.Context, key string, theme func() *ui.Th
 				*open = false
 			}
 		})
-		if c.Shortcut(0, ui.KeyEscape) {
-			chosen = 0
-			*open = false
-		}
 	})
 	return chosen
 }
@@ -653,9 +661,13 @@ func footerAction(c *ui.Context, text, tip string) ui.Element {
 // still marks where you are, but quietly, with a tonal step and no border, so
 // two rows never compete for the same emphasis. The tint crosses between
 // chosen, hovered and resting states rather than cutting from frame to frame.
-func chosenPill(row ui.Element, chosen, strong, hovered bool) ui.Element {
+func chosenPill(row ui.Element, chosen, strong, hovered, pressed bool) ui.Element {
 	base := ui.Color{}
 	border := ui.Color{}
+	// A press deepens whatever state the row is in, and a hover steps a chosen
+	// row up from its rest tint: no row is silent under the pointer, and the
+	// chosen one still reads as chosen under it. The caller reads the press
+	// after its own click, because reading it first takes the click away.
 	if chosen && strong {
 		base = violet.Alpha(0.24)
 		border = violet.Alpha(0.38)
@@ -665,10 +677,44 @@ func chosenPill(row ui.Element, chosen, strong, hovered bool) ui.Element {
 			base = violet.Alpha(0.34)
 			border = violet.Alpha(0.62)
 		}
+		if hovered {
+			base = violet.Alpha(0.34)
+			border = violet.Alpha(0.50)
+			if darkPalette {
+				base = violet.Alpha(0.46)
+				border = violet.Alpha(0.74)
+			}
+		}
+		if pressed {
+			base = violet.Alpha(0.36)
+			border = violet.Alpha(0.52)
+			if darkPalette {
+				base = violet.Alpha(0.50)
+				border = violet.Alpha(0.78)
+			}
+		}
 	} else if chosen {
 		base = inkNavy.Alpha(0.07)
 		if darkPalette {
 			base = tintChosen
+		}
+		if hovered {
+			base = inkNavy.Alpha(0.10)
+			if darkPalette {
+				base = ui.RGBA(255, 255, 255, 0.09)
+			}
+		}
+		if pressed {
+			base = inkNavy.Alpha(0.13)
+			if darkPalette {
+				base = ui.RGBA(255, 255, 255, 0.12)
+			}
+		}
+	} else if pressed {
+		if darkPalette {
+			base = ui.RGBA(255, 255, 255, 0.10)
+		} else {
+			base = ui.RGBA(15, 29, 20, 0.10)
 		}
 	} else if hovered {
 		if darkPalette {

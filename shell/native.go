@@ -2212,9 +2212,16 @@ func (a *nativeApp) tickSync() {
 	a.syncWatch = active
 }
 
+// syncBusy reports whether a pass is running or queued: the frame that shows
+// it busy is the frame that must not start a second one.
+func (a *nativeApp) syncBusy() bool {
+	st := a.syncState()
+	return st.Running || st.Pending
+}
+
 // syncNow flushes local edits, queues a sync, and starts watching for its end.
 func (a *nativeApp) syncNow() {
-	if a.be == nil {
+	if a.be == nil || a.syncBusy() {
 		return
 	}
 	a.flush()
@@ -2758,6 +2765,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		if a.settingsErr != "" {
 			ui.Text(c, a.settingsErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
 		}
+		busy := a.syncBusy()
 		ui.Row(c).Gap(space2).Justify(ui.End).Children(func() {
 			if actionButton(c, "Cancel").Label("Cancel settings").Clicked() {
 				a.cancelDropbox()
@@ -2765,7 +2773,12 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				a.settings.Dark = a.savedDark
 				a.settingsOpen = false
 			}
-			if dialogPrimary(c, "Save", actionTheme).Label("Save settings").Clicked() {
+			save := dialogPrimary(c, "Save", actionTheme).Label("Save settings")
+			if busy {
+				// Saving replaces the sync engine; that is a fight it cannot
+				// win while a pass is running. Typing stays open.
+				save = save.Disabled(true).Tooltip("Wait for the sync to finish")
+			} else if save.Clicked() {
 				a.submitSettings()
 			}
 		})
@@ -3407,13 +3420,15 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 			Muted:          inkSoft,
 			Link:           routeBlueDeep,
 			LinkWeight:     600,
-			LinkUnderline:  true,
-			Strong:         inkNavy,
-			StrongWeight:   600,
-			Rule:           hairline,
-			QuoteBar:       routeBlue.Alpha(0.55),
-			QuoteText:      inkSoft,
-			QuoteBarWidth:  3,
+			// A link reads by its colour and weight at rest; the underline is
+			// the hover state, so the pointer changes something.
+			LinkUnderline: false,
+			Strong:        inkNavy,
+			StrongWeight:  600,
+			Rule:          hairline,
+			QuoteBar:      routeBlue.Alpha(0.55),
+			QuoteText:     inkSoft,
+			QuoteBarWidth: 3,
 			Headings: [6]markdown.HeadingStyle{
 				// Size carries the hierarchy; a 700 weight at 1.55em
 				// outweighed the paragraphs and, in CJK, looked blocky.

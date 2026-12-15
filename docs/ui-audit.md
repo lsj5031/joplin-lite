@@ -354,3 +354,41 @@ In order of failures removed per line changed:
 
 Then fix the harness rules before trusting the rest: `space/row-height`
 (964), `layout/empty-state` (266), and `cursorName` for `target/cursor` (96).
+
+## The polish pass (2026-12-15)
+
+Six states a person can reach and the audit could not see, and six words that
+said the same thing twice.
+
+| Item | What changed | Rule that now sees it |
+|---|---|---|
+| C1 | A palette row is a `ButtonBase`, so it takes a press. A held row darkens, and a chosen row keeps its violet tint under the pointer. | `state/interactive-full` (chosen rows are in the walk now) |
+| C2 | The row under the pointer is styled from its own hover and press, chosen or not. The chosen row no longer loses its hover to its tint. | `state/interactive-full` |
+| C3 | The preview no longer forces an underline: a link reads by colour and weight at rest, underlines on hover, and keeps the toolkit's focus ring. | `state/interactive-full` (link) |
+| C4 | A history row uses the note list's pill: hover, press and chosen, in both themes. | `state/interactive-full` |
+| C5 | While a sync runs the footer trigger says "Syncing" in the quiet ink and is disabled, Save settings is disabled with a hint, and `syncNow` returns before the flush. Typing is untouched. | `state/busy` |
+| C6 | A destructive confirm has its own open flag: a press outside closes that flag and nothing else, so the question stays. Escape reads the key and closes it. Every other dialog still dismisses on a miss. | `state/confirm-outside` (new) |
+| D1 | The five "Command" subtitles name the notebook the action lands in. | `copy/sentence-case` unchanged |
+| D2 | The "Theme" label is gone; the Appearance heading and the Light \| Dark control carry it. | — |
+| D3 | Show passwords shares the Synchronization heading's line, above every field it reveals, and appears once. | — |
+| D4 | The palette has no Toggle Dark Mode entry. The View menu item and the settings control stay. | — |
+| D5 | "saving signs out any old token" moved from the clipper helper to Regenerate's tooltip. | — |
+| D6 | One row, "Find in Note", shown only while a note is open. | — |
+
+The harness changed with the code:
+
+- `uiProbeControls` no longer skips a chosen control. Hover and press are
+  measured over a selection tint, which is where C1 and C2 lived.
+- `state/confirm-outside` is a new rule: a press outside a destructive confirm
+  must leave it open, and Escape must close it.
+- The confirm dialogs built themselves on every frame until this pass (the
+  `wasOpen` guard); that scrim took the pointer from the whole window. Fixing
+  it is why the hover findings fell.
+
+Counts: E 7648 → 7630, W 3620 → 3580, I 292 → 292, unmeasured 0. The drop is
+real: 12 hover findings and 40 warnings left with the scrim, and no rule was
+removed. The one rule added, `state/confirm-outside`, reports 0 findings.
+
+Screen wording: "Find in Note" lost its second title, the clipper helper lost
+its token clause, and the palette subtitles name a notebook. No other sentence
+changed.

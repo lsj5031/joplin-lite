@@ -299,6 +299,24 @@ func ruleConfirmDestructive(res *uiRuleResult, probes []uiProbe) {
 	}
 }
 
+// state/confirm-outside: a confirm for a destructive action is answered with
+// Cancel or Escape, never by a press outside it.
+func ruleConfirmOutside(res *uiRuleResult, probes []uiProbe) {
+	for _, p := range probes {
+		if p.Outside == nil {
+			continue
+		}
+		if !p.Outside.Stayed {
+			uiAdd(res, uiProbeTree(p), "state/confirm-outside", p.Outside.Name,
+				"a press outside dismissed it", "a miss answers it")
+		}
+		if !p.Outside.Escaped {
+			uiAdd(res, uiProbeTree(p), "state/confirm-outside", p.Outside.Name,
+				"Escape did not close it", "a miss answers it")
+		}
+	}
+}
+
 // runUIRulesState runs the rules that need probes, or marks them unmeasured
 // on a run that has none.
 func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiRuleResult) {
@@ -310,6 +328,7 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 			"state/focus-visible", "state/interactive-full", "color/state-distinct",
 			"motion/no-shift", "feedback/action-ack", "state/busy", "state/persist",
 			"state/dialog-modal", "state/dialog-stack", "state/confirm-destructive",
+			"state/confirm-outside",
 		} {
 			uiUnmeasured(res, r, "needs the live pass: run bash shell/uicheck.sh without --fast")
 		}
@@ -325,4 +344,5 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 	ruleDialogModal(res, probes)
 	ruleDialogStack(res, probes)
 	ruleConfirmDestructive(res, probes)
+	ruleConfirmOutside(res, probes)
 }

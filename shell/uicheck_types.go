@@ -190,6 +190,14 @@ type uiConfirmProbe struct {
 	StillThere bool
 }
 
+// uiOutsideProbe is a destructive confirm with a press outside it, then an
+// Escape: it stays open for the miss and closes for the key.
+type uiOutsideProbe struct {
+	Name    string
+	Stayed  bool
+	Escaped bool
+}
+
 // uiStackProbe is a second dialog asked for while one is open.
 type uiStackProbe struct {
 	First      string
@@ -212,6 +220,7 @@ type uiProbe struct {
 	Persist           *uiPersistProbe
 	Confirm           *uiConfirmProbe
 	Stack             *uiStackProbe
+	Outside           *uiOutsideProbe
 }
 
 // uiRule is one rule of uicheck-rules.md: its id, its severity and the
@@ -277,6 +286,7 @@ var uiRules = []uiRule{
 	{"state/dialog-modal", "E", "any leaks through"},
 	{"state/dialog-stack", "W", "one can"},
 	{"state/confirm-destructive", "E", "it does not"},
+	{"state/confirm-outside", "E", "a miss answers it"},
 	{"state/busy", "W", "nothing changes"},
 	{"state/error-place", "W", "footer only"},
 	{"state/persist", "E", "it resets"},

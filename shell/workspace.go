@@ -657,8 +657,17 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 				return
 			}
 		}
-		if iconButton(c, "footer-sync-now", iconSync, "Sync now", "Synchronize now (Cmd/Ctrl+R)").
-			KeyShortcuts(ui.Cmd, ui.KeyR).Disabled(st.Running || st.Pending).Clicked() {
+		// While a pass runs the trigger says so and goes quiet: the ink drops,
+		// the name changes for a screen reader, and a second press is ignored.
+		busy := st.Running || st.Pending
+		var syncBtn ui.Element
+		if busy {
+			syncBtn = iconButtonInk(c, "footer-sync-now", iconSync, inkSoft, "Syncing", "A sync is running").
+				Disabled(true)
+		} else {
+			syncBtn = iconButton(c, "footer-sync-now", iconSync, "Sync now", "Synchronize now (Cmd/Ctrl+R)")
+		}
+		if syncBtn.KeyShortcuts(ui.Cmd, ui.KeyR).Clicked() {
 			a.syncNow()
 		}
 	}
@@ -1041,7 +1050,7 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 				IgnoreInput(true)
 		})
 	} else {
-		chosenPill(row, chosen, a.railFocus, hover > 0.002)
+		chosenPill(row, chosen, a.railFocus, hover > 0.002, false)
 	}
 	row.ContextMenu(func(m *ui.Menu) {
 		if m.Item("New note here").Chosen() {
@@ -1182,7 +1191,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 				IgnoreInput(true)
 		})
 	} else {
-		chosenPill(row, chosen, a.railFocus, hover > 0.002)
+		chosenPill(row, chosen, a.railFocus, hover > 0.002, false)
 	}
 	if isNotebook {
 		row.ContextMenu(func(m *ui.Menu) {
@@ -1847,13 +1856,13 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 	if current {
 		// The open note is the list's strong choice unless the rail holds the
 		// keyboard, where the notebook is the row being moved.
-		chosenPill(row, true, listFocused, hovered)
+		chosenPill(row, true, listFocused, hovered, false)
 	} else if bulk {
 		row.Background(row.AnimateColor("bg", violet.Alpha(0.10+0.04*boolF(hovered)), motionHover))
 	} else if loadFlash > 0.01 {
 		row.Background(violet.Alpha(0.18 * loadFlash))
 	} else {
-		chosenPill(row, false, false, hovered)
+		chosenPill(row, false, false, hovered, false)
 	}
 	// Selection is a state, not a completion: it is announced as selected and
 	// drawn as a rail below, never by a heavier title.
@@ -2882,7 +2891,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 					}
 					for idx, item := range entries {
 						idx, item := idx, item
-						row := ui.Row(c.Key("palette:"+item.key)).AlignItems(ui.Center).Gap(space2).
+						row := ui.ButtonBase(c.Key("palette:"+item.key)).AlignItems(ui.Center).Gap(space2).
 							Padding(7, 10).Radius(radiusControl).Cursor(ui.CursorPointer).
 							Role(ui.RoleOption).Label(item.title).PositionInSet(idx+1, len(entries)).TabStop(false)
 						if pointerMoved && row.Hovered() && !reveal && a.paletteIndex != idx {
@@ -2890,7 +2899,9 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 							c.Invalidate()
 						}
 						chosen := idx == a.paletteIndex
-						chosenPill(row.Checked(chosen), chosen, true, row.Hovered())
+						// The row's own pointer state: a held click darkens it, and
+						// a chosen row still reads as chosen under it.
+						chosenPill(row.Checked(chosen), chosen, true, row.Hovered(), row.Pressed())
 						if chosen {
 							input.ActiveDescendant(row)
 							if reveal {

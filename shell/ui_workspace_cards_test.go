@@ -255,8 +255,8 @@ func TestMoveToastUndoesTheMoveItWasMadeFor(t *testing.T) {
 	}
 }
 
-// Links are underlined as well as colored, so a URL in a note reads as one at
-// a glance instead of as a run of body text.
+// A link reads as one by its color and weight at rest, and the underline is
+// the hover state; printing a page is the one case that keeps it.
 func TestPreviewLinksAreUnderlined(t *testing.T) {
 	app, db := openNativeTestApp(t)
 	svc := service.New(db)
@@ -264,8 +264,11 @@ func TestPreviewLinksAreUnderlined(t *testing.T) {
 	app.reloadNotes()
 	app.showNote(note.ID)
 	app.prepareMarkdownOptions()
-	if app.mdTheme == nil || !app.mdTheme.LinkUnderline {
-		t.Fatal("the preview theme does not underline links")
+	if app.mdTheme == nil {
+		t.Fatal("the preview has no theme")
+	}
+	if app.mdTheme.LinkUnderline {
+		t.Fatal("the preview underlines every link at rest, so hover shows nothing")
 	}
 	if app.mdTheme.Link.A == 0 {
 		t.Fatal("links have no color of their own")

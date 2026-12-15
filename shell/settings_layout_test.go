@@ -13,7 +13,7 @@ const settingsToken = "9ae8d6af63d1750dd39406551e0aed940288682edba8f06b"
 
 // settingsHelper is the sentence under the token field, which wraps to a second
 // line in the 454 DIP card.
-const settingsHelper = "Generated on first run. Copy it into the Joplin Web Clipper; saving signs out any old token."
+const settingsHelper = "Generated on first run. Copy it into the Joplin Web Clipper."
 
 // TestSettingsFieldRowWrapAndCardPadding checks the shared settings layout on
 // every row that can carry buttons and helper text: the token field keeps a
@@ -155,10 +155,10 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 					}
 				}
 			}
-			// The helper wraps to two lines, and the card's tint runs on below
-			// the last one, so the text never crosses the card's edge.
-			if helper.H < settingsLine(t, tt)*1.5 {
-				t.Errorf("%s %dx%d: helper is %g DIP tall, want its whole two lines", tc.name, size[0], size[1], helper.H)
+			// The helper is shown whole, one line or two, and the card's tint
+			// runs on below the last one, so the text never crosses its edge.
+			if helper.H < settingsLine(t, tt)*0.8 {
+				t.Errorf("%s %dx%d: helper is %g DIP tall, want its whole line", tc.name, size[0], size[1], helper.H)
 			}
 			img := tt.Image()
 			x := int(helper.X) - 6
@@ -267,9 +267,11 @@ func settle(tt *ui.Tester) {
 func scrollToClipper(t *testing.T, tt *ui.Tester) {
 	t.Helper()
 	line := settingsLine(t, tt)
+	// The helper is one line now, so a whole line in view is what the scroll
+	// looks for; a shorter box is the viewport cutting it.
 	inView := func() bool {
 		r, ok := tt.Find(settingsHelper)
-		return ok && r.H >= line*1.5
+		return ok && r.H >= line*0.8
 	}
 	for _, dy := range []float32{-240, 240} {
 		moved, still := float32(-1), 0

@@ -2820,14 +2820,12 @@ func TestNativeContextMenusInlineRenameAndPalette(t *testing.T) {
 		t.Fatalf("palette kept incompatible filters: query=%q tag=%q", app.query, app.selectedTag)
 	}
 
-	// Cmd+P opens the palette; run Toggle Dark Mode from it.
-	tt.Key(ui.Cmd, ui.KeyP)
-	tt.Frame()
-	tt.Type("Toggle Dark Mode")
-	tt.Key(0, ui.KeyEnter)
+	// The palette has no dark mode command; the menu item is the one, and it
+	// still persists the appearance.
+	app.toggleDark()
 	tt.Frame()
 	if !app.dark || !app.savedDark || !loadDarkSetting(db) {
-		t.Fatal("expected Toggle Dark Mode in the palette to persist the appearance")
+		t.Fatal("expected the settings theme control to persist the appearance")
 	}
 	_ = beta
 }
