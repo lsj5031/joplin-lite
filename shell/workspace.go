@@ -626,11 +626,12 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 	// Round the measured width up before it decides the layout: a sub-pixel
 	// difference in text measurement must not flip the footer between one row
 	// and two, or two runs of the same screen disagree.
+	setupLabel := "Set up sync"
 	textW, _ := c.MeasureText(0, ui.Span{Text: notice.Line, Size: sizeSmall})
 	textW = float32(math.Ceil(float64(textW)))
 	reserve := float32(28)
 	if !st.Enabled {
-		w, _ := c.MeasureText(0, ui.Span{Text: "Set up sync", Size: t.FontSize})
+		w, _ := c.MeasureText(0, ui.Span{Text: setupLabel, Size: t.FontSize})
 		reserve = w + 18
 	} else if notice.Err {
 		w, _ := c.MeasureText(0, ui.Span{Text: "Details…", Size: t.FontSize})
@@ -666,7 +667,7 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 	}
 	actions := func() {
 		if !st.Enabled {
-			if footerAction(c, "Set up sync", "Choose a sync target").Clicked() {
+			if footerAction(c, setupLabel, "Choose a sync target").Clicked() {
 				a.openSettings()
 			}
 			return
