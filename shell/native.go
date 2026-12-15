@@ -867,6 +867,11 @@ func (a *nativeApp) noteFilter(cursor string) service.NoteFilter {
 // selected note when it is still in the results.
 func (a *nativeApp) reloadNotes() {
 	a.searchDue = time.Time{}
+	// A rail switch clears selectedID before reloading; old list rows must not
+	// stay in the bulk selection in the new view.
+	if a.selectedID == "" {
+		a.selection.Clear()
+	}
 	previous := a.searchApplied
 	a.searchApplied = a.query
 	if a.query == "" {
@@ -1043,6 +1048,11 @@ func (a *nativeApp) showNote(id string) {
 	note, err := a.svc.GetNote(id)
 	if err != nil || note == nil {
 		return
+	}
+	// The list owns its selection while its rows navigate. Any other note
+	// change leaves no old row behind in the bulk selection.
+	if !a.selection.Has(id) {
+		a.selection.Clear()
 	}
 	// Markdown caches decoded images; release the previous note's cache.
 	if len(a.pdfPages) != 0 {
@@ -1339,6 +1349,7 @@ func (a *nativeApp) newNote() {
 		}
 	}
 	a.query = ""
+	a.selection.Clear()
 	a.selectedID = note.ID
 	a.note = nil
 	a.dirty = false

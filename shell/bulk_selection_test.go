@@ -2,9 +2,11 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lsj5031/joplin-lite/internal/models"
+	"github.com/lsj5031/joplin-lite/service"
 )
 
 // TestBulkSelectionKeepsTodosOpen is the acceptance case for the selection
@@ -85,5 +87,78 @@ func TestBulkSelectionKeepsTodosOpen(t *testing.T) {
 	click(t, tt, "Clear selection")
 	if app.selection.Len() != 0 {
 		t.Fatal("Clear did not clear the selection at 200% text size")
+	}
+}
+
+// TestSingleClickSelectionClearsOnNotebookSwitchAndNewNote checks that a row
+// chosen by one click does not stay selected when the open note changes from
+// the rail or the New note action.
+func TestSingleClickSelectionClearsOnNotebookSwitchAndNewNote(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	svc := service.New(db)
+	work := &models.Folder{Title: "Work"}
+	if err := svc.CreateNotebook(work); err != nil {
+		t.Fatalf("CreateNotebook: %v", err)
+	}
+	now := time.Now().UnixMilli()
+	alpha := &models.Note{ParentID: work.ID, Title: "Alpha", Body: "older", CreatedTime: now - 2000, UpdatedTime: now - 2000}
+	beta := &models.Note{ParentID: work.ID, Title: "Beta", Body: "newer", CreatedTime: now - 1000, UpdatedTime: now - 1000}
+	for _, n := range []*models.Note{alpha, beta} {
+		if err := svc.CreateNote(n); err != nil {
+			t.Fatalf("CreateNote %s: %v", n.Title, err)
+		}
+	}
+	app.reloadNotebooks()
+	app.selectedNotebook = work.ID
+	app.reloadNotes()
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	if app.note == nil || app.note.ID != beta.ID {
+		t.Fatalf("initial note = %#v, want Beta", app.note)
+	}
+
+	// A plain click opens Alpha and seeds the list selection with that row.
+	if err := tt.Click("Alpha"); err != nil {
+		t.Fatalf("click Alpha: %v", err)
+	}
+	tt.Frame()
+	if app.note == nil || app.note.ID != alpha.ID {
+		t.Fatalf("note after click = %#v, want Alpha", app.note)
+	}
+	if app.selection.Len() != 1 || !app.selection.Has(alpha.ID) {
+		t.Fatalf("selection after plain click = %v, want Alpha", app.selectedIDs())
+	}
+
+	// Switch to All notes: Alpha is still visible there, but Beta is now open.
+	click(t, tt, "Open notebooks")
+	if err := tt.Click("All notes"); err != nil {
+		t.Fatalf("click All notes: %v", err)
+	}
+	tt.Frame()
+	if app.note == nil || app.note.ID != beta.ID {
+		t.Fatalf("note after switching to All notes = %#v, want Beta", app.note)
+	}
+	if app.selection.Len() != 0 || app.selection.Has(alpha.ID) {
+		t.Fatalf("stale selection after switching notebooks: %v", app.selectedIDs())
+	}
+	if tt.HasText("selected") {
+		t.Fatalf("bulk bar still shows after switching notebooks; texts = %v", tt.Texts())
+	}
+
+	// The same applies after creating a new note from a single-clicked row.
+	if err := tt.Click("Alpha"); err != nil {
+		t.Fatalf("click Alpha again: %v", err)
+	}
+	tt.Frame()
+	if app.selection.Len() != 1 {
+		t.Fatalf("selection before New note = %v, want Alpha", app.selectedIDs())
+	}
+	tt.Key(ui.Cmd, ui.KeyN)
+	tt.Frame()
+	if app.note == nil || app.note.ID == alpha.ID {
+		t.Fatalf("new note did not open: %#v", app.note)
+	}
+	if app.selection.Len() != 0 || app.selection.Has(alpha.ID) {
+		t.Fatalf("stale selection after New note: %v", app.selectedIDs())
 	}
 }
