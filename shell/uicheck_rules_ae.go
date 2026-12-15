@@ -46,6 +46,7 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		kids := uiKids(t.Nodes)
 		ruleGrid4px(res, t, idx, kids)
 		ruleGridScale(res, t, idx, kids)
+		rulePadScale(res, t, idx, kids)
 		rulePaddingSymmetry(res, t, idx, kids)
 		ruleGutterEqual(res, t, idx, kids)
 		rulePaneInner(res, t, idx, kids)
@@ -53,6 +54,8 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		ruleControlHeight(res, t, idx, kids)
 
 		ruleColumnEdge(res, t, idx, kids)
+		ruleDialogCard(res, t, idx, kids)
+		ruleCardField(res, t, idx, kids)
 		ruleBaseline(res, t, idx, kids)
 		ruleCenter(res, t, idx, kids)
 		ruleIconText(res, t, idx, kids)
@@ -68,11 +71,16 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		ruleHeadingOrder(res, t, tokens, idx, kids)
 
 		ruleContrastText(res, t, idx, kids)
+		ruleContrastSpan(res, t, idx, kids)
+		ruleContrastPlaceholder(res, t, idx, kids)
 		ruleContrastNonText(res, t, idx, kids)
 		ruleContrastDisabled(res, t, idx, kids)
 		ruleTokenOnly(res, t, tokens, idx, kids)
 		rulePureEnds(res, t, idx, kids)
 
+		ruleRadiusScale(res, t, idx, kids)
+		ruleBorderWidth(res, t, idx, kids)
+		ruleOverflowCue(res, t, idx, kids)
 		ruleMacOSMin(res, t, idx, kids)
 		ruleTinyGap(res, t, idx, kids)
 		rulePaddingBezel(res, t, idx, kids)
@@ -727,26 +735,167 @@ func ruleTokenSize(res *uiRuleResult, t uiTree, tokens uiTokens, idx map[uint64]
 	if len(tokens.Sizes) == 0 {
 		return
 	}
+	scale := float32(t.Scale)
+	if scale <= 0 {
+		scale = 1
+	}
+	found := func(size float32) bool {
+		for _, s := range tokens.Sizes {
+			if float32(math.Abs(float64(size-s*scale))) <= 0.05 {
+				return true
+			}
+		}
+		return false
+	}
 	for _, n := range t.Nodes {
-		if !uiText(n) || !uiShown(n) || n.FontSize <= 0 {
+		if !uiShown(n) {
 			continue
 		}
-		// A size is the token at the text scale the tree was laid out at:
-		// 100%, 125% or 150%.
-		found := false
-		for _, s := range tokens.Sizes {
-			for _, scale := range []float32{1, 1.25, 1.5} {
-				if float32(math.Abs(float64(n.FontSize-s*scale))) <= 0.6 {
-					found = true
-				}
+		if uiText(n) && n.FontSize > 0 && !found(n.FontSize) {
+			uiFail(res, t, "type/token-size", uiName(n), uiFmt(n.FontSize)+"pt", "one of the theme's type sizes", &c)
+		}
+		for _, sp := range n.Spans {
+			if sp.FontSize > 0 && !found(sp.FontSize) {
+				uiFail(res, t, "type/token-size", uiName(n)+" span "+uiShort(sp.Text, 24), uiFmt(sp.FontSize)+"pt", "one of the theme's type sizes", &c)
 			}
-			if found {
+		}
+	}
+}
+
+// uiShort cuts a span's text for a finding name.
+func uiShort(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
+}
+
+// space/pad-scale: every padding side is a multiple of 4.
+func rulePadScale(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) {
+			continue
+		}
+		for _, p := range n.Pad {
+			q := float64(p) / 4
+			if p > 0 && math.Abs(q-math.Round(q)) > 0.01 {
+				uiFail(res, t, "space/pad-scale", uiName(n), uiFmt(p)+" DIP", "a multiple of 4", &c)
 				break
 			}
 		}
-		if !found {
-			uiFail(res, t, "type/token-size", uiName(n), uiFmt(n.FontSize)+"pt", "one of the theme's type sizes", &c)
+	}
+}
+
+// radius/scale: a corner radius is one of the shared steps: 1.5 for a rail,
+// 3.5 for a round dot, 4 for a small box, 6 for a control, 8 for a segmented
+// track, 9 for a popover and 12 for a card.
+func ruleRadiusScale(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	allowed := []float32{1.5, 3, 3.5, 4, 6, 8, 9, 12}
+	for _, n := range t.Nodes {
+		if !uiShown(n) || n.Radius <= 0 {
+			continue
 		}
+		ok := false
+		for _, r := range allowed {
+			if math.Abs(float64(n.Radius-r)) <= 0.01 {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			uiFail(res, t, "radius/scale", uiName(n), uiFmt(n.Radius)+" DIP", "one of 1.5, 3, 3.5, 4, 6, 8, 9, 12", &c)
+		}
+	}
+}
+
+// border/width: a border is the 1 DIP hairline or the 4 DIP quote bar.
+func ruleBorderWidth(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) {
+			continue
+		}
+		for _, b := range n.Border {
+			if b > 0 && b != 1 && b != 4 {
+				uiFail(res, t, "border/width", uiName(n), uiFmt(b)+" DIP", "1 or 4 DIP", &c)
+				break
+			}
+		}
+	}
+}
+
+// align/dialog-card: a card in a dialog fills the dialog's content column.
+func ruleDialogCard(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) || n.Radius < 6 || n.Background == "" || n.W < 200 {
+			continue
+		}
+		for p := n.Parent; p != 0; {
+			pi, ok := idx[p]
+			if !ok {
+				break
+			}
+			anc := t.Nodes[pi]
+			if anc.Radius >= 9 && anc.Pad[1] > 0 && anc.Background != "" {
+				innerX := anc.X + anc.Border[3] + anc.Pad[3]
+				innerW := anc.W - anc.Border[1] - anc.Border[3] - anc.Pad[1] - anc.Pad[3]
+				if math.Abs(float64(n.X-innerX)) <= 1 && n.W > 0.5*innerW && math.Abs(float64(n.W-innerW)) > 1 {
+					uiFail(res, t, "align/dialog-card", uiName(n),
+						fmt.Sprintf("x %s w %s in content x %s w %s", uiFmt(n.X), uiFmt(n.W), uiFmt(innerX), uiFmt(innerW)),
+						"the dialog content column", &c)
+				}
+				break
+			}
+			p = anc.Parent
+		}
+	}
+}
+
+// align/card-field: a field in a card fills the card's content column.
+func ruleCardField(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) || n.W < 200 {
+			continue
+		}
+		field := n.Role == "textbox" || n.Role == "popupbutton" || strings.HasPrefix(n.Key, "settings-")
+		if !field {
+			continue
+		}
+		for p := n.Parent; p != 0; {
+			pi, ok := idx[p]
+			if !ok {
+				break
+			}
+			anc := t.Nodes[pi]
+			if anc.Radius >= 6 && anc.Pad[1] > 0 && anc.Background != "" {
+				innerX := anc.X + anc.Border[3] + anc.Pad[3]
+				innerW := anc.W - anc.Border[1] - anc.Border[3] - anc.Pad[1] - anc.Pad[3]
+				if math.Abs(float64(n.X-innerX)) <= 1 && n.W > 0.5*innerW && math.Abs(float64(n.W-innerW)) > 1 {
+					uiFail(res, t, "align/card-field", uiName(n),
+						fmt.Sprintf("x %s w %s in content x %s w %s", uiFmt(n.X), uiFmt(n.W), uiFmt(innerX), uiFmt(innerW)),
+						"the card content column", &c)
+				}
+				break
+			}
+			p = anc.Parent
+		}
+	}
+}
+
+// layout/overflow-cue: a sideways scroll area keeps its bar visible, so a cut
+// column reads as more content rather than as content that ends there.
+func ruleOverflowCue(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) || !n.Scroll || !n.OverflowX || n.Scrollbar {
+			continue
+		}
+		uiFail(res, t, "layout/overflow-cue", uiName(n), "content overflows sideways with no bar", "a visible scrollbar", &c)
 	}
 }
 
@@ -924,6 +1073,76 @@ func ruleContrastText(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[
 		if ratio < need {
 			uiFail(res, t, "contrast/text", uiName(n),
 				fmt.Sprintf("%.2f:1 %s on %s", ratio, n.Colour, bg), fmt.Sprintf("%.1f:1", need), &c)
+		}
+	}
+}
+
+// ruleContrastSpan: every styled run of rich text meets the text floor
+// against its own background, not only the element's colour.
+func ruleContrastSpan(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for i, n := range t.Nodes {
+		if !uiShown(n) || n.Disabled || len(n.Spans) == 0 {
+			continue
+		}
+		bg := uiBackground(t.Nodes, idx, i)
+		if bg == "" {
+			continue
+		}
+		for _, sp := range n.Spans {
+			fg := sp.Colour
+			if fg == "" {
+				fg = n.Colour
+			}
+			if fg == "" {
+				continue
+			}
+			sbg := bg
+			if sp.Background != "" {
+				sbg = uiOver(bg, sp.Background)
+			}
+			ratio, ok := uiContrast(fg, sbg)
+			if !ok {
+				continue
+			}
+			size := sp.FontSize
+			if size == 0 {
+				size = n.FontSize
+			}
+			weight := sp.FontWeight
+			if weight == 0 {
+				weight = n.FontWeight
+			}
+			need := 4.5
+			if size >= 24 || (size >= 18.66 && weight >= 700) {
+				need = 3
+			}
+			if ratio < need {
+				uiFail(res, t, "contrast/span", uiName(n)+" span "+uiShort(sp.Text, 24),
+					fmt.Sprintf("%.2f:1 %s on %s", ratio, fg, sbg), fmt.Sprintf("%.1f:1", need), &c)
+			}
+		}
+	}
+}
+
+// ruleContrastPlaceholder: an input's placeholder meets the body text floor.
+func ruleContrastPlaceholder(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for i, n := range t.Nodes {
+		if !uiShown(n) || !n.Placeholder || n.Disabled || n.Colour == "" {
+			continue
+		}
+		bg := uiBackground(t.Nodes, idx, i)
+		if bg == "" {
+			continue
+		}
+		ratio, ok := uiContrast(n.Colour, bg)
+		if !ok {
+			continue
+		}
+		if ratio < 4.5 {
+			uiFail(res, t, "contrast/placeholder", uiName(n),
+				fmt.Sprintf("%.2f:1 %s on %s", ratio, n.Colour, bg), "4.5:1", &c)
 		}
 	}
 }

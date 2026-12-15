@@ -16,6 +16,16 @@ type uiShadow struct {
 
 // uiNode is one element of a laid-out frame, as the harness reads it. It
 // mirrors ui.DebugNode, which the uicheck build tag adds to MyGO.
+// uiSpan is one styled run of a rich text element.
+type uiSpan struct {
+	Text       string  `json:"Text"`
+	Colour     string  `json:"Colour"`
+	Background string  `json:"Background"`
+	FontSize   float32 `json:"FontSize"`
+	FontWeight int     `json:"FontWeight"`
+	FontFamily string  `json:"FontFamily"`
+}
+
 type uiNode struct {
 	ID     uint64 `json:"ID"`
 	Parent uint64 `json:"Parent"`
@@ -51,6 +61,11 @@ type uiNode struct {
 	IconInkTop    float32 `json:"IconInkTop,omitempty"`
 	IconInkBottom float32 `json:"IconInkBottom,omitempty"`
 	InkText       string  `json:"InkText,omitempty"`
+	// Spans are the styled runs of a rich text element.
+	Spans []uiSpan `json:"Spans,omitempty"`
+	// Placeholder tells that InkText is an input's placeholder, and Colour
+	// its placeholder colour rather than the input's text colour.
+	Placeholder bool `json:"Placeholder,omitempty"`
 
 	Colour       string     `json:"Colour"`
 	Background   string     `json:"Background"`
@@ -86,6 +101,8 @@ type uiNode struct {
 	// Overflow when its content is larger than its box.
 	Scrollbar bool `json:"Scrollbar"`
 	Overflow  bool `json:"Overflow"`
+	OverflowX bool `json:"OverflowX"`
+	OverflowY bool `json:"OverflowY"`
 	// Checked is true when the control is chosen: a checked box, a chosen
 	// option, a selected tab.
 	Checked bool `json:"Checked"`
@@ -107,7 +124,9 @@ type uiTree struct {
 	Theme  string
 	Width  float32
 	Height float32
-	Nodes  []uiNode
+	// Scale is the text scale the tree was laid out at: 1, 1.25 or 1.5.
+	Scale float64
+	Nodes []uiNode
 }
 
 // uiStateTokens are the shared state colours of one palette, used to keep
@@ -335,6 +354,7 @@ var uiRuleWhy = map[string]string{
 var uiRules = []uiRule{
 	{"grid/4px", "E", "any padding, gap, line height or border off the grid"},
 	{"grid/scale", "W", "a gap or padding outside the scale"},
+	{"space/pad-scale", "E", "a padding side off the 4px scale"},
 	{"space/padding-symmetry", "E", "1px or more difference"},
 	{"space/gutter-equal", "W", "more than 2px apart"},
 	{"space/pane-inner", "E", "any pane differs from the others"},
@@ -343,6 +363,8 @@ var uiRules = []uiRule{
 	{"space/control-height", "E", "a variant has two heights"},
 
 	{"align/column-edge", "E", "2px or more spread"},
+	{"align/dialog-card", "E", "a card off the dialog content column"},
+	{"align/card-field", "E", "a field off the card content column"},
 	{"align/baseline", "W", "2px or more spread"},
 	{"align/center", "E", "more than 1px off centre"},
 	{"align/icon-text", "W", "more than 1px off (icon ink vs label cap ink)"},
@@ -358,6 +380,8 @@ var uiRules = []uiRule{
 	{"type/heading-order", "W", "h1 to h3 with no h2"},
 
 	{"contrast/text", "E", "below threshold"},
+	{"contrast/span", "E", "below threshold"},
+	{"contrast/placeholder", "E", "below threshold"},
 	{"contrast/nontext", "E", "below threshold"},
 	{"contrast/disabled-exempt", "I", "below 2.5:1"},
 	{"color/token-only", "E", "a literal colour outside the theme file"},
@@ -367,6 +391,8 @@ var uiRules = []uiRule{
 	{"elevation/scale", "E", "a shadow outside the two-level theme scale or pure black"},
 	{"state/hover-scale", "E", "hover contrast is not weaker than selected, or pressed is not darker than hover"},
 
+	{"radius/scale", "W", "a radius outside the shared steps"},
+	{"border/width", "W", "a border that is not 1 or 4 DIP"},
 	{"target/macos-min", "E", "smaller"},
 	{"target/tiny-gap", "W", "circles would overlap"},
 	{"target/padding-bezel", "I", "less than 8px"},
@@ -378,6 +404,7 @@ var uiRules = []uiRule{
 	{"layout/spill", "E", "one does"},
 	{"layout/edge", "W", "a sliver of background shows"},
 	{"layout/scrollbar", "W", "it appears with nothing to scroll"},
+	{"layout/overflow-cue", "E", "sideways overflow with no visible bar"},
 	{"layout/empty-state", "W", "a blank area"},
 	{"layout/long-text", "E", "any break"},
 	{"layout/text-scale", "W", "it does"},

@@ -6,6 +6,9 @@ import (
 	"maps"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 // TestUIRulesFireOnABrokenTree proves the rules can fail: a synthetic tree
@@ -28,16 +31,44 @@ func TestUIRulesFireOnABrokenTree(t *testing.T) {
 			// A button under the 20x20 minimum, with no pointer cursor.
 			{ID: 4, Parent: 1, Key: "tiny", Role: "button", Clickable: true,
 				X: 20, Y: 100, W: 12, H: 12, Cursor: "default", Siblings: 1},
+			// A faint styled run, a faint placeholder, and a radius, border and
+			// sideways overflow off the shared scale.
+			{ID: 5, Parent: 1, Key: "faint-span", Role: "text", Text: "span", X: 20, Y: 120, W: 200, H: 20,
+				Colour: "#344238", FontSize: 13, LineHeight: 16, Siblings: 1,
+				Spans: []uiSpan{{Text: "faint", Colour: "#BBBBBB", FontSize: 13}}},
+			{ID: 6, Parent: 1, Key: "placeholder", Role: "textbox", Placeholder: true,
+				InkText: "Placeholder", Colour: "#BBBBBB", X: 20, Y: 140, W: 200, H: 20, Siblings: 1},
+			{ID: 7, Parent: 1, Key: "off-scale", Role: "auto", Background: "#EEEEEE",
+				X: 20, Y: 160, W: 80, H: 20, Radius: 5.1, Border: [4]float32{2, 0, 0, 0}, Siblings: 1},
+			{ID: 8, Parent: 1, Key: "sideways", Role: "auto", X: 20, Y: 180, W: 80, H: 20,
+				Scroll: true, OverflowX: true, Siblings: 1},
+			// A dialog whose card and field sit off its content column.
+			{ID: 9, Parent: 1, Key: "dialog", Role: "dialog", Background: "#FFFFFF",
+				X: 1, Y: 1, W: 500, H: 300, Pad: [4]float32{24, 24, 24, 24}, Border: [4]float32{1, 1, 1, 1},
+				Radius: 9, Siblings: 1},
+			{ID: 10, Parent: 9, Key: "dialog-card", Role: "auto", Background: "#EEEEEE",
+				X: 26, Y: 30, W: 440, H: 100, Pad: [4]float32{8, 8, 8, 8}, Border: [4]float32{1, 1, 1, 1},
+				Radius: 6, Siblings: 1},
+			{ID: 11, Parent: 10, Key: "card-field", Role: "textbox", Background: "#FFFFFF",
+				X: 35, Y: 40, W: 400, H: 30, Radius: 6, Siblings: 1},
 		},
 	}
 	tokens := uiTokens{Sizes: []float32{12, 13, 17, 24, 36}, Motion: []float64{110, 160}}
 	res := runUIRules([]uiTree{tree}, tokens, nil)
 	want := map[string]bool{
 		"grid/4px":               false,
+		"space/pad-scale":        false,
 		"space/padding-symmetry": false,
 		"layout/overlap":         false,
 		"target/macos-min":       false,
 		"target/cursor":          false,
+		"contrast/span":          false,
+		"contrast/placeholder":   false,
+		"radius/scale":           false,
+		"border/width":           false,
+		"layout/overflow-cue":    false,
+		"align/dialog-card":      false,
+		"align/card-field":       false,
 	}
 	for _, f := range res.Findings {
 		if _, ok := want[f.Rule]; ok {
@@ -270,4 +301,58 @@ func TestUICopyPluralRuleFires(t *testing.T) {
 			t.Errorf("rule = %q, want copy/plural", f.Rule)
 		}
 	}
+}
+
+// TestUICodeCommentContrast measures the syntax comment colour the Markdown
+// preview hands the highlighter against the code block's surface, in both
+// palettes. The default light grey was 4.05:1 on the light block.
+func TestUICodeCommentContrast(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	defer func() { _ = db.Close() }()
+	for _, dark := range []bool{false, true} {
+		app.dark = dark
+		applyPalette(dark)
+		app.mdTheme = nil
+		app.mdThemeBodySize = 0
+		app.body = "```go\n// a comment\nfunc f() {}\n```\n"
+		app.prepareMarkdownOptions()
+		if app.mdTheme == nil || app.mdTheme.CodeColors == nil {
+			t.Fatal("markdown theme carries no code colours")
+		}
+		fg := uiHex(app.mdTheme.CodeColors.Tokens[editor.TokenComment].Color)
+		bg := uiOver(uiHex(designTheme().Surface), uiHex(app.mdTheme.CodeBlockBackground))
+		ratio, ok := uiContrast(fg, bg)
+		if !ok || ratio < 4.5 {
+			t.Fatalf("dark=%v: comment %s on %s is %.2f:1, want 4.5:1", dark, fg, bg, ratio)
+		}
+		t.Logf("dark=%v: comment %s on %s = %.2f:1", dark, fg, bg, ratio)
+	}
+}
+
+// TestUISelectionContrast measures the primary ink of a chosen row over its
+// rest, hover and pressed tints in both palettes. The dark hover tint at 46%
+// alpha dropped the title to 4.01:1; the 30/40/36% rest/hover/pressed tints
+// keep hover at 4.68:1 and pressed at 5.18:1, with press darker than hover.
+func TestUISelectionContrast(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		applyPalette(dark)
+		paperHex := uiHex(paper)
+		inkHex := uiHex(inkNavy)
+		for _, c := range []struct {
+			name string
+			col  ui.Color
+		}{
+			{"rest", selectionFill},
+			{"hover", selectionFillHover},
+			{"pressed", selectionFillPressed},
+		} {
+			bg := uiOver(paperHex, uiHex(c.col))
+			ratio, ok := uiContrast(inkHex, bg)
+			if !ok || ratio < 4.5 {
+				t.Fatalf("dark=%v %s: ink %s on %s is %.2f:1, want 4.5:1", dark, c.name, inkHex, bg, ratio)
+			}
+			t.Logf("dark=%v %s: ink=%.2f:1", dark, c.name, ratio)
+		}
+	}
+	applyPalette(false)
 }

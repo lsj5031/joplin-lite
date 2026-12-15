@@ -216,7 +216,9 @@ func uiClippedText(res *uiRuleResult, t uiTree, rule string) {
 func uiSidewaysScroll(res *uiRuleResult, t uiTree, rule string) {
 	var capW = newCapWriter(res, t, rule)
 	for _, n := range t.Nodes {
-		if !n.Scroll {
+		// A visible bar is the cue that the sideways scroll is deliberate:
+		// a wide table, not a row that escaped its pane.
+		if !n.Scroll || n.Scrollbar {
 			continue
 		}
 		for _, c := range uiChildren(t.Nodes, n.ID) {

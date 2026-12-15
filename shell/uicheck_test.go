@@ -76,9 +76,13 @@ func TestUICheck(t *testing.T) {
 					// number of rows on every run.
 					tt.Advance(1200 * time.Millisecond)
 					tt.Frame()
+					scale := float64(designPreferences.TextScale)
+					if scale <= 0 {
+						scale = 1
+					}
 					tree := uiTree{
 						View: st.name, Size: size.name, Theme: theme,
-						Width: float32(size.w), Height: float32(size.h),
+						Width: float32(size.w), Height: float32(size.h), Scale: scale,
 						Nodes: uiNodes(t, tt),
 					}
 					trees = append(trees, tree)
@@ -443,6 +447,53 @@ var uiStates = []uiState{
 		tt.SetPreferences(ui.Preferences{TextScale: 1.25})
 		tt.Frame()
 	}},
+	{name: "wide-table", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, _ := seedCaptures(t, svc)
+		body := "| Measurement | Value | Owner | Window | Notes | Status | Source | Updated |\n" +
+			"|---|---|---|---|---|---|---|---|\n" +
+			"| Processes | 1 | Native shell | 900x600 | One process, no Chromium | Ready | release | Today |\n" +
+			"| Binary | 17.5 MiB | Native shell | 1280x800 | Stripped, signed | Ready | release | Today |\n" +
+			"| Idle RSS | ~120 MB | Native shell | 1600x1000 | After a long note | Ready | release | Today |\n"
+		note := &models.Note{ParentID: work.ID, Title: "Wide table", Body: body}
+		if err := svc.CreateNote(note); err != nil {
+			t.Fatalf("CreateNote wide table: %v", err)
+		}
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(note.ID)
+		app.editing = false
+		tt.Frame()
+	}},
+	{name: "long-title", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, _ := seedCaptures(t, svc)
+		note := &models.Note{ParentID: work.ID, Title: strings.Repeat("W", 200), Body: "A title that runs past the reading measure."}
+		if err := svc.CreateNote(note); err != nil {
+			t.Fatalf("CreateNote long title: %v", err)
+		}
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(note.ID)
+		app.editing = false
+		tt.Frame()
+	}},
+	{name: "rtl-title", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, _ := seedCaptures(t, svc)
+		note := &models.Note{ParentID: work.ID, Title: "مرحبا بالعالم mixed English نص طويل", Body: "RTL title stress."}
+		if err := svc.CreateNote(note); err != nil {
+			t.Fatalf("CreateNote RTL title: %v", err)
+		}
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(note.ID)
+		app.editing = false
+		tt.Frame()
+	}},
 	{name: "first-paint", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
 		work, _, long := seedCaptures(t, svc)
 		app.reloadNotebooks()
@@ -505,7 +556,7 @@ func uiPaletteAssignments(t *testing.T, source string) (light, dark map[string]s
 // durations.
 func uiThemeTokens(t *testing.T) uiTokens {
 	var tk uiTokens
-	tk.Sizes = []float32{sizeDisplay, sizeTitle, sizeBody, sizeUI, sizeSmall, sizeLabel, sizeMono, sizeMonoSm}
+	tk.Sizes = []float32{sizeDisplay, sizeTitle, sizeBrand, sizeBody, sizeMarkdownH4, sizeUI, sizeSmall, sizeLabel, sizeMono, sizeMonoSm}
 	tk.Scale = 1
 	tk.Light, tk.Dark = uiPaletteAssignments(t, uiDesignSource)
 	tk.States = map[string]uiStateTokens{}
