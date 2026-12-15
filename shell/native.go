@@ -3852,6 +3852,12 @@ func (a *nativeApp) toggleDark() {
 		return
 	}
 	a.dark, a.savedDark = dark, dark
+	// The settings draft owns the dialog's Appearance control and is what
+	// Save writes back. Keep it on the theme the shortcut just applied, so
+	// the control does not show the old choice and Save does not undo it.
+	if a.settingsOpen {
+		a.settings.Dark = dark
+	}
 }
 
 // appMenu builds the native OS menu bar for Joplin Lite.

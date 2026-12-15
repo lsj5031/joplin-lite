@@ -439,8 +439,8 @@ func TestSyncNowMenuIsDisabledWithTargetOff(t *testing.T) {
 // Toggle Dark Appearance changes no vault state, so it stays live while a
 // dialog is open and can be reached from the keyboard.
 func TestToggleDarkMenuWorksWithDialogOpen(t *testing.T) {
-	app, _ := openNativeTestApp(t)
-	app.settingsOpen = true
+	app, db := openNativeTestApp(t)
+	app.openSettings()
 	item := menuItemNamed(t, app.appMenu(), "Toggle Dark Appearance")
 	if item.Accelerator == "" {
 		t.Fatal("Toggle Dark Appearance has no keyboard shortcut")
@@ -449,6 +449,16 @@ func TestToggleDarkMenuWorksWithDialogOpen(t *testing.T) {
 	item.Click(item, nil)
 	if app.dark == before {
 		t.Fatal("Toggle Dark Appearance was blocked by an open dialog")
+	}
+	if app.savedDark != app.dark || app.settings.Dark != app.dark {
+		t.Fatalf("settings draft fell out of step with the shortcut: dark=%v saved=%v draft=%v",
+			app.dark, app.savedDark, app.settings.Dark)
+	}
+	// Cancelling the dialog must keep the appearance the shortcut applied.
+	tt := ui.NewTester(app.view, 1280, 800)
+	click(t, tt, "Cancel settings")
+	if app.settingsOpen || app.dark == before || !loadDarkSetting(db) {
+		t.Fatalf("cancel reverted the shortcut theme: open=%v dark=%v before=%v", app.settingsOpen, app.dark, before)
 	}
 }
 
