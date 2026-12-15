@@ -1043,3 +1043,250 @@ New notes for this round:
   `uicheck: E=0 W=0 I=0 unmeasured=0 trees=156`.
 - All 80 states were recaptured at both widths and themes (320 PNGs) after
   the fixes; the proofs listed above show the fixed states.
+
+---
+
+## Round 3 numbers, stress and interaction review (2026-12-16)
+
+### Method and capture corpus
+
+Round 3 attacked four angles that Round 2 did not cover: measured numbers,
+real content stress, interaction and window behaviour, and a fresh design
+read. The evidence is the debug tree and captures, not impressions.
+
+The full UI check is now 29 states × 3 window sizes (900×600, 1280×800 and
+1600×1000) × 2 themes = 174 trees. Every painted text node, styled span,
+placeholder, icon and shape was walked in all 174 trees; the trees carry
+2,510 styled spans. The content stress corpus was 15 real notes in one
+notebook plus 200 extra notebooks (201 in the rail), captured at 1280 and
+900 in light and dark: a 3,000-line note, an 8-column 450-word table, a long
+code block, 6-level nested lists, a 400-character bare URL, huge/tall/wide
+short images, an image-only note, a saved empty note, 1-character,
+200-character, emoji, CJK and mixed RTL titles, 20 tags and no tags. Captures
+are in `tmp/review/r3/{1280,900}/{light,dark}/`; the sweep proofs are in
+`tmp/uicheck/`.
+
+### Measured numbers
+
+**Contrast.** Ratios are foreground over its composited background in WCAG
+2.x, light / dark. The lowest non-disabled body pair is the dark chosen row
+in hover, 4.68:1; the lowest control edge is 3.40:1 (dark control edge on the
+editor card). Disabled values are raw / after MyGO's 0.5 dim.
+
+| Pair | Light | Dark |
+|---|---|---|
+| Primary ink on paper | 10.10:1 | 12.76:1 |
+| Secondary ink on paper | 6.00:1 | 7.58:1 |
+| Placeholder, search field | 5.17:1 | 8.10:1 |
+| Placeholder, dialog field | 6.00:1 | 7.58:1 |
+| Placeholder, palette | 5.34:1 | 8.67:1 |
+| Chosen row primary, rest | 7.28:1 | 6.03:1 |
+| Chosen row primary, hover | 6.22:1 | 4.68:1 |
+| Chosen row primary, pressed | 5.82:1 | 5.18:1 |
+| Chosen row secondary (before fix) | 4.33:1 | 3.22:1 |
+| List header count (before fix) | 3.13:1 | 4.48:1 |
+| Syntax comment (before fix) | 4.05:1 | 5.41:1 |
+| Control edge on paper / card | 3.78 / 3.85:1 | 3.72 / 3.40:1 |
+| Disabled text | 10.10 → 2.62:1 | 12.76 → 4.30:1 |
+| Disabled icon | 2.03 → 1.39:1 | 3.15 → 1.76:1 |
+
+**Type.** The app now uses 11 distinct sizes across every state and zoom:
+12, 13, 15, 17, 20, 24 at 100%; 15, 16.25, 21.25, 25, 30 at 125%; plus the
+fluid 19.2 clipper-token field. The 100% scale is 12/13/15/17/20/24. There
+are three weights (400 regular, 600 semibold, 700 bold) and six line heights:
+20 and 24 (UI), 27.2 and 34 (body), 18.85 and 23.56 (code at 1.45). Before
+the fixes the tree used 15 sizes, including Markdown headings at 25.5, 22.1,
+19.72, 17.85, 17 and 15.98, Markdown code at 14.62, and the brand wordmark at
+19, 20 and 18 with gaps of 4, 6 and 12 DIP.
+
+**Radii, borders and padding.** Seven radii remain: 1.5 (selection rail),
+3.5 (small ticks), 4 (checkbox), 6 (controls, cards, Markdown table, image,
+code block and copy), 8 (floating surfaces), 9 (dialog) and 12 (panes). Ten
+were used before: the Markdown surfaces added 5.0, 5.1 and 8 and the copy
+button 5. Border widths are 1 DIP (11,346 painted edges) and 4 DIP (40, the
+Markdown quote bar). Border colours are 21 values across both palettes (11
+light, 10 dark), each a role (hairline, control, field, selection edge or
+semantic state), not drift on comparable components. Paddings are 0, 4, 8,
+12, 16, 24 and 48 DIP only; no 1-2 DIP padding drift remains.
+
+**Alignment.** Measured in the 1280×800 light tree; coordinates are DIP.
+
+| Pane or card | Element | x | Shared column x | Offset |
+|---|---|---|---|---|
+| Editor card (x=316) | Header controls, title field, preview body | 365 | 365 | 0 |
+| Editor card | Title field right edge (w=858) | 1223 | 1223 | 0 |
+| List card (x=8) | Search field | 20 | 20 | 0 |
+| List card | Header label | 21 | 20 | +1 (border inset) |
+| List card | Row pill / row title | 17 / 41 | 20 | −3 / +21 (pill gutter; 20 DIP rail) |
+| Settings dialog (x=375) | Card (w=480) | 400 | 400 | 0 |
+| Settings card | Heading and field (w=462) | 409 | 409 | 0 |
+| Settings card, before | Card width 476 / field width 454 | — | 480 / 462 | −4 / −8 |
+
+### Defects found and fixed
+
+11 defects in 5 groups; all are fixed in the commits below. Interaction and
+window checks found no app defect (one probe needed a settle after a wheel
+scroll; see below).
+
+| Group | Count | Screen / state | What was wrong | Measured value | Why it matters | Fix |
+|---|---|---|---|---|---|---|
+| Contrast | 4 | Markdown code block, light | Default syntax comment grey failed body contrast | 4.05:1 | Comments were the hardest code text to read | `editor.TokenComment` set to `inkSoft` (`shell/native.go`); now 5.62:1 light, 8.24:1 dark |
+| | | Note list header, both themes | Count was drawn at 70% secondary ink | 3.13:1 light, 4.48:1 dark | The count is metadata a reader uses to trust a filter | Full `inkSoft` (`shell/workspace.go`); 6.00 / 7.58:1 |
+| | | Search results, chosen row with a body snippet | Snippet stayed secondary ink on the chosen tint | 4.33:1 light, 3.22:1 dark | A selected result showed unreadable context | Chosen snippet uses `inkNavy` (`shell/workspace.go`); 7.28 / 6.03:1 |
+| | | Chosen row, dark hover | Hover tint at 46% alpha dropped primary ink below body contrast | 4.01:1 | Hovering the open note made its title fail AA | Dark selection tints 30/40/36% rest/hover/pressed (`shell/design.go`); hover 4.68:1, pressed 5.18:1 |
+| Type scale | 2 | Top bar, rail header, narrow header | Wordmark used 19/20/18 DIP with gaps of 4/6/12 DIP | 3 sizes, 3 gaps | The same lockup changed shape with the window | One `brandLockup` at 20 DIP, 8 DIP gap (`shell/design.go`, `shell/workspace.go`) |
+| | | Markdown preview | Heading and code sizes were factor one-offs | 25.5, 22.1, 19.72, 17.85, 15.98, code 14.62 | The document hierarchy did not belong to the app scale | Heading tokens 24/20/17/15/13/12 and code 13 (`shell/native.go`) |
+| Radii | 1 | Markdown table, image, code block, copy button | Comparable surfaces used 5.0, 5.1, 8 and 5 DIP | 4 radii | Rounded corners looked unsettled next to one another | Theme radii `CodeBlockRadius`, `CodeCopyRadius`, `TableRadius`, `ImageRadius` all 6 (`shell/patches/mygo-r3-fixes.patch`, `shell/native.go`) |
+| Alignment | 1 | Settings dialog cards and fields | Cards were 4 DIP short of the content column; fields 8 DIP short | 476 vs 480, 454 vs 462 | Form text and controls did not share one edge | Cards 480, fields 462 (`shell/design.go`, `shell/native.go`); 0 DIP offset |
+| Content stress | 3 | Editor title, 200-character title | Long title clipped at the field edge with no ellipsis or tooltip | 0 DIP ellipsis, no tooltip | The reader could not see that the title continued | `Ellipsis("…")` and `Tooltip(a.title)` (`shell/workspace.go`); full title reachable |
+| | | Editor title, mixed RTL title | RTL paragraph aligned to the left | left edge | Mixed Arabic/English title read from the wrong side | Paragraph direction alignment in unfocused single-line inputs (`shell/patches/mygo-r3-fixes.patch`) |
+| | | Wide Markdown table | Table clipped at the right edge with no scrollbar | no bar, columns cut at x=1065 | A cut column looked like the table ended there | `.KeepScrollbars(true)` on table scroll (`shell/patches/mygo-r3-fixes.patch`) |
+
+### Content stress results
+
+- **3,000-line note**: top, middle and end rendered; the end view reached
+  `3000. Line 3000 of the long stress note` at both themes and contains 1,196
+  debug nodes. Row heights stayed 36 DIP throughout. At 900 the panes stack,
+  so the centre-of-window wheel scrolls the list; the probe's `reached=false`
+  there is that stack, not a lost scroll.
+- **Wide table**: 8 columns, 450 words; the table scrolls sideways in its own
+  container, the page does not scroll sideways, and the persistent bar shows
+  in the permanent `wide-table` state. In the tall 30-row stress table the bar
+  sits at the table's bottom, below the fold; see exceptions.
+- **Long code block**: wrapped inside the code surface, no horizontal overflow,
+  comments now 5.62:1 light / 8.24:1 dark.
+- **Nested lists**: six levels fit the measure with no clipping.
+- **Long URL**: a 400-character bare URL wraps inside the 700 DIP measure; no
+  sideways page scroll.
+- **Images**: huge, tall (400×3200) and wide short images clamp to the 700
+  measure; the tall image scrolls vertically and causes no sideways scroll.
+  Image-only and saved empty notes render without an empty-box flash.
+- **Titles**: 1 character, emoji, CJK and mixed RTL all render; the
+  200-character title shows an ellipsis in the title field and full text in
+  its tooltip; rows stay 36 DIP.
+- **Notebooks and tags**: 200 extra notebooks plus the stress notebook show
+  `Notebooks 201` in a scrolling rail; 20 tags show `# tag-01 +19`; no-tags
+  and no-tag notes show the uncluttered header.
+- **Search and rows**: no mid-word ellipsis in search snippets (Round 2 trim),
+  no row height change across hover, selection, long titles or CJK.
+
+### Interaction and window results
+
+`TestUIInteractionStress` in `shell/uicheck_interact_test.go` drives the real
+window:
+
+- **Rapid switching**: 6 clicks in sequence; the final click's note is
+  selected and open.
+- **Hover, leave mid-animation**: after 80 ms hover and 300 ms settle the row
+  pixels return to rest and `Hovered` is false.
+- **Drag across rows**: 21 note rows, release on row 3; every row stays 36 DIP.
+- **Dialog over a scrolled list**: list at 500 DIP before Settings, still 500
+  after Escape; no scroll jump.
+- **Resize**: 1600×1000 gives list 300 / editor 1276; 900×600 and 900×400 give
+  list 884 / editor 884 with no negative or collapsed box; the narrow window
+  keeps its stacked list/editor panes and 36 DIP rows.
+- **Keyboard-only**: 40 Tab presses, 14 distinct focus stops, every stop shows
+  a ring, no trap (4 repeated stops was the fail threshold).
+- **Menus and palette**: Down/Enter chooses and closes the list menu, Escape
+  closes the note menu; Cmd+P, type "settings", Down, Enter opens Settings.
+- **Scrolled content under a header**: the preview's 18 DIP edge fade stays
+  over content at the top of the preview; the list keeps its own header.
+- One probe read `listScroll.Y` before the wheel had settled, which made the
+  dialog check report 0 → 500; settling 200 ms before the reading shows the
+  list at 500 both before and after. This was a probe timing fix, not an app
+  change.
+
+### Fresh design read
+
+- **Type hierarchy**: title 24, H2 20, body 17 now has a clear 1.2× step from
+  title to section and 1.18× from section to body, and the 12/13 metadata
+  never competes. At 125% the 30/25/21.25 line holds.
+- **Optical centring**: the brand mark and 20 DIP wordmark share an 8 DIP gap
+  and vertically centred row; header controls, title and body share x=365 in
+  the editor; list header sits on the search field column and rows outdent by
+  3 DIP for the hover pill. That outdent and the 1 DIP card-border inset are
+  deliberate (below).
+- **Icon weight**: painted icon inks are 12–15 DIP (15 for most controls, 14
+  for the notebook, 13 for the small chevron, 12 for the inline search glyph),
+  all in `inkNavy` or `inkSoft`; no icon reads heavier than its neighbours.
+- **Quietness**: making the list count full secondary ink and moving the
+  chosen snippet to primary ink removed the two “faded metadata” spots. The
+  palette, settings cards and Markdown blocks now read as one family. What
+  still reads slightly plain is the empty editor card (by design: one line of
+  guidance) and the tall table's bottom scrollbar (below).
+
+### Deliberate design decisions (exceptions)
+
+Round 1 and Round 2 exceptions still hold (flat rail, cards, flat buttons,
+immediate selection, compound rings, MyGO 0.5 disabled dim, settings as one
+scroll form, compact quick tour, OS menus, title-case palette commands).
+
+New notes for this round:
+
+- **Disabled text and icons use MyGO's 0.5 dim** and therefore fail contrast
+  on purpose: light text 10.10 → 2.62:1, icon 2.03 → 1.39:1; dark text
+  12.76 → 4.30:1, icon 3.15 → 1.76:1. Inactive controls are exempt under
+  WCAG 1.4.3; the undimmed colour meets AA, and the state is never the only
+  cue (a disabled control is also non-interactive).
+- **List header label sits at x=21, search field at x=20.** The 1 DIP is the
+  notes pane's own 1 DIP border: the label is aligned to the inside edge of
+  the card, the search field to the outside row padding. Snapping it would
+  need an off-scale 11 DIP padding.
+- **List row pills outdent by 3 DIP** (x=17 vs search field x=20, title
+  x=41): the pill gutter uses the card's 8 DIP inner padding plus the 1 DIP
+  border; text still aligns at 41 DIP inside the 20 DIP rail. This is the
+  hover/selection surface, not a text column.
+- **The 19.2 DIP clipper token field is fluid** to fit its monospace value at
+  the 462 DIP card content width; it is not a UI text size.
+- **Markdown inline-code pills keep their proportional 3.25 DIP radius**
+  (13 px × 0.25); the 6 DIP control radius would turn a 13 DIP pill into a
+  capsule and make inline code look like a button.
+- **Code line height stays 1.45×** (18.85 at 13 DIP, 23.56 at 16.25 DIP),
+  not a UI line height; code needs more air for descenders and selection.
+- **Tall wide tables keep their horizontal scrollbar at the table's bottom.**
+  Pinning a bar to the viewport would either add a nested vertical scroll
+  region or overlay cells and hide the last column; the table itself scrolls
+  sideways and the page never does. The short wide-table state proves the bar.
+- **Scrollbars, drag handles and native OS menus** are OS-drawn; their
+  colours follow the platform, not our palette.
+- **The brand wordmark ellipsizes only at 200% text in the compact list
+  toolbar** (240 DIP list minimum) so the Settings button stays inside the
+  pane; at 100% and 125% the lockup is always full.
+- **Editor title can ellipsize inside a word** at very narrow widths; the
+  tooltip carries the full 200-character value. Search snippets still cut on
+  token boundaries (Round 2).
+
+### Checks added
+
+- **`uicheck_types.go` / `uicheck_test.go`**: tree scale, exported styled
+  spans (`Spans`), placeholder text, horizontal and vertical overflow, three
+  new states (`wide-table`, `long-title`, `rtl-title`), and the tokens
+  `sizeBrand`, `sizeMarkdownH4`.
+- **`uicheck_rules_ae.go`**: `type/token-size` (including spans),
+  `radius/scale`, `border/width`, `space/pad-scale`, `align/dialog-card`,
+  `align/card-field`, `layout/overflow-cue`, `contrast/span`,
+  `contrast/placeholder`.
+- **`uicheck_rules_fi.go`**: `uiSidewaysScroll` skips a container that shows
+  a `Scrollbar`.
+- **Firing and contrast tests** in `shell/uicheck_rules_test.go`:
+  `TestUIRulesFireOnABrokenTree` now fires all 13 rules, including the new
+  contrast, radius, border, padding, overflow and alignment rules;
+  `TestUICodeCommentContrast` measures 5.62:1 light / 8.24:1 dark;
+  `TestUISelectionContrast` measures rest/hover/pressed ink at 7.28/6.22/5.82
+  light and 6.03/4.68/5.18 dark.
+- **`TestUIInteractionStress`** in `shell/uicheck_interact_test.go`: rapid
+  switching, hover leave, drag, dialog over scrolled list, three resize sizes,
+  keyboard-only pass and menu/palette keys.
+
+### Verification
+
+- Root tests `GOTOOLCHAIN=go1.27.3 go test ./...`: exit 0.
+- Shell tests `cd shell && CGO_ENABLED=0 GOTOOLCHAIN=go1.27.3 go test ./...`:
+  exit 0.
+- `bash shell/build.sh` and `bash shell/bundle.sh`: exit 0.
+- Full UI check `GOTOOLCHAIN=go1.27.3 bash shell/uicheck.sh`: exit 0,
+  `uicheck: E=0 W=0 I=0 unmeasured=0 trees=174`.
+- `TestUIInteractionStress`: PASS (0.84 s).
+- All post-fix states and the stress corpus were recaptured; the proofs are
+  `tmp/uicheck/` (174 trees and images) and `tmp/review/r3/` (88 stress
+  captures: 40 at 1280, 48 at 900 including narrow editor views).
