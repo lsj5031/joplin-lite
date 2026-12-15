@@ -119,7 +119,7 @@ func TestToolbarPressWithReducedMotion(t *testing.T) {
 }
 
 // A selected row keeps its final tint at once when Reduce Motion is on: the
-// custom glass paint is the one transition MyGO cannot switch off for us.
+// custom flat fill paint is the one transition MyGO cannot switch off for us.
 func TestChosenPillRespectsReduceMotion(t *testing.T) {
 	chosen := false
 	tt := ui.NewTesterWith(func(c *ui.Context) {

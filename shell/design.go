@@ -395,12 +395,13 @@ func designTheme() *ui.Theme {
 	return t
 }
 
-// listTheme keeps ui.List's outer row wrapper transparent so noteRow's own
-// chosenPill and bulk-selection styling control the visual state without a
-// duplicate outer selection box.
+// listTheme keeps ui.List's and ui.Outline's outer row wrapper transparent so
+// the row's own chosenPill and bulk-selection styling control the visual
+// state without a duplicate outer selection box or hover band.
 func listTheme() *ui.Theme {
 	t := designTheme()
 	t.SurfaceHover = ui.Transparent
+	t.SurfacePressed = ui.Transparent
 	t.Accent = ui.Transparent
 	t.AccentHover = ui.Transparent
 	t.AccentPressed = ui.Transparent
@@ -681,46 +682,6 @@ func elevateSurface(p ui.Element) ui.Element {
 	return floatingSurface(p)
 }
 
-type pillLook struct {
-	tint, border ui.Color
-	frost        float32
-}
-
-// The selected row changes while stepping through notes. Repaint its glass
-// for the short fade without rebuilding the list and Markdown preview.
-type pillFrost struct {
-	from, shown, to, target pillLook
-	started                 time.Time
-}
-
-func (g *pillFrost) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
-	now := p.Now()
-	if p.Preferences().ReduceMotion {
-		g.from, g.shown, g.to = g.target, g.target, g.target
-	} else {
-		if g.to != g.target {
-			g.from, g.to, g.started = g.shown, g.target, now
-		}
-		g.shown = g.to
-	}
-	if elapsed := now.Sub(g.started); !p.Preferences().ReduceMotion && elapsed < motionHover.Duration {
-		t := motionHover.Ease(float32(elapsed) / float32(motionHover.Duration))
-		g.shown.tint = g.from.tint.MixOklab(g.to.tint, t)
-		g.shown.border = g.from.border.MixOklab(g.to.border, t)
-		g.shown.frost = g.from.frost + (g.to.frost-g.from.frost)*t
-		p.After(min(time.Second/60, motionHover.Duration-elapsed))
-	}
-	if g.shown.frost > 0 && !p.Preferences().ReduceTransparency {
-		glass.Blur{Radius: 2 * g.shown.frost}.PaintMaterial(p, r, radii)
-	}
-	if g.shown.tint.A > 0 {
-		p.FillRadii(r, radii, g.shown.tint)
-	}
-	if g.shown.border.A > 0 {
-		p.Stroke(r, g.shown.border, radii[0], 1)
-	}
-}
-
 // Every workspace pane is a card. They share one corner radius and one gap, sit on
 // the flat window base, and edge themselves in one ink whose strength steps with
 // the lift: 6% over the base for the rail, 7% for the list, 8% for the editor, so the
@@ -781,25 +742,54 @@ func footerAction(c *ui.Context, text, tip string) ui.Element {
 		Border(1, outlineControl)
 }
 
+// pillFill paints chosenPill's one flat tint. It runs in PaintMaterial so a
+// selection fade repaints the row without rebuilding the note list or the
+// Markdown preview.
+type pillFill struct {
+	from, shown, to, target ui.Color
+	started                 time.Time
+}
+
+func (g *pillFill) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
+	now := p.Now()
+	if p.Preferences().ReduceMotion {
+		g.from, g.shown, g.to = g.target, g.target, g.target
+	} else {
+		if g.to != g.target {
+			g.from, g.to, g.started = g.shown, g.target, now
+		}
+		g.shown = g.to
+	}
+	if elapsed := now.Sub(g.started); !p.Preferences().ReduceMotion && elapsed < motionHover.Duration {
+		t := motionHover.Ease(float32(elapsed) / float32(motionHover.Duration))
+		g.shown = g.from.MixOklab(g.to, t)
+		p.After(min(time.Second/60, motionHover.Duration-elapsed))
+	}
+	if g.shown.A > 0 {
+		p.FillRadii(r, radii, g.shown)
+	}
+}
+
 // chosenPill styles a row that is chosen in its pane. strong is the pane the
-// keyboard is in: it gets the full tinted pill and its edge. The other pane
-// still marks where you are, but quietly, with a tonal step and no border, so
-// two rows never compete for the same emphasis. The tint crosses between
-// chosen, hovered and resting states rather than cutting from frame to frame.
+// keyboard is in: it gets the stronger tinted fill. The other pane still
+// marks where you are, quietly, with the lighter tonal step, so two rows never
+// compete for the same emphasis. Both states are one flat tinted fill with no
+// border or shadow; the keyboard focus ring comes from the row itself, and
+// the tint crosses between chosen, hovered and resting states rather than
+// cutting from frame to frame.
 func chosenPill(row ui.Element, chosen, strong, hovered, pressed bool) ui.Element {
 	base := ui.Color{}
-	border := ui.Color{}
 	// A press deepens whatever state the row is in, and a hover steps a chosen
 	// row up from its rest tint: no row is silent under the pointer, and the
 	// chosen one still reads as chosen under it. The caller reads the press
 	// after its own click, because reading it first takes the click away.
 	if chosen && strong {
-		base, border = selectionFill, selectionEdge
+		base = selectionFill
 		if hovered {
-			base, border = selectionFillHover, selectionEdgeHover
+			base = selectionFillHover
 		}
 		if pressed {
-			base, border = selectionFillPressed, selectionEdgePressed
+			base = selectionFillPressed
 		}
 	} else if chosen {
 		base = tintChosen
@@ -817,10 +807,12 @@ func chosenPill(row ui.Element, chosen, strong, hovered, pressed bool) ui.Elemen
 	if chosen && designPreferences.ReduceTransparency {
 		base = paperRaised.Mix(violet, float32(base.A)/255)
 	}
-	look := pillLook{tint: base, border: border, frost: boolF(chosen && strong)}
-	frost := ui.Local(row, "pill", func() pillFrost { return pillFrost{shown: look, to: look} })
-	frost.target = look
-	return row.Material(frost).Border(1, ui.Transparent)
+	if designPreferences.ReduceMotion {
+		return row.Background(base).Border(1, ui.Transparent)
+	}
+	fill := ui.Local(row, "pill", func() pillFill { return pillFill{shown: base, to: base} })
+	fill.target = base
+	return row.Background(base).Material(fill).Border(1, ui.Transparent)
 }
 
 // segmentedControl renders a sunken pill track whose selected segment uses a

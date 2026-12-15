@@ -603,6 +603,59 @@ func ruleHoverScale(res *uiRuleResult, tokens uiTokens) {
 	}
 }
 
+// state/chosen-flat: a chosen row draws one flat tinted fill. Its wrapper
+// paints no second band behind it, and the row itself has no visible border
+// and no shadow. It catches the double box a rail row drew when the list or
+// outline wrapper filled the row behind chosenPill.
+func ruleChosenFlat(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
+	if len(tokens.States) == 0 {
+		uiUnmeasured(res, "state/chosen-flat", "the token list carries no state colours")
+		return
+	}
+	for _, t := range trees {
+		st, ok := tokens.States[t.Theme]
+		if !ok {
+			continue
+		}
+		chosen := map[string]bool{}
+		for _, c := range []string{st.Chosen, st.ChosenHover, st.ChosenPressed, st.Selection, st.SelectionHover, st.SelectionPressed} {
+			if c != "" {
+				chosen[c] = true
+			}
+		}
+		idx := uiIndex(t.Nodes)
+		for i, n := range t.Nodes {
+			if !uiShown(n) || !chosen[n.Background] {
+				continue
+			}
+			// A segmented control's segment is a radio with its own checked
+			// edge and fill, not a list row; its track draws separately.
+			if n.Role == "radio" {
+				continue
+			}
+			if n.BorderColour != "" {
+				uiAdd(res, t, "state/chosen-flat", uiName(n), "chosen row paints a border "+n.BorderColour, "one flat fill, no border")
+			}
+			if len(n.Shadows) > 0 {
+				uiAdd(res, t, "state/chosen-flat", uiName(n), fmt.Sprintf("chosen row paints %d shadow(s)", len(n.Shadows)), "one flat fill, no shadow")
+			}
+			for p, ok := idx[n.Parent]; ok && p != i; {
+				a := t.Nodes[p]
+				if uiShown(a) && a.Background != "" && a.H <= n.H+4 && a.Y <= n.Y+2 && a.Y+a.H >= n.Y+n.H-2 {
+					uiAdd(res, t, "state/chosen-flat", uiName(n),
+						fmt.Sprintf("chosen row sits on a second fill %s behind it", a.Background), "one flat fill, no outer band")
+					break
+				}
+				next, ok := idx[a.Parent]
+				if !ok || next == p {
+					break
+				}
+				p = next
+			}
+		}
+	}
+}
+
 // state/focus-ring: every focus stop paints the one shared theme ring: same
 // colour and width everywhere, at the theme offset unless it sits inside a
 // clipping ancestor and rings inward.
@@ -639,6 +692,7 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 	ruleElevationScale(res, trees, tokens)
 	ruleShadowClip(res, trees)
 	ruleHoverScale(res, tokens)
+	ruleChosenFlat(res, trees, tokens)
 	ruleScrollbar(res, trees, probes)
 	if len(probes) == 0 {
 		for _, r := range []string{

@@ -352,6 +352,43 @@ func TestUIElevationAndShadowClipRules(t *testing.T) {
 	}
 }
 
+// TestUIChosenFlatRule proves a chosen row must be one flat fill: a second
+// wrapper fill, a visible border or a shadow fails, and a clean fill passes.
+func TestUIChosenFlatRule(t *testing.T) {
+	tokens := uiThemeTokens(t)
+	fill := tokens.States["light"].Selection
+	edge := tokens.States["light"].Chosen
+	raised := tokens.Elevations["light"][0]
+	tree := uiTree{View: "synthetic", Size: "1280x800", Theme: "light", Width: 400, Height: 300, Nodes: []uiNode{
+		{ID: 1, Key: "band", X: 17, Y: 20, W: 242, H: 32, Background: tokens.States["light"].Chosen},
+		{ID: 2, Parent: 1, Key: "chosen-band", X: 37, Y: 20, W: 222, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}},
+		{ID: 3, Key: "chosen-border", X: 17, Y: 70, W: 242, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}, BorderColour: edge},
+		{ID: 4, Key: "chosen-shadow", X: 17, Y: 120, W: 242, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}, Shadows: []uiShadow{{X: raised.X, Y: raised.Y, Blur: raised.Blur, Spread: raised.Spread, Colour: raised.Colour}}},
+		{ID: 5, Key: "clean", X: 17, Y: 170, W: 242, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}},
+		{ID: 6, Key: "segment", Role: "radio", X: 17, Y: 220, W: 120, H: 28, Background: fill, Border: [4]float32{1, 1, 1, 1}, BorderColour: edge},
+	}}
+	var res uiRuleResult
+	ruleChosenFlat(&res, []uiTree{tree}, tokens)
+	byNode := map[string][]uiFinding{}
+	for _, f := range res.Findings {
+		if f.Rule != "state/chosen-flat" {
+			t.Fatalf("unexpected rule %q", f.Rule)
+		}
+		byNode[f.Node] = append(byNode[f.Node], f)
+	}
+	for _, name := range []string{"chosen-band", "chosen-border", "chosen-shadow"} {
+		if len(byNode[name]) == 0 {
+			t.Fatalf("expected %s to fail, got %+v", name, res.Findings)
+		}
+	}
+	if len(byNode["clean"]) != 0 {
+		t.Fatalf("clean flat chosen row failed: %+v", byNode["clean"])
+	}
+	if len(byNode["segment"]) != 0 {
+		t.Fatalf("segmented-control radio should not be treated as a row: %+v", byNode["segment"])
+	}
+}
+
 // TestUIHoverScaleRule proves hover contrast must stay under selected, and
 // pressed must stay darker than hover, in every palette.
 func TestUIHoverScaleRule(t *testing.T) {

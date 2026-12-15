@@ -390,6 +390,7 @@ var uiRules = []uiRule{
 	{"color/state-distinct", "W", "two states paint the same pixels"},
 	{"elevation/scale", "E", "a shadow outside the two-level theme scale or pure black"},
 	{"state/hover-scale", "E", "hover contrast is not weaker than selected, or pressed is not darker than hover"},
+	{"state/chosen-flat", "E", "a chosen row stacks a second fill, a visible border or a shadow"},
 
 	{"radius/scale", "W", "a radius outside the shared steps"},
 	{"border/width", "W", "a border that is not 1 or 4 DIP"},

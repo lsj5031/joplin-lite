@@ -927,15 +927,18 @@ func (a *nativeApp) notebookOutline(c *ui.Context, t *ui.Theme) {
 		a.railRowSel = 0
 	}
 	a.railOutline.List.Selected = &a.railRowSel
-	// The rail draws its own choice; a fill of the rail's own color leaves
-	// the outline's to show nothing over it.
-	a.railOutline.List.SelectionColor = railSurface()
+	// The rows draw their own chosen fill and hover tint; the outline's outer
+	// row wrapper stays transparent under the list theme so no second band is
+	// painted behind the row (the same contract as the note list).
+	a.railOutline.List.KeepAccent = true
 	// The outline walks the tree again only when it or the open branches
 	// change, instead of every frame.
 	a.railOutline.Generation = a.railGeneration
 	a.railOutline.Prefix = func(r ui.OutlineRow) { a.railOutlinePrefix(c, r) }
-	out := ui.Outline(c, &a.railOutline, roots, children, func(id string) {
-		a.notebookOutlineRow(c, t, byID[id])
+	out := underTheme(c, listTheme, func() ui.Element {
+		return ui.Outline(c, &a.railOutline, roots, children, func(id string) {
+			a.notebookOutlineRow(c, t, byID[id])
+		})
 	})
 	// Enter submits the row chosen; a row click chooses its notebook itself.
 	// The arrow keys only browse the tree, so they never close a narrow
@@ -1941,7 +1944,13 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		}
 
 		if n.IsConflict != 0 {
-			ui.Text(c, "!").FontSize(sizeSmall).Bold().TextColor(signalRed).Label("Conflict").Shrink(0)
+			markColor := signalRed
+			if current {
+				// The red marker falls below the small-text floor on the chosen
+				// fill in dark mode; primary ink keeps it readable there.
+				markColor = inkNavy
+			}
+			ui.Text(c, "!").FontSize(sizeSmall).Bold().TextColor(markColor).Label("Conflict").Shrink(0)
 		}
 
 		// A todo carries a real checkbox, so a task can be completed from the
@@ -3002,15 +3011,21 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 							item.run()
 						}
 						row.Children(func() {
+							metaColor := inkSoft
+							if chosen {
+								// Secondary ink can fall below the small-text floor
+								// on the chosen fill; use primary ink there.
+								metaColor = inkNavy
+							}
 							iconOnCap(c, item.icon, 14, sizeUI, inkSoft)
 							lbl := ui.Text(c, item.title).FontSize(sizeUI).TextColor(inkNavy).SingleLine().Grow(1).MinWidth(0)
 							if chosen {
 								lbl.Bold()
 							}
-							ui.Text(c, item.subtitle).FontSize(sizeSmall).TextColor(inkSoft).Shrink(0)
+							ui.Text(c, item.subtitle).FontSize(sizeSmall).TextColor(metaColor).Shrink(0)
 							if item.shortcut != "" {
 								ui.Text(c, item.shortcut).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).
-									TextColor(navyText).Shrink(0)
+									TextColor(metaColor).Shrink(0)
 							}
 						})
 					}

@@ -374,6 +374,12 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 							// never feels dead beside the others.
 							chosenPill(row, chosen, true, row.Hovered(), row.Pressed())
 							row.Children(func() {
+								metaColor := inkSoft
+								if chosen {
+									// Secondary ink can fall below the small-text
+									// floor on the chosen fill; use primary ink there.
+									metaColor = inkNavy
+								}
 								ui.Column(c).Gap(0).Grow(1).MinWidth(0).Children(func() {
 									name := ui.Text(c, historyTitle(h)).FontSize(sizeUI).
 										TextColor(inkNavy).SingleLine().MinWidth(0)
@@ -381,9 +387,9 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 										name.Bold()
 									}
 									ui.Text(c, historyStamp(h.CreatedTime)).Font(fontMono).
-										FontFeatures("tnum").FontSize(sizeMonoSm).TextColor(inkSoft).SingleLine()
+										FontFeatures("tnum").FontSize(sizeMonoSm).TextColor(metaColor).SingleLine()
 									ui.Text(c, historyPreview(h)).FontSize(sizeSmall).
-										TextColor(inkSoft).SingleLine().MinWidth(0)
+										TextColor(metaColor).SingleLine().MinWidth(0)
 								})
 							})
 						}
