@@ -111,6 +111,23 @@ func clearNoteSwitchBaseline(ex execer, noteID string) error {
 	return err
 }
 
+// HasPendingDeletion reports whether itemID has a deletion queued for the
+// active target and scope. Pull skips such an item so a local delete (or a
+// resolved conflict) cannot be undone by the remote copy still in the delta.
+func (db *DB) HasPendingDeletion(itemID string, target int, scope string) (bool, error) {
+	if scope == "" || itemID == "" {
+		return false, nil
+	}
+	var pending bool
+	err := db.QueryRow(`SELECT EXISTS (
+		SELECT 1 FROM deleted_items d
+		WHERE d.item_id = ? AND d.sync_target = ? AND d.jl_scope = ?
+		  AND EXISTS (SELECT 1 FROM jl_sync_targets t
+			WHERE t.sync_target = d.sync_target AND t.scope = d.jl_scope AND t.active = 1)
+	)`, itemID, target, scope).Scan(&pending)
+	return pending, err
+}
+
 // PushableDeletedItems returns only deletes bound to the current selection.
 // GetDeletedItems also exposes held rows for inspection and recovery.
 func (db *DB) PushableDeletedItems(target int, scope string) ([]*models.DeletedItem, error) {

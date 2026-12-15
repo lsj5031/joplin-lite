@@ -3,6 +3,8 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -410,7 +412,13 @@ func (db *DB) DeleteNoteWithDraft(id string, draft *models.Note) error {
 	if draft != nil && draft.ID != id {
 		return fmt.Errorf("draft belongs to a different note")
 	}
-	return db.writeTx(func(ex execer) error {
+	var removeFiles []string
+	err := db.writeTx(func(ex execer) error {
+		var body string
+		err := ex.QueryRow(`SELECT body FROM notes WHERE id = ?`, id).Scan(&body)
+		if err != nil && err != sql.ErrNoRows {
+			return err
+		}
 		if err := snapshotReplacedNoteTx(ex, id, nil, "delete"); err != nil {
 			return err
 		}
@@ -418,9 +426,89 @@ func (db *DB) DeleteNoteWithDraft(id string, draft *models.Note) error {
 			if err := snapshotNoteTx(ex, id, draft.ParentID, draft.Title, draft.Body, "delete"); err != nil {
 				return err
 			}
+			body += "\n" + draft.Body
 		}
-		return deleteNoteTx(ex, id)
+		if err := deleteNoteTx(ex, id); err != nil {
+			return err
+		}
+		seen := map[string]bool{}
+		for _, rid := range resourceIDsInText(body) {
+			if seen[rid] {
+				continue
+			}
+			seen[rid] = true
+			ext, ok, err := deleteOrphanResourceTx(ex, rid, id)
+			if err != nil {
+				return err
+			}
+			if ok {
+				removeFiles = append(removeFiles, db.resourceFilePath(rid, ext))
+			}
+		}
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	for _, path := range removeFiles {
+		os.Remove(path)
+	}
+	return nil
+}
+
+// resourceIDsInText finds every 32-character hex resource id after ":/".
+func resourceIDsInText(text string) []string {
+	var ids []string
+	for i := 0; i+2+32 <= len(text); i++ {
+		if text[i] == ':' && text[i+1] == '/' && isHexID(text[i+2:i+34]) {
+			ids = append(ids, text[i+2:i+34])
+		}
+	}
+	return ids
+}
+
+// deleteOrphanResourceTx deletes a resource when no live note still references
+// it. It queues the deletion for sync like DeleteResource does. The returned
+// extension is the stored file extension for removing the file after commit.
+func deleteOrphanResourceTx(ex execer, rid, noteID string) (string, bool, error) {
+	var ext string
+	err := ex.QueryRow(`SELECT COALESCE(file_extension, '') FROM resources WHERE id = ?`, rid).Scan(&ext)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	var refs int
+	if err := ex.QueryRow(`SELECT COUNT(*) FROM notes WHERE id != ? AND deleted_time = 0 AND instr(body, ?) > 0`,
+		noteID, ":/"+rid).Scan(&refs); err != nil {
+		return "", false, err
+	}
+	if refs > 0 {
+		return "", false, nil
+	}
+	if err := recordDeletionTx(ex, rid, models.TypeResource); err != nil {
+		return "", false, err
+	}
+	if _, err := ex.Exec(`DELETE FROM resources WHERE id = ?`, rid); err != nil {
+		return "", false, err
+	}
+	if err := recordItemChangeTx(ex, models.TypeResource, rid, 3); err != nil {
+		return "", false, err
+	}
+	return strings.TrimPrefix(ext, "."), true, nil
+}
+
+// resourceFilePath is the on-disk blob path for a resource id and optional
+// extension (Lite stores extensionless files, official Joplin stores <id>.<ext>).
+func (db *DB) resourceFilePath(id, ext string) string {
+	path := filepath.Join(db.ResourceDir(), id)
+	if ext != "" && !strings.ContainsAny(ext, `/\:`) {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			return path + "." + ext
+		}
+	}
+	return path
 }
 
 func deleteNoteTx(ex execer, id string) error {

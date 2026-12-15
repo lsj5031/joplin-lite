@@ -1,6 +1,7 @@
 package store
 
 import (
+	"os"
 	"testing"
 
 	"github.com/lsj5031/joplin-lite/internal/models"
@@ -206,5 +207,94 @@ func TestDeleteLocalItem_DoesNotEchoDeletion(t *testing.T) {
 	}
 	if got := deletedIDs(t, db, 7); len(got) != 0 {
 		t.Errorf("server-driven delete echoed back as %v", got)
+	}
+}
+
+func TestDeleteNote_RemovesOwnedAttachmentsOnly(t *testing.T) {
+	db := testDB(t)
+	noteWith := func(id, body string) *models.Note {
+		t.Helper()
+		n := &models.Note{ID: id, Title: "n", Body: body}
+		if err := db.CreateNote(n); err != nil {
+			t.Fatalf("CreateNote: %v", err)
+		}
+		return n
+	}
+	resource := func(id, ext string) string {
+		t.Helper()
+		r := &models.Resource{ID: id, Title: "a." + ext, FileExtension: ext}
+		if err := db.CreateResource(r); err != nil {
+			t.Fatalf("CreateResource: %v", err)
+		}
+		if err := db.SaveResourceFile(id, []byte("blob")); err != nil {
+			t.Fatalf("SaveResourceFile: %v", err)
+		}
+		if err := db.UpsertSyncItem(id, models.TypeResource, 2); err != nil {
+			t.Fatalf("UpsertSyncItem: %v", err)
+		}
+		return db.GetResourceFile(id)
+	}
+	const (
+		own   = "11111111111111111111111111111111"
+		share = "22222222222222222222222222222222"
+		other = "33333333333333333333333333333333"
+		draft = "44444444444444444444444444444444"
+	)
+	ownPath := resource(own, "pdf")
+	sharePath := resource(share, "png")
+	otherPath := resource(other, "txt")
+	draftPath := resource(draft, "bin")
+	first := noteWith("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1", "see [a](:/"+own+") and ![s](:/"+share+")")
+	noteWith("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2", "![s](:/"+share+")")
+	noteWith("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3", "keeps [o](:/"+other+")")
+	noteWith("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4", "no refs")
+
+	if err := db.DeleteNote(first.ID); err != nil {
+		t.Fatalf("DeleteNote: %v", err)
+	}
+	if r, _ := db.GetResource(own); r != nil {
+		t.Fatal("owned resource row survived note delete")
+	}
+	if _, err := os.Stat(ownPath); !os.IsNotExist(err) {
+		t.Fatalf("owned resource file survived: %v", err)
+	}
+	if r, _ := db.GetResource(share); r == nil {
+		t.Fatal("shared resource was deleted while another note still references it")
+	}
+	if _, err := os.Stat(sharePath); err != nil {
+		t.Fatalf("shared resource file missing: %v", err)
+	}
+	if got := deletedIDs(t, db, 2); got[own] != models.TypeResource {
+		t.Fatalf("owned resource deletion not queued: %v", got)
+	}
+	if got := deletedIDs(t, db, 2); got[share] == models.TypeResource {
+		t.Fatal("shared resource deletion was queued")
+	}
+
+	fourth, _ := db.GetNote("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4")
+	if err := db.DeleteNoteWithDraft(fourth.ID, &models.Note{ID: fourth.ID, Title: fourth.Title, Body: "[d](:/" + draft + ")"}); err != nil {
+		t.Fatalf("DeleteNoteWithDraft: %v", err)
+	}
+	if r, _ := db.GetResource(draft); r != nil {
+		t.Fatal("draft-referenced resource survived")
+	}
+	if _, err := os.Stat(draftPath); !os.IsNotExist(err) {
+		t.Fatalf("draft-referenced file survived: %v", err)
+	}
+	second, _ := db.GetNote("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2")
+	if err := db.DeleteNote(second.ID); err != nil {
+		t.Fatalf("DeleteNote(second): %v", err)
+	}
+	if r, _ := db.GetResource(share); r != nil {
+		t.Fatal("shared resource survived after its last note was deleted")
+	}
+	if _, err := os.Stat(sharePath); !os.IsNotExist(err) {
+		t.Fatalf("shared resource file survived after last reference: %v", err)
+	}
+	if r, _ := db.GetResource(other); r == nil {
+		t.Fatal("unrelated resource was deleted")
+	}
+	if _, err := os.Stat(otherPath); err != nil {
+		t.Fatalf("unrelated resource file missing: %v", err)
 	}
 }
