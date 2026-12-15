@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +134,17 @@ func uiNodes(t *testing.T, tt *ui.Tester) []uiNode {
 type uiState struct {
 	name  string
 	build func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester)
+}
+
+// uiStableSample puts the sample notebook's notes in one order. Their
+// timestamps are equal, so the database returns them in any order, and two
+// runs of the same screen then wrap different text.
+func uiStableSample(app *nativeApp) {
+	sort.SliceStable(app.notes, func(i, j int) bool { return app.notes[i].Title < app.notes[j].Title })
+	if len(app.notes) > 0 {
+		app.selectedNote = 0
+		app.loadNote()
+	}
 }
 
 var uiStates = []uiState{
@@ -274,6 +286,28 @@ var uiStates = []uiState{
 		app.reloadNotes()
 		tt.Frame()
 	}},
+	{name: "note-menu", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, long := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(long.ID)
+		app.noteMenuOpen = true
+		tt.Frame()
+	}},
+	{name: "menu-under-dialog", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, long := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(long.ID)
+		app.sortOpen = true
+		tt.Frame()
+		app.openSettings()
+		tt.Frame()
+	}},
 	{name: "command-palette", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
 		work, _, long := seedCaptures(t, svc)
 		app.reloadNotebooks()
@@ -288,6 +322,7 @@ var uiStates = []uiState{
 		app.welcomeOpen = true
 		app.startSampleNotebook()
 		app.tourOpen = false
+		uiStableSample(app)
 		app.openTour()
 		tt.Frame()
 	}},
@@ -295,6 +330,7 @@ var uiStates = []uiState{
 		app.welcomeOpen = true
 		app.startSampleNotebook()
 		app.tourOpen = false
+		uiStableSample(app)
 		app.openTour()
 		tt.Frame()
 		click(t, tt, "Next")
@@ -303,6 +339,7 @@ var uiStates = []uiState{
 		app.welcomeOpen = true
 		app.startSampleNotebook()
 		app.tourOpen = false
+		uiStableSample(app)
 		app.openTour()
 		tt.Frame()
 		click(t, tt, "Next")
@@ -312,6 +349,7 @@ var uiStates = []uiState{
 		app.welcomeOpen = true
 		app.startSampleNotebook()
 		app.tourOpen = false
+		uiStableSample(app)
 		app.openTour()
 		tt.Frame()
 		click(t, tt, "Next")

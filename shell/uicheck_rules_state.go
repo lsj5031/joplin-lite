@@ -317,6 +317,60 @@ func ruleConfirmOutside(res *uiRuleResult, probes []uiProbe) {
 	}
 }
 
+// state/menu-item: an item of an open menu answers the pointer, and an item
+// that cannot be chosen does not pretend it can.
+func ruleMenuItem(res *uiRuleResult, probes []uiProbe) {
+	for _, p := range probes {
+		if p.Menu == nil {
+			continue
+		}
+		for _, it := range p.Menu.Items {
+			switch {
+			case it.Disabled && it.Changed:
+				uiAdd(res, uiProbeTree(p), "state/menu-item", it.Name,
+					"a disabled item paints a hover frame", "any missing or a dead item that looks live")
+			case !it.Disabled && !it.Changed:
+				uiAdd(res, uiProbeTree(p), "state/menu-item", it.Name,
+					"an item under the pointer paints the rest frame", "any missing or a dead item that looks live")
+			}
+		}
+	}
+}
+
+// state/menu-anchor: a menu whose anchor went away closes with it.
+func ruleMenuAnchor(res *uiRuleResult, probes []uiProbe) {
+	for _, p := range probes {
+		if p.Menu == nil || !p.Menu.AnchorGone {
+			continue
+		}
+		uiAdd(res, uiProbeTree(p), "state/menu-anchor", "menu",
+			"a menu stays open with no anchor", "it stays")
+	}
+}
+
+// state/menu-dialog: a dialog opened over a menu leaves one surface that takes
+// the pointer, and Escape closes that one.
+func ruleMenuDialog(res *uiRuleResult, probes []uiProbe) {
+	for _, p := range probes {
+		if p.Menu == nil {
+			continue
+		}
+		m := p.Menu
+		if !m.ClosedUnderDialog {
+			uiAdd(res, uiProbeTree(p), "state/menu-dialog", "menu",
+				"the menu is still open under the dialog", "it stays or answers the wrong one")
+		}
+		if !m.BehindUnchanged {
+			uiAdd(res, uiProbeTree(p), "state/menu-dialog", "window",
+				"a press behind the dialog changed the window", "it stays or answers the wrong one")
+		}
+		if !m.EscapeCloses {
+			uiAdd(res, uiProbeTree(p), "state/menu-dialog", "dialog",
+				"Escape did not close the dialog", "it stays or answers the wrong one")
+		}
+	}
+}
+
 // runUIRulesState runs the rules that need probes, or marks them unmeasured
 // on a run that has none.
 func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiRuleResult) {
@@ -328,7 +382,8 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 			"state/focus-visible", "state/interactive-full", "color/state-distinct",
 			"motion/no-shift", "feedback/action-ack", "state/busy", "state/persist",
 			"state/dialog-modal", "state/dialog-stack", "state/confirm-destructive",
-			"state/confirm-outside",
+			"state/confirm-outside", "state/menu-item", "state/menu-anchor",
+			"state/menu-dialog",
 		} {
 			uiUnmeasured(res, r, "needs the live pass: run bash shell/uicheck.sh without --fast")
 		}
@@ -345,4 +400,7 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 	ruleDialogStack(res, probes)
 	ruleConfirmDestructive(res, probes)
 	ruleConfirmOutside(res, probes)
+	ruleMenuItem(res, probes)
+	ruleMenuAnchor(res, probes)
+	ruleMenuDialog(res, probes)
 }

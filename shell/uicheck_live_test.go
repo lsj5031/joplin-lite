@@ -309,6 +309,21 @@ func uiProbeConfirm(rest []uiNode, app *nativeApp) *uiConfirmProbe {
 	return &uiConfirmProbe{Action: "Delete note", Asked: asked, StillThere: app.note != nil}
 }
 
+// uiBehindDiffers is uiTreeDiffers over what is not in an overlay: a dialog
+// that closes on a miss is not the window behind it changing.
+func uiBehindDiffers(a, b []uiNode) bool {
+	keep := func(ns []uiNode) []uiNode {
+		var out []uiNode
+		for _, n := range ns {
+			if !n.Overlay {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	return uiTreeDiffers(keep(a), keep(b))
+}
+
 // uiTreeDiffers reports whether any painted text, colour, disabled or hidden
 // state changed between two frames.
 func uiTreeDiffers(a, b []uiNode) bool {
@@ -498,6 +513,79 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 		}
 		out = append(out, uiProbe{View: "settings-sync", Size: "1280x800", Theme: "light",
 			Stack: &uiStackProbe{First: first, Second: second, OneAtATime: dialogs <= 1}})
+		_ = db.Close()
+	}
+
+	// state/menu-item, state/menu-anchor and state/menu-dialog: a menu walked,
+	// its anchor taken away, and a dialog opened over it.
+	{
+		app, db := openNativeTestApp(t)
+		svc := service.New(db)
+		work, _, long := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		app.showNote(long.ID)
+		tt := ui.NewTesterWith(app.view, 1280, 800, ui.TesterOptions{Now: uiProbeNow()})
+		tt.Frame()
+		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
+		menu := &uiMenuProbe{View: "note-menu"}
+		rest := uiNodes(t, tt)
+		img := tt.Image()
+		for _, name := range []string{"Mark as To-do", "Note history…", "Delete note…"} {
+			item, ok := tt.AccessByRole(ui.RoleButton, name)
+			if !ok || item.Bounds.W < 4 {
+				continue
+			}
+			before := uiHashRect(img, float32(img.Bounds().Dx())/1280, item.Bounds.X, item.Bounds.Y, item.Bounds.W, item.Bounds.H)
+			tt.Move(item.Bounds.X+item.Bounds.W/2, item.Bounds.Y+item.Bounds.H/2)
+			tt.Advance(160 * time.Millisecond)
+			tt.Frame()
+			after := uiHashRect(tt.Image(), float32(img.Bounds().Dx())/1280, item.Bounds.X, item.Bounds.Y, item.Bounds.W, item.Bounds.H)
+			menu.Items = append(menu.Items, uiMenuItem{Name: name, Disabled: item.Disabled, Changed: before != after && before != ""})
+			tt.Move(2, 2)
+			tt.Frame()
+		}
+		_ = rest
+		// A menu whose anchor is taken away closes with it.
+		app.savedSearches = []savedSearch{{Name: "Reading", Query: "reading"}}
+		app.savedMenuOpen = true
+		tt.Frame()
+		app.savedSearches = nil
+		tt.Frame()
+		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
+		menu.AnchorGone = app.savedMenuOpen
+		// A dialog opened over a menu leaves one surface that takes the pointer.
+		app.noteMenuOpen = true
+		tt.Frame()
+		menu.ClosedUnderDialog = true
+		for _, n := range uiNodes(t, tt) {
+			if n.Modal && uiShown(n) {
+				menu.ClosedUnderDialog = false
+			}
+		}
+		app.openSettings()
+		tt.Frame()
+		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
+		menu.ClosedUnderDialog = !app.noteMenuOpen
+		// A press outside Settings lands on the dialog's own scrim: the dialog
+		// dismisses (it is not a destructive confirm) and the note behind it
+		// does not change.
+		tt.ClickAt(20, 300)
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond)
+		tt.Frame()
+		menu.BehindUnchanged = app.note != nil && app.note.ID == long.ID
+		app.openSettings()
+		tt.Frame()
+		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
+		menu.EscapeCloses = !app.settingsOpen
+		out = append(out, uiProbe{View: "note-menu", Size: "1280x800", Theme: "light", Menu: menu})
 		_ = db.Close()
 	}
 

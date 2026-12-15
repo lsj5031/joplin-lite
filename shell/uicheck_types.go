@@ -190,6 +190,25 @@ type uiConfirmProbe struct {
 	StillThere bool
 }
 
+// uiMenuItem is one item of an open menu, hovered: whether it is disabled,
+// and whether its pixels changed under the pointer.
+type uiMenuItem struct {
+	Name     string
+	Disabled bool
+	Changed  bool
+}
+
+// uiMenuProbe is a menu walked: its items, a menu whose anchor went away, and
+// the same menu with a dialog opened over it.
+type uiMenuProbe struct {
+	View              string
+	Items             []uiMenuItem
+	AnchorGone        bool
+	ClosedUnderDialog bool
+	BehindUnchanged   bool
+	EscapeCloses      bool
+}
+
 // uiOutsideProbe is a destructive confirm with a press outside it, then an
 // Escape: it stays open for the miss and closes for the key.
 type uiOutsideProbe struct {
@@ -221,6 +240,7 @@ type uiProbe struct {
 	Confirm           *uiConfirmProbe
 	Stack             *uiStackProbe
 	Outside           *uiOutsideProbe
+	Menu              *uiMenuProbe
 }
 
 // uiRule is one rule of uicheck-rules.md: its id, its severity and the
@@ -287,6 +307,9 @@ var uiRules = []uiRule{
 	{"state/dialog-stack", "W", "one can"},
 	{"state/confirm-destructive", "E", "it does not"},
 	{"state/confirm-outside", "E", "a miss answers it"},
+	{"state/menu-item", "E", "any missing or a dead item that looks live"},
+	{"state/menu-anchor", "E", "it stays"},
+	{"state/menu-dialog", "E", "it stays or answers the wrong one"},
 	{"state/busy", "W", "nothing changes"},
 	{"state/error-place", "W", "footer only"},
 	{"state/persist", "E", "it resets"},
