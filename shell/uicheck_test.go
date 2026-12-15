@@ -57,6 +57,7 @@ func TestUICheck(t *testing.T) {
 				Now: time.Date(2026, 12, 14, 10, 30, 0, 0, time.Local),
 			})
 			st.build(t, app, svc, tt)
+			uiStableNotes(app)
 			for _, size := range sizes {
 				for _, theme := range themes {
 					tt.SetSize(size.w, size.h)
@@ -144,6 +145,27 @@ func uiStableSample(app *nativeApp) {
 	if len(app.notes) > 0 {
 		app.selectedNote = 0
 		app.loadNote()
+	}
+}
+
+// uiStableNotes puts the note list in one order before a tree is captured.
+// Notes made in one loop share a timestamp, so the database returns them in
+// any order; the chosen row then sits at a different place and a different
+// set of rows is in view, which changes the counts between two runs.
+func uiStableNotes(app *nativeApp) {
+	id := ""
+	if app.note != nil {
+		id = app.note.ID
+	}
+	sort.SliceStable(app.notes, func(i, j int) bool { return app.notes[i].Title < app.notes[j].Title })
+	if id == "" {
+		return
+	}
+	for i, n := range app.notes {
+		if n.ID == id {
+			app.selectedNote = i
+			return
+		}
 	}
 }
 

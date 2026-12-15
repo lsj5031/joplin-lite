@@ -14,9 +14,10 @@ import (
 // file. A rule that needs something the tree does not hold is marked
 // unmeasured with the reason, never guessed.
 
-// uiFiCap is how many findings one rule may print for one tree, so a
-// single noisy rule cannot drown the report.
-const uiFiCap = 40
+// uiFiCap is how many findings one rule may print for one tree. It is high
+// enough that no screen reaches it: a cap that a screen hits turns a count
+// into a floor, and a floor is not a number to quote.
+const uiFiCap = 4000
 
 // uiCap collects one rule's findings for one tree and flushes at most
 // uiFiCap of them, saying in the last one how many were dropped.
