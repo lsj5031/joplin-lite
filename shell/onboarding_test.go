@@ -436,6 +436,31 @@ func TestSyncNowMenuIsDisabledWithTargetOff(t *testing.T) {
 	}
 }
 
+// Toggle Dark Appearance changes no vault state, so it stays live while a
+// dialog is open and can be reached from the keyboard.
+func TestToggleDarkMenuWorksWithDialogOpen(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.settingsOpen = true
+	item := menuItemNamed(t, app.appMenu(), "Toggle Dark Appearance")
+	if item.Accelerator == "" {
+		t.Fatal("Toggle Dark Appearance has no keyboard shortcut")
+	}
+	before := app.dark
+	item.Click(item, nil)
+	if app.dark == before {
+		t.Fatal("Toggle Dark Appearance was blocked by an open dialog")
+	}
+}
+
+// The sample notebook is shipped copy, so it names the platform's chords.
+func TestSampleNotesUseThePlatformShortcut(t *testing.T) {
+	for _, note := range sampleNotes() {
+		if isDarwin() && strings.Contains(note.body, "Ctrl+") {
+			t.Fatalf("macOS sample note names Ctrl: %q", note.body)
+		}
+	}
+}
+
 // The tour names the key the platform actually uses, not both chords.
 func TestTourUsesThePlatformShortcut(t *testing.T) {
 	if !strings.Contains(tourSteps[2].body, shortcutKey("E")) {

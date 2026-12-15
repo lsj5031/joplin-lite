@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -449,13 +450,33 @@ func (a *nativeApp) sampleDialog(c *ui.Context, t *ui.Theme) {
 	}
 }
 
+// sampleBody writes the sample notebook in the platform's own chords, so a
+// macOS reader is not told about Ctrl and a Windows reader is not told about
+// Command.
+func sampleBody(s string) string {
+	return strings.NewReplacer(
+		"Ctrl+S on Windows and Linux, ⌘S on macOS", shortcutKey("S"),
+		"Ctrl+E / ⌘E", shortcutKey("E"),
+		"Ctrl+N / ⌘N", shortcutKey("N"),
+		"Ctrl+K / ⌘K", shortcutKey("K"),
+		"Ctrl+F / ⌘F", shortcutKey("F"),
+		"Ctrl+P / ⌘P", shortcutKey("P"),
+		"Ctrl+Shift+N / ⇧⌘N", shortcutShiftKey("N"),
+		"Ctrl+Shift+T / ⇧⌘T", shortcutShiftKey("T"),
+		"Ctrl / ⌘", shortcutModifier(),
+		"Ctrl+V / ⌘V", shortcutKey("V"),
+		"Ctrl+, / ⌘,", shortcutKey(","),
+		"Ctrl+R / ⌘R", shortcutKey("R"),
+	).Replace(s)
+}
+
 // sampleNotes is the Getting started notebook. Every line is true of this app
 // and of its own shortcuts, and every note is short enough to read in one
 // sitting. The Welcome note says how to remove the notebook.
 func sampleNotes() []sampleNote {
 	return []sampleNote{
 		{
-			body: `# Welcome
+			body: sampleBody(`# Welcome
 
 Joplin Lite is a quiet place for your notes. They save on this device as you type, and they stay here until you connect a sync target.
 
@@ -463,10 +484,10 @@ This notebook is called “Getting started”. It is safe to delete at any time;
 
 **Delete this notebook:** choose File ▸ Remove Sample Notebook. It asks once, then removes this notebook and its six notes.
 
-When you are ready, click the note list and start writing.`,
+When you are ready, click the note list and start writing.`),
 		},
 		{
-			body: `# Write and save
+			body: sampleBody(`# Write and save
 
 Type, then stop. The note saves about half a second after you stop typing, and the footer says “Saving…” and then “Saved” with the time.
 
@@ -474,36 +495,36 @@ Type, then stop. The note saves about half a second after you stop typing, and t
 - Switch between writing and reading: Ctrl+E / ⌘E, or the Edit / Preview button in the note header.
 - New note: Ctrl+N / ⌘N.
 
-Nothing is lost by closing the app: a pending save is written before the window closes.`,
+Nothing is lost by closing the app: a pending save is written before the window closes.`),
 		},
 		{
-			body: `# Find things
+			body: sampleBody(`# Find things
 
 - Search all notes: Ctrl+K / ⌘K. Put "quotes" around a phrase, start a word with - to exclude it, and write title: to match titles only.
 - Find inside the open note: Ctrl+F / ⌘F.
 - Save a search: type it, then click the bookmark in the search field.
 - Run a command: Ctrl+P / ⌘P.
 
-A search stays inside the open notebook or tag until you click the scope chip in the list header and choose all notes.`,
+A search stays inside the open notebook or tag until you click the scope chip in the list header and choose all notes.`),
 		},
 		{
-			body: `# Organise
+			body: sampleBody(`# Organise
 
 - Notebooks hold notes, and a notebook can sit inside another one. New notebook: Ctrl+Shift+N / ⇧⌘N.
 - Tags cross notebooks. New tag: Ctrl+Shift+T / ⇧⌘T, then add it from the note header.
 - Pick several notes: hold Ctrl / ⌘ or Shift while you click.
-- Note history: open a note, choose ⋯ ▸ Note history, then read or restore an earlier version.`,
+- Note history: open a note, choose ⋯ ▸ Note history, then read or restore an earlier version.`),
 		},
 		{
-			body: `# Attachments
+			body: sampleBody(`# Attachments
 
 - Drag a file onto the open note to attach it.
 - Paste a screenshot with Ctrl+V / ⌘V. It is saved with the note.
 
-An attachment is a normal Joplin resource, so it travels with the note when you sync. A note shows its attachments as rows above the text.`,
+An attachment is a normal Joplin resource, so it travels with the note when you sync. A note shows its attachments as rows above the text.`),
 		},
 		{
-			body: `# Sync and safety
+			body: sampleBody(`# Sync and safety
 
 - The footer says “Local only” until you set a target. Settings: Ctrl+, / ⌘,.
 - Sync now: Ctrl+R / ⌘R. The footer shows the phase and the last result.
@@ -511,7 +532,7 @@ An attachment is a normal Joplin resource, so it travels with the note when you 
 - Full backup: File ▸ Export All Notes (JEX)….
 - Note history stays on this device. It is never uploaded.
 
-Your notes are plain Markdown, so nothing is locked in.`,
+Your notes are plain Markdown, so nothing is locked in.`),
 		},
 	}
 }

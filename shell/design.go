@@ -650,11 +650,15 @@ type pillFrost struct {
 
 func (g *pillFrost) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
 	now := p.Now()
-	if g.to != g.target {
-		g.from, g.to, g.started = g.shown, g.target, now
+	if p.Preferences().ReduceMotion {
+		g.from, g.shown, g.to = g.target, g.target, g.target
+	} else {
+		if g.to != g.target {
+			g.from, g.to, g.started = g.shown, g.target, now
+		}
+		g.shown = g.to
 	}
-	g.shown = g.to
-	if elapsed := now.Sub(g.started); elapsed < motionHover.Duration {
+	if elapsed := now.Sub(g.started); !p.Preferences().ReduceMotion && elapsed < motionHover.Duration {
 		t := motionHover.Ease(float32(elapsed) / float32(motionHover.Duration))
 		g.shown.tint = g.from.tint.MixOklab(g.to.tint, t)
 		g.shown.border = g.from.border.MixOklab(g.to.border, t)

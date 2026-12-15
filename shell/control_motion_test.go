@@ -117,3 +117,35 @@ func TestToolbarPressWithReducedMotion(t *testing.T) {
 		})
 	}
 }
+
+// A selected row keeps its final tint at once when Reduce Motion is on: the
+// custom glass paint is the one transition MyGO cannot switch off for us.
+func TestChosenPillRespectsReduceMotion(t *testing.T) {
+	chosen := false
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		applyPalette(false)
+		applyDesignPreferences(c)
+		c.SetTheme(designTheme())
+		ui.Column(c).Fill().Background(paperSunken).Padding(10).AlignItems(ui.Start).Children(func() {
+			row := ui.Row(c.Key("pill")).Size(80, 28).Radius(radiusControl).Label("pill")
+			chosenPill(row, chosen, true, false, false)
+		})
+	}, 100, 60, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	r, ok := tt.Find("pill")
+	if !ok {
+		t.Fatal("missing pill")
+	}
+	x, y := int(r.X+r.W-5), int(r.Y+r.H/2)
+	chosen = true
+	tt.Frame()
+	tt.Advance(34 * time.Millisecond)
+	mid := tt.Image().RGBAAt(x, y)
+	tt.Advance(200 * time.Millisecond)
+	end := tt.Image().RGBAAt(x, y)
+	if mid != end {
+		t.Fatalf("reduced-motion selection still animated: %v → %v", mid, end)
+	}
+	if tt.FramePending() {
+		t.Fatal("reduced-motion selection kept requesting frames")
+	}
+}

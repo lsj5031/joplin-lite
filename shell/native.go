@@ -3733,6 +3733,18 @@ func (a *nativeApp) menuAction(fn func()) func(*mygo.MenuItem, *mygo.Window) {
 	}
 }
 
+// menuActionAlways runs an action that changes no vault state, so it stays
+// usable while a dialog or the palette is open. The theme toggle is one: a
+// person can change the appearance without dismissing what they are reading.
+func (a *nativeApp) menuActionAlways(fn func()) func(*mygo.MenuItem, *mygo.Window) {
+	return func(*mygo.MenuItem, *mygo.Window) {
+		fn()
+		if a.invalidate != nil {
+			a.invalidate()
+		}
+	}
+}
+
 func (a *nativeApp) toggleDark() {
 	dark := !a.dark
 	if err := saveDarkSetting(a.db, dark); err != nil {
@@ -3828,7 +3840,7 @@ func (a *nativeApp) appMenu() *mygo.Menu {
 				{Label: "Back", Accelerator: "CmdOrCtrl+[", Click: do(func() { a.goHistory(-1) })},
 				{Label: "Forward", Accelerator: "CmdOrCtrl+]", Click: do(func() { a.goHistory(1) })},
 				mygo.Separator(),
-				{Label: "Toggle Dark Appearance", Click: do(a.toggleDark)},
+				{Label: "Toggle Dark Appearance", Accelerator: "CmdOrCtrl+Shift+D", Click: a.menuActionAlways(a.toggleDark)},
 				mygo.Separator(),
 				{Role: mygo.RoleToggleFullScreen},
 			},
