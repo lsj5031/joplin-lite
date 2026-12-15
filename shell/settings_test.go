@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/lsj5031/joplin-lite/internal/config"
 	"github.com/lsj5031/joplin-lite/internal/store"
@@ -171,5 +172,31 @@ func TestIncompleteStoredSettingsKeepTheConfigTarget(t *testing.T) {
 	overlayStoredSettings(cfg, desktopSettings{Target: targetFolder, LocalDir: "/tmp/notes"})
 	if cfg.SyncTarget != targetFolder || cfg.LocalDir != "/tmp/notes" || cfg.WebDAVURL != "" {
 		t.Fatalf("a complete overlay did not apply: %+v", cfg)
+	}
+}
+
+// Every validation message is a sentence: a capital first letter and a full
+// stop. The dialog shows these strings as they are.
+func TestSettingsValidationMessagesAreSentences(t *testing.T) {
+	cases := []desktopSettings{
+		{Target: targetOff},
+		{Target: targetFolder},
+		{Target: targetServer},
+		{Target: targetWebDAV},
+		{Target: targetNextcloud},
+		{Target: targetDropbox},
+		{Target: targetS3},
+		{Target: 99},
+	}
+	for _, s := range cases {
+		err := s.validate()
+		if err == nil {
+			t.Fatalf("target %d validated with no error", s.Target)
+		}
+		msg := err.Error()
+		first := []rune(msg)[0]
+		if !unicode.IsUpper(first) || !strings.HasSuffix(msg, ".") {
+			t.Errorf("target %d message %q is not a sentence", s.Target, msg)
+		}
 	}
 }

@@ -31,6 +31,14 @@ func shortcutKey(key string) string {
 	return "Ctrl+" + key
 }
 
+// shortcutModifier names the platform's command key on its own.
+func shortcutModifier() string {
+	if isDarwin() {
+		return "⌘"
+	}
+	return "Ctrl"
+}
+
 // shortcutShiftKey writes Shift+Command on macOS and Ctrl+Shift elsewhere.
 func shortcutShiftKey(key string) string {
 	if isDarwin() {

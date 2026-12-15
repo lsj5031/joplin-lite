@@ -25,7 +25,7 @@ func TestWelcomeOnlyForANewLibrary(t *testing.T) {
 	if !tt.HasText("Welcome to Joplin Lite") {
 		t.Fatalf("the card did not render; texts = %v", tt.Texts())
 	}
-	for _, want := range []string{"Connect a sync target", "Import a folder of Markdown files", "Start with a sample notebook"} {
+	for _, want := range []string{"Choose a sync target", "Import Markdown folder", "Start with a sample notebook"} {
 		if !tt.HasText(want) {
 			t.Errorf("the card is missing the %q action; texts = %v", want, tt.Texts())
 		}
@@ -90,8 +90,8 @@ func TestWelcomeConnectOpensSettings(t *testing.T) {
 	app = newNativeApp(db)
 	tt := ui.NewTester(app.view, 1280, 800)
 	tt.Frame()
-	if err := tt.Click("Connect a sync target"); err != nil {
-		t.Fatalf("click Connect a sync target: %v", err)
+	if err := tt.Click("Choose a sync target"); err != nil {
+		t.Fatalf("click Choose a sync target: %v", err)
 	}
 	tt.Frame()
 	if !app.settingsOpen {
@@ -403,5 +403,50 @@ func TestSampleRemovalWithoutTheRecordDeletesNothing(t *testing.T) {
 	}
 	if notes != 6 {
 		t.Fatalf("notes = %d, want the 6 sample notes untouched", notes)
+	}
+}
+
+// The File menu offers Remove Sample Notebook only when this install recorded
+// one that still exists.
+func TestRemoveSampleMenuFollowsTheSampleNotebook(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	item := menuItemNamed(t, app.appMenu(), "Remove Sample Notebook…")
+	if !item.Disabled {
+		t.Fatal("Remove Sample Notebook is enabled with no sample notebook")
+	}
+	if _, err := app.createSampleNotebook(); err != nil {
+		t.Fatalf("createSampleNotebook: %v", err)
+	}
+	if item.Disabled {
+		t.Fatal("Remove Sample Notebook stayed disabled after the sample was created")
+	}
+}
+
+// Sync Now cannot do anything while the target is off, so the menu item says
+// so instead of starting a sync that has nowhere to go.
+func TestSyncNowMenuIsDisabledWithTargetOff(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.target = targetOff
+	if item := menuItemNamed(t, app.appMenu(), "Sync Now"); !item.Disabled {
+		t.Fatal("Sync Now is enabled with the target off")
+	}
+	app.target = targetFolder
+	if item := menuItemNamed(t, app.appMenu(), "Sync Now"); item.Disabled {
+		t.Fatal("Sync Now stayed disabled with a target set")
+	}
+}
+
+// The tour names the key the platform actually uses, not both chords.
+func TestTourUsesThePlatformShortcut(t *testing.T) {
+	if !strings.Contains(tourSteps[2].body, shortcutKey("E")) {
+		t.Fatalf("editor step does not name %s: %q", shortcutKey("E"), tourSteps[2].body)
+	}
+	if !strings.Contains(tourSteps[3].body, shortcutKey("K")) {
+		t.Fatalf("search step does not name %s: %q", shortcutKey("K"), tourSteps[3].body)
+	}
+	for _, step := range tourSteps {
+		if isDarwin() && strings.Contains(step.body, "Ctrl+") {
+			t.Fatalf("macOS tour step names Ctrl: %q", step.body)
+		}
 	}
 }

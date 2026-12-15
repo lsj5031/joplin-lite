@@ -2016,7 +2016,7 @@ func (a *nativeApp) emptyList(c *ui.Context, t *ui.Theme) {
 		switch {
 		case q != "":
 			ui.Text(c, "No notes match “"+clip(q, 40)+"”").FontSize(sizeUI).TextColor(inkSoft)
-			ui.Text(c, "Use \"quotes\" for a phrase, -word to exclude, title: to match titles.").
+			ui.Text(c, "Use \"quotes\" for a phrase, -word to exclude, title: for titles.").
 				MaxWidth(300).FontSize(sizeSmall).TextColor(inkSoft).TextAlign(ui.Center)
 			if actionButton(c, "Clear search").Clicked() {
 				a.query = ""
@@ -2024,8 +2024,8 @@ func (a *nativeApp) emptyList(c *ui.Context, t *ui.Theme) {
 			}
 		case a.selectedNotebook == conflictsRail:
 			ui.Text(c, "No conflicts").FontSize(sizeUI).TextColor(inkSoft)
-			ui.Text(c, "No conflicts found on this device.").
-				FontSize(sizeLabel).TextColor(inkSoft)
+			ui.Text(c, "Conflicts appear here when two devices change the same note.").
+				MaxWidth(260).FontSize(sizeLabel).TextColor(inkSoft).TextAlign(ui.Center)
 		default:
 			ui.Text(c, "No notes here yet").FontSize(sizeUI).TextColor(inkSoft)
 			if a.narrow {
@@ -2035,7 +2035,7 @@ func (a *nativeApp) emptyList(c *ui.Context, t *ui.Theme) {
 					a.newNote()
 				}
 			} else {
-				ui.Text(c, "The first one starts in the editor beside this list.").
+				ui.Text(c, "New note: "+shortcutKey("N")+".").
 					MaxWidth(220).FontSize(sizeSmall).TextColor(inkSoft).TextAlign(ui.Center)
 			}
 		}

@@ -1122,7 +1122,7 @@ func TestNativeSettingsDropbox(t *testing.T) {
 
 	// An empty app key is refused in place, with the reason on the card.
 	click(t, tt, "Save")
-	if !app.settingsOpen || !tt.HasText("enter the Dropbox app key") {
+	if !app.settingsOpen || !tt.HasText("Enter the Dropbox app key.") {
 		t.Fatalf("an empty app key saved: open=%v texts = %v", app.settingsOpen, tt.Texts())
 	}
 	if len(applied) != 0 {
@@ -1212,10 +1212,10 @@ func TestNativeSettingsS3(t *testing.T) {
 		t.Setenv(key, "")
 	}
 	for _, step := range []struct{ label, value, refusal string }{
-		{"", "", "enter the S3 bucket"},
-		{"S3 bucket", "joplin", "enter the S3 access key and secret key"},
-		{"S3 access key", "fixture-access", "enter the S3 access key and secret key"},
-		{"S3 endpoint", "https://s3.example.invalid", "enter the S3 access key and secret key"},
+		{"", "", "Enter the S3 bucket."},
+		{"S3 bucket", "joplin", "Enter the S3 access key and secret key."},
+		{"S3 access key", "fixture-access", "Enter the S3 access key and secret key."},
+		{"S3 endpoint", "https://s3.example.invalid", "Enter the S3 access key and secret key."},
 	} {
 		if step.label != "" {
 			click(t, tt, step.label)
@@ -1425,7 +1425,7 @@ func TestNativeSettingsDialog(t *testing.T) {
 	if !app.settingsOpen {
 		t.Fatal("an invalid save closed the dialog")
 	}
-	if app.settingsErr == "" || !tt.HasText("enter the Joplin Server URL") {
+	if app.settingsErr == "" || !tt.HasText("Enter the Joplin Server URL.") {
 		t.Fatalf("validation reason not shown: %q texts = %v", app.settingsErr, tt.Texts())
 	}
 	if len(applied) != 1 {
@@ -1489,7 +1489,7 @@ func TestNativeSettingsWebDAV(t *testing.T) {
 
 	// The folder is required; an empty one is refused in place.
 	click(t, tt, "Save")
-	if !app.settingsOpen || !tt.HasText("enter the WebDAV folder URL") {
+	if !app.settingsOpen || !tt.HasText("Enter the WebDAV folder URL.") {
 		t.Fatalf("an empty WebDAV URL was not refused: %q", app.settingsErr)
 	}
 	if len(applied) != 0 {

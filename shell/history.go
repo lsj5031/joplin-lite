@@ -48,6 +48,32 @@ var (
 	historyQuote = regexp.MustCompile(`(^| )>+ +`)
 )
 
+// historyBody is the selected version's text with Markdown markers rendered
+// down to the words a reader would see. It keeps the line breaks, unlike the
+// one-line list preview.
+func historyBody(h *models.NoteHistory) string {
+	text := strings.ReplaceAll(h.Body, "\r\n", "\n")
+	text = historyImage.ReplaceAllString(text, "$1")
+	text = historyLink.ReplaceAllString(text, "$1")
+	text = historyMark.ReplaceAllStringFunc(text, func(m string) string { return strings.Trim(m, "*_~") })
+	text = strings.ReplaceAll(text, "`", "")
+	lines := strings.Split(text, "\n")
+	out := lines[:0]
+	for _, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			continue
+		}
+		line = historyHead.ReplaceAllString(line, "$1")
+		line = historyQuote.ReplaceAllString(line, "$1")
+		out = append(out, line)
+	}
+	text = strings.TrimSpace(strings.Join(out, "\n"))
+	if text == "" {
+		return "(Empty note)"
+	}
+	return text
+}
+
 // historyPreview is the snapshot's one-line body preview, with Markdown
 // markers rendered down to the words a reader would see.
 func historyPreview(h *models.NoteHistory) string {
@@ -310,7 +336,7 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 		readWidth := min(560, width-80)
 		listWidth := min(250, readWidth-120)
 		ui.Text(c, "Note history").FontSize(sizeBody).Bold()
-		ui.Text(c, "The note is copied here before a save, a move, a delete or a sync changes it. These copies stay on this device and are not part of sync.").
+		ui.Text(c, "A copy is kept here before a save, move, delete or sync changes the note. Copies stay on this device and never sync.").
 			MaxWidth(readWidth).TextColor(inkSoft)
 		if a.historyErr != "" {
 			ui.Text(c, a.historyErr).MaxWidth(readWidth).FontSize(sizeSmall).TextColor(signalRed)
@@ -360,7 +386,9 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				if a.historyPick == nil {
-					ui.Text(c, "Pick a version to read it.").FontSize(sizeSmall).TextColor(inkSoft)
+					if len(a.historyItems) > 0 {
+						ui.Text(c, "Pick a version to read it.").FontSize(sizeSmall).TextColor(inkSoft)
+					}
 					return
 				}
 				h := a.historyPick
@@ -370,10 +398,7 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 					ui.Text(c, historyStamp(h.CreatedTime)).Font(fontMono).FontFeatures("tnum").
 						FontSize(sizeMonoSm).TextColor(inkSoft)
 					ui.Text(c, historyTitle(h)).FontSize(sizeUI).Bold().SingleLine().MinWidth(0)
-					body := h.Body
-					if strings.TrimSpace(body) == "" {
-						body = "(Empty note)"
-					}
+					body := historyBody(h)
 					ui.Scroll(c.Key("history-body")).MaxHeight(220).Children(func() {
 						ui.Text(c, body).Font(fontSans).FontSize(sizeUI).FixedLineHeight(gridLineHeight(sizeUI)).
 							TextColor(inkNavy).Selectable()

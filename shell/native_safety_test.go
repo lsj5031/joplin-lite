@@ -363,7 +363,7 @@ func TestNativeSettingsProtectPasswordsAndKeepActionsVisible(t *testing.T) {
 	}
 	tt.SetSize(900, 600)
 	click(t, tt, "Save")
-	if !tt.HasText("enter the Joplin Server URL") {
+	if !tt.HasText("Enter the Joplin Server URL.") {
 		t.Fatal("missing settings validation error")
 	}
 	for _, label := range []string{"Save settings", "Cancel settings"} {

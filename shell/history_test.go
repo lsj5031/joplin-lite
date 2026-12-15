@@ -241,3 +241,21 @@ func TestHistoryPreviewStripsMarkdown(t *testing.T) {
 		t.Fatalf("history preview = %q", got)
 	}
 }
+
+// historyBody keeps the selected version's paragraphs but not its Markdown
+// markers, so a taller dialog does not show raw ** or ## syntax.
+func TestHistoryBodyStripsMarkdown(t *testing.T) {
+	h := &models.NoteHistory{Body: "# Welcome\n\nThis is **bold** and [a link](docs/x.md).\n\n## Next\n\n- one\n- two\n"}
+	got := historyBody(h)
+	for _, leak := range []string{"**", "](", "##", "# "} {
+		if strings.Contains(got, leak) {
+			t.Fatalf("history body leaks %q: %q", leak, got)
+		}
+	}
+	if !strings.Contains(got, "Welcome") || !strings.Contains(got, "bold") || !strings.Contains(got, "a link") || !strings.Contains(got, "Next") {
+		t.Fatalf("history body = %q", got)
+	}
+	if !strings.Contains(got, "\n") {
+		t.Fatalf("history body lost its paragraphs: %q", got)
+	}
+}

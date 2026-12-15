@@ -265,39 +265,39 @@ func (s desktopSettings) validate() error {
 	case targetOff:
 	case targetFolder:
 		if strings.TrimSpace(s.LocalDir) == "" {
-			return fmt.Errorf("choose the folder to sync with")
+			return fmt.Errorf("Choose the folder to sync with.")
 		}
 	case targetServer:
 		if strings.TrimSpace(s.ServerURL) == "" {
-			return fmt.Errorf("enter the Joplin Server URL")
+			return fmt.Errorf("Enter the Joplin Server URL.")
 		}
 		if strings.TrimSpace(s.Username) == "" || s.Password == "" {
-			return fmt.Errorf("enter the Joplin Server email and password")
+			return fmt.Errorf("Enter the Joplin Server email and password.")
 		}
 	case targetWebDAV, targetNextcloud:
 		// Credentials are optional, as in the config file: a server may allow
 		// anonymous access. The folder is not.
 		if strings.TrimSpace(s.WebDAVURL) == "" {
-			return fmt.Errorf("enter the %s folder URL", targetLabel(s.Target))
+			return fmt.Errorf("Enter the %s folder URL.", targetLabel(s.Target))
 		}
 	case targetDropbox:
 		// The app secret is optional: Dropbox accepts a PKCE client without
 		// one. Sign-in itself is the Connect button, not a save.
 		if strings.TrimSpace(s.DropboxAppKey) == "" {
-			return fmt.Errorf("enter the Dropbox app key")
+			return fmt.Errorf("Enter the Dropbox app key.")
 		}
 	case targetS3:
 		if strings.TrimSpace(s.S3Bucket) == "" {
-			return fmt.Errorf("enter the S3 bucket")
+			return fmt.Errorf("Enter the S3 bucket.")
 		}
 		if err := validateS3Credentials(strings.TrimSpace(s.S3AccessKey), s.S3SecretKey, ""); err != nil {
 			return err
 		}
 	default:
-		return fmt.Errorf("sync target %d cannot be configured here", s.Target)
+		return fmt.Errorf("Sync target %d cannot be configured here.", s.Target)
 	}
 	if strings.TrimSpace(s.APIToken) == "" {
-		return fmt.Errorf("the clipper token cannot be empty")
+		return fmt.Errorf("The clipper token cannot be empty.")
 	}
 	return nil
 }
@@ -309,10 +309,10 @@ func s3KeyHash(key string) string {
 func validateS3Credentials(access, secret, savedHash string) error {
 	key, password := s3.ResolveCredentials(access, secret)
 	if strings.TrimSpace(key) == "" || strings.TrimSpace(password) == "" {
-		return fmt.Errorf("enter the S3 access key and secret key")
+		return fmt.Errorf("Enter the S3 access key and secret key.")
 	}
 	if access != "" && access != key {
-		return fmt.Errorf("the environment S3 access key conflicts with the configured key")
+		return fmt.Errorf("The environment S3 access key conflicts with the configured key.")
 	}
 	if savedHash != "" && savedHash != s3KeyHash(key) {
 		return fmt.Errorf("S3 access key changed; check the account and save Settings to resume sync")

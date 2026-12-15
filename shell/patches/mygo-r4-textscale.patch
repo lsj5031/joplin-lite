@@ -1,0 +1,125 @@
+diff --git a/internal/darwin/system.go b/internal/darwin/system.go
+index 5e9b683..a6168c0 100644
+--- a/internal/darwin/system.go
++++ b/internal/darwin/system.go
+@@ -343,6 +343,81 @@ func (theme) UIFont() string { return "" }
+ 
+ func (theme) FontRendering() platform.FontRendering { return platform.FontRendering{} }
+ 
++// fontSizeScale reads macOS's Text Size setting. The system stores a
++// category per app, or UseGlobal for the global one, in
++// com.apple.universalaccess's FontSizeCategory dictionary. The categories
++// name point sizes; DEFAULT is 11pt, so the scale is the chosen size over
++// 11. An unknown category, or no setting, leaves the usual size.
++func fontSizeScale() float64 {
++	scale := 1.0
++	withPool(func() {
++		defaults := send(class("NSUserDefaults"), "alloc")
++		if defaults == 0 {
++			return
++		}
++		defaults = send(defaults, "initWithSuiteName:", uintptr(nsString("com.apple.universalaccess")))
++		if defaults == 0 {
++			return
++		}
++		dict := send(defaults, "dictionaryForKey:", uintptr(nsString("FontSizeCategory")))
++		if dict == 0 {
++			return
++		}
++		category := ""
++		if bundle := send(class("NSBundle"), "mainBundle"); bundle != 0 {
++			if id := send(bundle, "bundleIdentifier"); id != 0 {
++				if v := send(dict, "objectForKey:", uintptr(id)); v != 0 {
++					category = goString(v)
++				}
++			}
++		}
++		if category == "" || strings.EqualFold(category, "UseGlobal") {
++			if v := send(dict, "objectForKey:", uintptr(nsString("global"))); v != 0 {
++				category = goString(v)
++			}
++		}
++		scale = textScaleForCategory(category)
++	})
++	return scale
++}
++
++// textScaleForCategory maps the Text Size category to a multiplier of the
++// 11pt default. The accessibility sizes are the large end of the same scale.
++func textScaleForCategory(category string) float64 {
++	switch strings.ToUpper(strings.TrimSpace(category)) {
++	case "XXXS":
++		return 9.0 / 11
++	case "XXS":
++		return 10.0 / 11
++	case "XS", "DEFAULT":
++		return 1
++	case "S":
++		return 12.0 / 11
++	case "M":
++		return 13.0 / 11
++	case "L":
++		return 14.0 / 11
++	case "XL":
++		return 15.0 / 11
++	case "XXL":
++		return 16.0 / 11
++	case "XXXL":
++		return 17.0 / 11
++	case "AX1":
++		return 20.0 / 11
++	case "AX2":
++		return 24.0 / 11
++	case "AX3":
++		return 29.0 / 11
++	case "AX4":
++		return 35.0 / 11
++	case "AX5":
++		return 42.0 / 11
++	default:
++		return 1
++	}
++}
++
+ // Preferences reads the accent color and the display settings of
+ // accessibility.
+ func (t theme) Preferences() platform.Preferences {
+@@ -352,6 +427,7 @@ func (t theme) Preferences() platform.Preferences {
+ 		p.ReduceMotion = sendBool(ws, "accessibilityDisplayShouldReduceMotion")
+ 		p.ReduceTransparency = sendBool(ws, "accessibilityDisplayShouldReduceTransparency")
+ 		p.HighContrast = sendBool(ws, "accessibilityDisplayShouldIncreaseContrast")
++		p.TextScale = fontSizeScale()
+ 		// The accent, as the app's appearance draws it.
+ 		var c id
+ 		appearance := class("NSAppearance")
+diff --git a/internal/darwin/system_textscale_test.go b/internal/darwin/system_textscale_test.go
+new file mode 100644
+index 0000000..d6bd585
+--- /dev/null
++++ b/internal/darwin/system_textscale_test.go
+@@ -0,0 +1,25 @@
++package darwin
++
++import (
++	"math"
++	"testing"
++)
++
++func TestTextScaleForCategory(t *testing.T) {
++	cases := map[string]float64{
++		"":        1,
++		"DEFAULT": 1,
++		"XS":      1,
++		"L":       14.0 / 11,
++		"XXXL":    17.0 / 11,
++		"AX1":     20.0 / 11,
++		"AX2":     24.0 / 11,
++		"AX5":     42.0 / 11,
++		"bogus":   1,
++	}
++	for category, want := range cases {
++		if got := textScaleForCategory(category); math.Abs(got-want) > 1e-9 {
++			t.Errorf("textScaleForCategory(%q) = %v, want %v", category, got, want)
++		}
++	}
++}

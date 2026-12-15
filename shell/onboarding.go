@@ -116,17 +116,17 @@ func (a *nativeApp) welcomeCard(c *ui.Context, t *ui.Theme) {
 		card.Children(func() {
 			ui.Text(c, "Welcome to Joplin Lite").Font(fontHeading).FontSize(sizeTitle).
 				TextColor(inkNavy).TextAlign(ui.Center).Role(ui.RoleHeading).Level(2)
-			ui.Text(c, "A quiet place for your notes. They save on this device as you type, and stay here until you choose to sync.").
+			ui.Text(c, "A quiet place for your notes. They save as you type and stay on this device until you sync.").
 				MaxWidth(380).FontSize(sizeUI).TextColor(inkSoft).TextAlign(ui.Center)
 
 			ui.Column(c).Gap(space2).PaddingY(space1).Children(func() {
-				if actionButton(c, "Connect a sync target").Label("Connect a sync target").
+				if actionButton(c, "Choose a sync target").Label("Choose a sync target").
 					Tooltip("Open Settings at Synchronization").Clicked() {
 					a.dismissWelcome()
 					a.welcomeSettings = true
 					a.openSettings()
 				}
-				if actionButton(c, "Import a folder of Markdown files").Label("Import a folder of Markdown files").
+				if actionButton(c, "Import Markdown folder").Label("Import Markdown folder").
 					Tooltip("Bring a folder of .md files into this library").Clicked() {
 					a.dismissWelcome()
 					a.importMarkdownFolder()
@@ -137,7 +137,7 @@ func (a *nativeApp) welcomeCard(c *ui.Context, t *ui.Theme) {
 				}
 			})
 
-			ui.Text(c, "The sample notebook has six short notes about this app, and you can delete it at any time.").
+			ui.Text(c, "The sample notebook has six short notes about this app. Delete it at any time.").
 				MaxWidth(360).FontSize(sizeSmall).TextColor(inkSoft).TextAlign(ui.Center)
 
 			skip := chromeButton(c, "Skip")
@@ -228,6 +228,9 @@ func (a *nativeApp) createSampleNotebook() (*models.Folder, error) {
 		records = append(records, sampleNoteRecord{ID: note.ID, Hash: store.SampleHash(note.Title, note.Body)})
 	}
 	a.recordSample(folder.ID, records)
+	if a.removeSampleItem != nil {
+		a.removeSampleItem.SetEnabled(true)
+	}
 	return folder, nil
 }
 
@@ -249,6 +252,24 @@ func (a *nativeApp) recordSample(notebookID string, notes []sampleNoteRecord) {
 	if err != nil || rowsErr != nil {
 		slog.Warn("cannot record the sample notebook", "notebook", notebookID, "err", cmp.Or(err, rowsErr))
 	}
+}
+
+// sampleRemovalAvailable reports whether the File menu can offer removal:
+// this install recorded a sample notebook, that notebook still exists, and
+// at least one generated note or edited note is still in it.
+func (a *nativeApp) sampleRemovalAvailable() bool {
+	if a.db == nil {
+		return false
+	}
+	plan, message, err := a.planSampleRemoval()
+	if err != nil || message != "" || plan == nil {
+		return false
+	}
+	if len(plan.NoteIDs) == 0 && plan.Kept == 0 {
+		return false
+	}
+	folder, err := a.db.GetFolder(plan.NotebookID)
+	return err == nil && folder != nil
 }
 
 // sampleRemovalPlan is what the confirmation will delete. It comes from the
@@ -395,6 +416,9 @@ func (a *nativeApp) removeSampleNotebook() {
 		notice += " The notebook stays because it still contains notes or notebooks."
 	}
 	a.backupErr, a.backupNotice = "", notice
+	if a.removeSampleItem != nil {
+		a.removeSampleItem.SetEnabled(a.sampleRemovalAvailable())
+	}
 	a.reloadNotebooks()
 	a.reloadNotes()
 }
@@ -493,30 +517,29 @@ Your notes are plain Markdown, so nothing is locked in.`,
 }
 
 // The tour is the fallback form the brief allows when a highlight overlay is
-// too much for this layout: one small dialog, four steps, an arrow per step.
+// too much for this layout: one small dialog, four steps, a help mark.
 // MyGO exposes no measured pane rectangles here, so a dimmed highlight would
 // mean rebuilding the three-pane layout around the tour. The steps are short
 // lines, and Escape closes the dialog at any step.
 var tourSteps = []struct{ title, body string }{
 	{
 		"Notebooks sidebar",
-		"Your notebooks and tags live in the sidebar. Open one to filter the note list; drag a note onto a notebook to move it. Ctrl+\\ (⌘\\) hides the sidebar.",
+		"Your notebooks and tags live in the sidebar. Open one to filter the note list; drag a note onto a notebook to move it. " + shortcutKey("\\") + " hides the sidebar.",
 	},
 	{
 		"Note list",
-		"The note list shows the notes in the current view, newest first. Click one to open it, or hold Ctrl (⌘) or Shift and click to pick several.",
+		"The note list shows the notes in the current view, newest first. Click one to open it, or hold " + shortcutModifier() + " or Shift and click to pick several.",
 	},
 	{
 		"Editor",
-		"The editor holds the note. Write in it, then press Ctrl+E (⌘E) or the header button to read the Markdown preview.",
+		"Write here, then press " + shortcutKey("E") + " or the header button to read the preview.",
 	},
 	{
 		"Footer and search",
-		"The strip at the bottom of the list shows sync state and the last result; click it for details. Search sits at the top: Ctrl+K (⌘K).",
+		"The footer shows sync state and the last result; click it for details. Search: " + shortcutKey("K") + ".",
 	},
 }
 
-// openTour starts the tour at its first step.
 // openTour starts the tour at its first step. Opening it counts as seen, so
 // the automatic offer does not come back; it never clears that record.
 func (a *nativeApp) openTour() {
@@ -535,7 +558,7 @@ func (a *nativeApp) tourDialog(c *ui.Context, t *ui.Theme) {
 	a.modal(c, "tour", &a.tourOpen, func() {
 		step := tourSteps[min(max(a.tourStep, 0), len(tourSteps)-1)]
 		ui.Row(c).Gap(space2).AlignItems(ui.Center).Children(func() {
-			iconOnCap(c, iconChevronRight, 14, sizeBody, routeBlue)
+			iconOnCap(c, iconHelp, 14, sizeBody, routeBlue)
 			ui.Text(c, "Quick tour").FontSize(sizeBody).Bold().Role(ui.RoleHeading).Level(2)
 		})
 		ui.Text(c, fmt.Sprintf("%d of %d", a.tourStep+1, len(tourSteps))).

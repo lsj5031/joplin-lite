@@ -265,7 +265,7 @@ func TestNativeEmptyGuidance(t *testing.T) {
 		app.selectedNotebook = conflictsRail
 		app.reloadNotes()
 		tt.Frame()
-		if !tt.HasText("No conflicts found on this device.") || tt.HasText("agrees with the sync target") {
+		if !tt.HasText("Conflicts appear here when two devices change the same note.") || tt.HasText("agrees with the sync target") {
 			t.Fatal("empty conflicts claims unverified agreement")
 		}
 		if dir := os.Getenv("CAPTURE_DIR"); dir != "" {

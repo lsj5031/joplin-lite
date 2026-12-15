@@ -306,11 +306,14 @@ func uiProbeModal(t *testing.T, tt *ui.Tester, rest []uiNode, p *uiProbe) {
 		BehindUnchanged: maps.Equal(uiModalBackground(rest), uiModalBackground(after))}
 }
 
-func uiModalBackground(nodes []uiNode) map[uint64][2]string {
-	visible := make(map[uint64][2]string)
+// uiModalBackground is the visible text behind a dialog. It counts text and
+// labels, not node IDs: a virtualized list rebuilds its rows with new IDs
+// when a frame repaints, and that is not a change a person can see.
+func uiModalBackground(nodes []uiNode) map[string]int {
+	visible := make(map[string]int)
 	for _, n := range nodes {
 		if !n.Overlay && uiShown(n) {
-			visible[n.ID] = [2]string{n.Text, n.Label}
+			visible[n.Text+"\x00"+n.Label]++
 		}
 	}
 	return visible

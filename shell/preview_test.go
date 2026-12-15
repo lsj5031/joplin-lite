@@ -144,3 +144,37 @@ func TestPreviewVirtualizedFirstScreenMatchesWholeDocument(t *testing.T) {
 		}
 	}
 }
+
+// A live palette change must make a new markdown view. The view is cached by
+// pdfRevision, so without a bump the old light-theme text stays dark on the
+// dark card.
+func TestPreviewThemeChangeInvalidatesMarkdownView(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.body = "# Hello"
+	app.dark = true
+	app.prepareMarkdownOptions()
+	before := app.pdfRevision
+	app.dark = false
+	app.prepareMarkdownOptions()
+	if app.pdfRevision == before {
+		t.Fatal("changing the palette did not invalidate the markdown view")
+	}
+}
+
+// The settings dialog changes a.dark after workspace.view applied the old
+// palette. The first dark frame must build the Markdown theme from the dark
+// tokens, not cache light ink on the dark card.
+func TestPreviewThemeUsesTheNewPaletteWhenDarkChangesMidFrame(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	app.body = "# Hello"
+	app.dark = false
+	app.prepareMarkdownOptions()
+	app.dark = true
+	app.prepareMarkdownOptions()
+	if !darkPalette {
+		t.Fatal("prepareMarkdownOptions did not apply the dark palette")
+	}
+	if app.mdTheme.Text != inkNavy {
+		t.Fatalf("markdown text = %v, want the dark ink %v", app.mdTheme.Text, inkNavy)
+	}
+}

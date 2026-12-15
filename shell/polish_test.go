@@ -449,7 +449,7 @@ func TestClipperNoteDoesNotRepeatTheTokenRule(t *testing.T) {
 	tt.Advance(240 * time.Millisecond)
 	tt.Frame()
 	for _, text := range tt.Texts() {
-		if strings.Contains(text, "signs out any old token") {
+		if strings.Contains(text, "saving stops the old token") {
 			t.Fatalf("the clipper helper still carries the rule: %q", text)
 		}
 	}
@@ -457,7 +457,7 @@ func TestClipperNoteDoesNotRepeatTheTokenRule(t *testing.T) {
 	if !ok {
 		t.Fatalf("Regenerate is missing; texts = %q", tt.Texts())
 	}
-	if !strings.Contains(regen.Description, "signs out any old token") {
+	if !strings.Contains(regen.Description, "saving stops the old token") {
 		t.Fatalf("Regenerate does not say what saving does: %q", regen.Description)
 	}
 }

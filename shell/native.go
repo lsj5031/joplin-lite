@@ -346,6 +346,12 @@ type nativeApp struct {
 	// sampleRemoval is what that confirmation will delete, worked out when it
 	// opens so the message can name the counts.
 	sampleRemoval *sampleRemovalPlan
+	// removeSampleItem is the File menu item, kept so its enabled state can
+	// follow the sample notebook through the session.
+	removeSampleItem *mygo.MenuItem
+	// syncNowItem is disabled while the sync target is off, and follows a
+	// target chosen in Settings.
+	syncNowItem *mygo.MenuItem
 	// tour is the Quick tour: its dialog and the step it shows.
 	tourOpen bool
 	tourStep int
@@ -2571,6 +2577,10 @@ func (a *nativeApp) submitSettings() {
 	a.settingsDropboxDraft = nil
 	a.settingsOpen = false
 	a.settingsErr = ""
+	a.target, a.targetSet = a.settings.Target, true
+	if a.syncNowItem != nil {
+		a.syncNowItem.SetEnabled(a.settings.Target != targetOff)
+	}
 	// Even when the new target is off, one poll refreshes rows after the
 	// engine's last pass has stopped.
 	a.syncWatch = true
@@ -2751,7 +2761,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 								c.Services().WriteClipboard(a.settings.APIToken)
 								a.settingsCopied = true
 							}
-							if actionButton(c, "Regenerate").Tooltip("Replace the token with a fresh one; saving signs out any old token").Clicked() {
+							if actionButton(c, "Regenerate").Tooltip("Replace the token with a fresh one; saving stops the old token").Clicked() {
 								if token, err := randomToken(); err == nil {
 									a.settings.APIToken = token
 									a.settingsCopied = false
@@ -3415,6 +3425,10 @@ func paragraphCuts(doc *parser.Document, src string, block, limit int) []int {
 // the current note body and palette without allocating a new Theme or
 // re-formatting unchanged Markdown on every frame.
 func (a *nativeApp) prepareMarkdownOptions() string {
+	// The settings dialog can change a.dark in the middle of a frame, after
+	// workspace.view applied the old palette. Apply it here too, before the
+	// Markdown theme is built, or the first dark frame caches light ink.
+	applyPalette(a.dark)
 	if a.mdThemeBodySize != sizeBody || a.mdThemeDark != a.dark {
 		codeColors := editor.DefaultTheme(designTheme())
 		// The default comment grey is 4.05:1 on the light code block; the
@@ -3472,6 +3486,9 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 		}
 		a.mdThemeDark = a.dark
 		a.mdThemeBodySize = sizeBody
+		// markdown.View caches by this key. A palette change must make a
+		// new view, or the old light-theme text stays dark on the dark card.
+		a.pdfRevision++
 	}
 	if !a.previewReady || a.previewRaw != a.body {
 		a.previewRaw = a.body
@@ -3749,6 +3766,16 @@ func (a *nativeApp) appMenu() *mygo.Menu {
 		})
 	}
 
+	removeSample := &mygo.MenuItem{Label: "Remove Sample Notebook…", Click: do(a.openRemoveSample)}
+	if !a.sampleRemovalAvailable() {
+		removeSample.Disabled = true
+	}
+	a.removeSampleItem = removeSample
+	syncNow := &mygo.MenuItem{Label: "Sync Now", Accelerator: "CmdOrCtrl+R", Click: do(a.syncNow)}
+	if a.target == targetOff {
+		syncNow.Disabled = true
+	}
+	a.syncNowItem = syncNow
 	fileItems := []*mygo.MenuItem{
 		{Label: "New Note", Accelerator: "CmdOrCtrl+N", Click: do(a.newNote)},
 		{Label: "New Notebook…", Accelerator: "CmdOrCtrl+Shift+N", Click: do(a.openNewNotebook)},
@@ -3760,9 +3787,9 @@ func (a *nativeApp) appMenu() *mygo.Menu {
 		{Label: "Export All Notes (JEX)…", Accelerator: "CmdOrCtrl+Shift+E", Click: do(a.exportAll)},
 		{Label: "Import JEX Archive…", Click: do(a.chooseImportArchive)},
 		{Label: "Import Markdown Folder…", Click: do(a.importMarkdownFolder)},
-		{Label: "Remove Sample Notebook…", Click: do(a.openRemoveSample)},
+		removeSample,
 		mygo.Separator(),
-		{Label: "Sync Now", Accelerator: "CmdOrCtrl+R", Click: do(a.syncNow)},
+		syncNow,
 		mygo.Separator(),
 	}
 	if runtime.GOOS != "darwin" {
@@ -3820,9 +3847,13 @@ func (a *nativeApp) appMenu() *mygo.Menu {
 
 // dockMenu builds the macOS Dock icon menu.
 func (a *nativeApp) dockMenu() *mygo.Menu {
+	syncNow := &mygo.MenuItem{Label: "Sync Now", Click: a.menuAction(a.syncNow)}
+	if a.target == targetOff {
+		syncNow.Disabled = true
+	}
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "New Note", Click: a.menuAction(a.newNote)},
-		{Label: "Sync Now", Click: a.menuAction(a.syncNow)},
+		syncNow,
 	})
 }
 
