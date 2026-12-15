@@ -251,3 +251,23 @@ func TestUIFocusRingRule(t *testing.T) {
 		t.Fatalf("expected four focus-ring findings, got %+v", res.Findings)
 	}
 }
+
+// TestUICopyPluralRuleFires proves the plural rule fails on a count
+// placeholder or a plural after one, and passes clean copy.
+func TestUICopyPluralRuleFires(t *testing.T) {
+	tree := uiTree{View: "synthetic", Size: "1280x800", Theme: "light", Width: 1280, Height: 800, Nodes: []uiNode{
+		{ID: 1, Role: "text", Text: "This deletes the notebook and 10 note(s) on this device.", X: 10, Y: 10, W: 300, H: 20},
+		{ID: 2, Role: "text", Text: "Conflict: 16 words (1 lines) · Original: 7 words (1 lines)", X: 10, Y: 40, W: 300, H: 20},
+		{ID: 3, Role: "text", Text: "This deletes the notebook and its 1 note on this device.", X: 10, Y: 70, W: 300, H: 20},
+	}}
+	var res uiRuleResult
+	copyPlural(&res, tree)
+	if len(res.Findings) != 2 {
+		t.Fatalf("expected two copy/plural findings, got %+v", res.Findings)
+	}
+	for _, f := range res.Findings {
+		if f.Rule != "copy/plural" {
+			t.Errorf("rule = %q, want copy/plural", f.Rule)
+		}
+	}
+}

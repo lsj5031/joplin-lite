@@ -405,6 +405,7 @@ var uiRules = []uiRule{
 	{"feedback/action-ack", "W", "nothing changes"},
 
 	{"copy/sentence-case", "W", "Title Case or ALL CAPS"},
+	{"copy/plural", "E", "a placeholder or plural after one"},
 	{"copy/verb-consistent", "E", "two verbs for one action"},
 	{"copy/no-truncated-button", "E", "a button label is cut"},
 	{"copy/jargon", "I", "a developer word appears"},

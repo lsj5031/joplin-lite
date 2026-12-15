@@ -954,3 +954,92 @@ defect found in the sweep.
   `Disabled` state (including inherited `Disabled(true)`), not only its static
   accessibility flag. The `state/busy` probe counts keyed disabled controls,
   so the disabled sync trigger is visible to the probe.
+
+---
+
+## Round 2 screen-by-screen review (2026-12-15)
+
+### Method and capture corpus
+
+The running macOS app was reviewed screen by screen and state by state at
+1280×754 logical (2×, 2560×1508 px) and at about the minimum window width
+(900 logical, 1800 px wide) in light and dark themes. States covered the
+welcome and quick tour, workspace and rail, note list (default, many, long
+titles, empty, search, scoped, bulk selection, hover), editor (empty, short,
+long, scrolled, Markdown source, preview, image and attachment fences, PDF,
+focused title and body), palette (default, filtered, no match, long list),
+find bar, history (unselected and selected), settings (top, scrolled, bottom,
+every sync target, picker open, error, long URLs), shortcuts, sync states
+(busy, synced, auth error, offline, details), save error, all menus and
+confirmation dialogs, and native context menus.
+
+Final proofs are in `tmp/review/r2/{2x,narrow}/{light,dark}/`: 80 states × 4
+combinations = 320 PNGs. Page states came from the in-app capture harness
+(`CapturePage`) and the interactive states (hover, editor focus, scroll,
+open picker, context menus) were driven with real pointer and keyboard input.
+Native `NSMenu` context menus were captured with OS `screencapture`, because
+a page capture cannot see the OS menu window.
+
+### Defects found and fixed
+
+14 defects in 5 groups; all are fixed in the commits below.
+
+| Group | Count | Screen / state | What was wrong | Why it matters | Fix |
+|---|---|---|---|---|---|
+| Layout and layering | 4 | Narrow workspace with drawer and open dialog | Notebook drawer painted above settings, history and confirmation dialogs | A dialog could be hidden behind the drawer while still taking input | Drawer overlay ordered before dialogs in `shell/workspace.go` |
+| | | Settings, narrow and 2× (all targets) | Long form clipped fields at the card edge with no cue that it scrolls | Hidden sync fields looked missing | Wrapped field scroll plus bottom fade shown only while content continues below (`shell/native.go`) |
+| | | Shortcuts, narrow | Bottom of the shortcut list clipped with no cue | Users could not tell more shortcuts exist | Wrapped scroll plus bottom fade (`shell/shortcuts.go`) |
+| | | Editor PDF preview | Page controls detached at the top of the window, away from the PDF block | The control read as belonging to the preview pane, not the PDF | PDF block rendered as a fence with its own title and page controls (`shell/attachment_preview.go`, `shell/preview.go`, `shell/preview_source.go`, `shell/native.go`) |
+| Alignment and chrome | 2 | Saved-searches menu | Header and hint text cramped and misaligned with menu rows | Menu looked broken and the hint was hard to parse | Row padding matched to the menu rows (`shell/searches.go`) |
+| | | Sync details dialog | Close button stretched across the dialog width | Destructive-looking primary action for a simple dismiss | Close placed in an end-justified row (`shell/workspace.go`) |
+| Typography | 1 | Note history, selected snapshot | Preview body used the mono face | Long prose read like code and was slower to scan | Sans `sizeUI` at `gridLineHeight(sizeUI)` (`shell/history.go`) |
+| Copy and plurals | 4 | Delete notebook confirmation | `note(s)` placeholder | Uncounted placeholder reads as unfinished copy | `1 note` / `N notes` via plural helper (`shell/native.go`) |
+| | | Conflict resolve dialog | `1 lines` | Wrong singular looked careless | `1 line` / `N lines` (`shell/native.go`, `shell/native_test.go`) |
+| | | Import, export, backup results | `Imported 1 notes into 1 notebooks` | Same plural error on every one-item result | Count helper used for notes, notebooks and counts (`service/mdimport.go`, `shell/backup.go`) |
+| | | Quick tour steps | Text named left, middle and right columns that do not exist at narrow width | Instructions described a layout the reader did not have | Layout-agnostic wording (`shell/onboarding.go`) |
+| Markdown and search rendering | 3 | Search results list | Snippets leaked raw Markdown markers and cut words mid-word | Results were hard to read and looked corrupted | Markdown stripped in `noteSnippet` and partial edges trimmed on a token boundary (`internal/store/summaries.go`, `internal/store/search_test.go`) |
+| | | Note history snapshot list | Preview line leaked `##` headings and link syntax, including on later lines | List rows showed source instead of content | `historyPreview` renders Markdown to plain words (`shell/history.go`, `shell/history_test.go`) |
+| | | Find bar in preview | Active match was not highlighted | Find could not show which match was current | Active match marked and drawn with the theme `Mark` colour (`shell/preview.go`, `shell/native.go`) |
+
+### Deliberate design decisions (exceptions)
+
+Round 1 exceptions still hold: flat rail without shadow, list and editor as
+cards, flat buttons, immediate row selection, compound field rings, and the
+MyGO 0.5 disabled dim.
+
+New notes for this round:
+
+- **Settings has no tabs by design.** It is one scroll form of grouped cards.
+  All groups and all seven sync targets were captured scrolled to the bottom
+  and with the picker open; the fade plus scroll is the accepted cue.
+- **Quick tour is a compact four-step dialog**, not a spotlight overlay over
+  the workspace. Step text now describes controls, not fixed columns.
+- **Native context menus and OS popup menus** are OS-drawn `NSMenu` windows.
+  They are reviewed in OS `screencapture` proofs; the page capture cannot see
+  them.
+- **Palette command titles** use the existing menu title-case convention.
+
+### Checks added
+
+- **`copy/plural` (E)** in `shell/uicheck_types.go` and
+  `shell/uicheck_rules_fi.go`: flags `(s)` placeholders and `1 notes`, `1
+  lines`, `1 words`, `1 files`, `1 items`, `1 days`, `1 attachments`, `1
+  notebooks` or `1 tags`. Synthetic firing test
+  `TestUICopyPluralRuleFires` in `shell/uicheck_rules_test.go`. The rule
+  caught the Markdown import plural defect, which was fixed.
+- **Unit tests**:
+  `TestSearchSnippetCleansMarkdownAndCutWords` in
+  `internal/store/search_test.go` and `TestHistoryPreviewStripsMarkdown` in
+  `shell/history_test.go`; PDF preview source and conflict singular tests
+  updated.
+
+### Verification
+
+- Root tests `GOTOOLCHAIN=go1.27.3 go test ./...`: exit 0.
+- Shell tests `cd shell && CGO_ENABLED=0 GOTOOLCHAIN=go1.27.3 go test ./...`:
+  exit 0.
+- `bash shell/build.sh` and `bash shell/bundle.sh`: exit 0.
+- Full UI check `GOTOOLCHAIN=go1.27.3 bash shell/uicheck.sh`: exit 0,
+  `uicheck: E=0 W=0 I=0 unmeasured=0 trees=156`.
+- All 80 states were recaptured at both widths and themes (320 PNGs) after
+  the fixes; the proofs listed above show the fixed states.

@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"runtime"
 	"strings"
 )
@@ -565,6 +566,37 @@ func copySentenceCase(res *uiRuleResult, t uiTree) {
 	capW.flush()
 }
 
+var (
+	uiPluralPlaceholder = regexp.MustCompile(`\(s\)|\(es\)`)
+	uiOnePlural         = regexp.MustCompile(`\b1 (notes|lines|words|files|items|days|attachments|notebooks|tags)\b`)
+)
+
+// copyPlural: counts are spelled out, never left as "note(s)", and a count of
+// one takes the singular word. It scans every visible string, because a
+// confirmation's message is copy even though it is not a button label.
+func copyPlural(res *uiRuleResult, t uiTree) {
+	var capW = newCapWriter(res, t, "copy/plural")
+	for _, n := range t.Nodes {
+		if !uiShown(n) {
+			continue
+		}
+		text := strings.TrimSpace(n.Text)
+		if text == "" {
+			text = strings.TrimSpace(n.Label)
+		}
+		if text == "" {
+			continue
+		}
+		if loc := uiPluralPlaceholder.FindString(text); loc != "" {
+			capW.add(uiName(n), fmt.Sprintf("%q leaves %q to the user", text, loc), "write the count and noun")
+		}
+		if loc := uiOnePlural.FindString(text); loc != "" {
+			capW.add(uiName(n), fmt.Sprintf("%q has %q", text, loc), "use the singular after one")
+		}
+	}
+	capW.flush()
+}
+
 // copyNoTruncatedButton: buttons size to their label, never ellipsise.
 func copyNoTruncatedButton(res *uiRuleResult, t uiTree) {
 	var capW = newCapWriter(res, t, "copy/no-truncated-button")
@@ -671,6 +703,7 @@ func runUIRulesFI(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		layoutEdge(res, t)
 		layoutEmptyState(res, t, kids)
 		copySentenceCase(res, t)
+		copyPlural(res, t)
 		copyNoTruncatedButton(res, t)
 		copyJargon(res, t)
 		copyKeyHint(res, t)
