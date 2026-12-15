@@ -794,12 +794,12 @@ func metaPillTone(c *ui.Context, key string, icon *ui.SVG, text, label, tip stri
 	return btn
 }
 
-// metaPillText is the non-interactive pill of the editor meta bar: the
-// timestamp and word count share the same pill geometry and fill, but take no
-// hover or click.
+// metaPillText is the non-interactive metadata of the editor meta bar: the
+// timestamp and word count keep the bar's height, padding and vertical rhythm
+// so they line up with the pills, but paint no fill or border and take no
+// hover or click, so they read as metadata rather than another button.
 func metaPillText(c *ui.Context, key, text string) ui.Element {
 	row := metaPillFrame(ui.Row(c.Key(key)))
-	row.Background(paperSunken)
 	row.Children(func() {
 		ui.Text(c, text).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).
 			TextColor(inkSoft).SingleLine().Shrink(0)
@@ -897,7 +897,7 @@ func chosenPill(row ui.Element, chosen, strong, hovered, pressed bool) ui.Elemen
 func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ...string) bool {
 	parts := ui.SegmentedBase(c.Key("seg-track:"+groupLabel), selected, len(labels))
 	track := parts.Track.FillWidth().Wrap().AlignItems(ui.Stretch).
-		Padding(space1).Gap(space1).Radius(radiusControl+2).
+		Padding(space1).Gap(space1).Radius(radiusControl + 2).
 		Background(paperSunken).Label(groupLabel)
 	track.Children(func() {
 		for i, text := range labels {

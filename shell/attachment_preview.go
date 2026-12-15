@@ -130,8 +130,13 @@ func (a *nativeApp) previewAttachment(id string) attachmentPreview {
 	if attachmentMarkdownExtensions[ext] {
 		preview.kind = attachmentMarkdown
 	}
-	if preview.kind == attachmentText && editor.LanguageNamed(ext) != nil {
+	if preview.kind == attachmentText {
 		preview.lang = ext
+		if editor.LanguageNamed(ext) == nil {
+			// Plain text has no syntax name of its own; give the block's
+			// header a label so it does not sit empty beside Copy.
+			preview.lang = "text"
+		}
 	}
 	return preview
 }

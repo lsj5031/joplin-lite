@@ -520,7 +520,7 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 	box := ui.Box(c.Key("search-field")).Height(34).Grow(2).MinWidth(180).MaxWidth(420).
 		MarginLeft(1).MarginRight(1).Background(fill).
 		Material(glass.Glass{Style: glass.Regular, Tint: fill}).Radius(12).
-		Border(1, fieldEdge).FocusRingWithin(true)
+		FocusRingWithin(true)
 	box.Children(func() {
 		ui.Row(c).Fill().AlignItems(ui.Center).Gap(space2).Padding(0, space3).Children(func() {
 			iconOnCap(c, iconSearch, 14, sizeUI, navyText)
@@ -636,6 +636,13 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 			})
 		})
 	})
+	// A focused field keeps a visible edge whether focus came from a click or
+	// the shortcut, where the caret alone is easy to miss on the glass fill.
+	edge := fieldEdge
+	if focused {
+		edge = routeBlue
+	}
+	box.Border(1, edge)
 }
 
 // sidebarFooter is the quiet status line tucked at the bottom of the left note
@@ -1340,7 +1347,12 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 			return
 		}
 		if flag == "#" {
-			ui.Text(c, "#").FontSize(sizeSmall).TextColor(inkSoft)
+			// The # shares the icon column of All notes and Conflicts, so
+			// every non-tree rail label starts on one left edge.
+			slot := ui.Row(c.Key("rail-flag")).Width(13).Shrink(0).AlignItems(ui.Center).Justify(ui.Center)
+			slot.Children(func() {
+				ui.Text(c, "#").FontSize(sizeSmall).TextColor(inkSoft)
+			})
 		}
 		name := ui.Text(c, text).FontSize(sizeUI).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 		if chosen && a.railFocus {
@@ -1946,7 +1958,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		// from the open note's pill. It grows into place instead of snapping.
 		rail := row.AnimateTo("bulk-rail", boolF(bulk), ui.Snappy)
 		railBar := ui.Box(c.Key("bulk-rail:" + n.ID)).
-			Absolute().Left(space1).Top((rowHeight-16)/2).Width(3).Height(16 * rail).Radius(1.5)
+			Absolute().Left(space1).Top((rowHeight - 16) / 2).Width(3).Height(16 * rail).Radius(1.5)
 		if rail > 0.01 {
 			railBar.Background(violet)
 		}
@@ -2388,11 +2400,13 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 
 	if a.note.IsConflict != 0 {
 		ui.Row(c).Padding(4, pad, 4, pad).Wrap().Gap(space2).AlignItems(ui.Center).Children(func() {
-			// The chip and both actions share one height and horizontal padding so
-			// the status reads as part of the row rather than a smaller control.
-			chip := ui.Row(c).Gap(space1).AlignItems(ui.Center).Radius(radiusControl).
-				Border(1, signalRed).Padding(space1, space2).MinHeight(28).Shrink(0)
-			chip.Children(func() {
+			// The status is a plain label on the title spine, not an outlined
+			// control beside the two action buttons. It keeps their height so
+			// the row stays level.
+			status := ui.Row(c.Key("conflict-status")).Gap(metaPillGap).AlignItems(ui.Center).
+				MinHeight(metaPillHeight).Shrink(0)
+			status.Children(func() {
+				iconOnCap(c, iconAlert, metaPillIcon, sizeSmall, signalRed)
 				ui.Text(c, "Conflict").FontSize(sizeMonoSm).Bold().TextColor(signalRed)
 			})
 			resolve := actionButton(c, "Resolve conflict").

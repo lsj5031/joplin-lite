@@ -372,7 +372,9 @@ var uiRules = []uiRule{
 	{"align/trailing", "E", "1px or more spread"},
 	{"align/heading-body", "W", "any difference"},
 	{"align/note-list-inset", "E", "search field, header controls, list rows/pills or footer off the shared inset; shortcut badge outside the field"},
-	{"align/editor-meta-bar", "E", "meta bar off the title start, a pill off the shared recipe, or bare text outside a pill"},
+	{"align/editor-meta-bar", "E", "meta bar off the title start, a pill off the shared recipe, bare text outside a pill, or metadata painted as a control pill"},
+	{"align/conflict-status", "E", "the conflict status painted as a control, or off the title spine"},
+	{"align/rail-labels", "E", "All notes, Conflicts and tag labels off one icon-column edge"},
 
 	{"type/token-size", "E", "an ad-hoc size"},
 	{"type/min-size", "E", "under 11"},

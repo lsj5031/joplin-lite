@@ -128,6 +128,8 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 			{ID: 42, Parent: 40, Text: "Note A", X: 820, Y: 210, W: 80, H: 15},
 			{ID: 43, Parent: 40, Key: "palette:b", X: 800, Y: 240, W: 480, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6, Clickable: true},
 			{ID: 44, Parent: 40, Text: "Note B", X: 820, Y: 250, W: 80, H: 15},
+
+			{ID: 45, Parent: 20, Key: "hdr-meta", X: 980, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6},
 		},
 	}
 	run := func(tree uiTree, rule func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)) []uiFinding {
@@ -158,6 +160,7 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 		{"note-list inset drift", ruleNoteListInset, func(ns []uiNode) { ns[5].Pad[3] = 8 }},
 		{"meta pill height", ruleEditorMetaBar, func(ns []uiNode) { ns[10].H = 26 }},
 		{"meta bar left", ruleEditorMetaBar, func(ns []uiNode) { ns[10].X = 540 }},
+		{"meta metadata painted as pill", ruleEditorMetaBar, func(ns []uiNode) { ns[len(ns)-1].Background = "#E9EEE3" }},
 		{"menu row pad", ruleMenuSpacing, func(ns []uiNode) { ns[20].Pad = [4]float32{4, 12, 4, 12} }},
 		{"menu panel gap", ruleMenuSpacing, func(ns []uiNode) { ns[16].GapY = 0 }},
 		{"palette row height", ruleMenuSpacing, func(ns []uiNode) { ns[25].H = 30 }},
@@ -200,6 +203,57 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 	badSep.Nodes[4].Y = 278
 	if got := run(badSep, ruleMenuSpacing); len(got) == 0 {
 		t.Errorf("space/menu-spacing did not fail on a drawn menu separator with cramped air")
+	}
+}
+
+// TestUIStatusAndRailLabelRulesFireOnDrift proves the conflict status stays a
+// plain label on the title spine and the top-level rail labels share one
+// icon-column edge.
+func TestUIStatusAndRailLabelRulesFireOnDrift(t *testing.T) {
+	run := func(tree uiTree, rule func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)) []uiFinding {
+		var res uiRuleResult
+		rule(&res, tree, uiIndex(tree.Nodes), uiKids(tree.Nodes))
+		return res.Findings
+	}
+	status := uiTree{View: "synthetic-status", Nodes: []uiNode{
+		{ID: 1, Key: "title-field", X: 48, Y: 61, W: 400, H: 32},
+		{ID: 2, Key: "conflict-status", X: 48, Y: 100, W: 80, H: 28, GapX: 4, Radius: 6},
+		{ID: 3, Parent: 2, Text: "Conflict", X: 72, Y: 106, W: 50, H: 15},
+		{ID: 4, Key: "resolve", X: 136, Y: 100, W: 100, H: 28, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Clickable: true},
+	}}
+	if got := run(status, ruleConflictStatus); len(got) != 0 {
+		t.Fatalf("align/conflict-status should pass a plain label, got %+v", got)
+	}
+	for name, edit := range map[string]func([]uiNode){
+		"outlined chip": func(ns []uiNode) { ns[1].Border = [4]float32{1, 1, 1, 1} },
+		"filled chip":   func(ns []uiNode) { ns[1].Background = "#E9EEE3" },
+		"clickable":     func(ns []uiNode) { ns[1].Clickable = true },
+		"left drift":    func(ns []uiNode) { ns[1].X = 56 },
+	} {
+		nodes := append([]uiNode(nil), status.Nodes...)
+		edit(nodes)
+		tree := status
+		tree.Nodes = nodes
+		if got := run(tree, ruleConflictStatus); len(got) == 0 {
+			t.Errorf("align/conflict-status did not fail on %s", name)
+		}
+	}
+	rail := uiTree{View: "synthetic-rail", Nodes: []uiNode{
+		{ID: 1, Key: "rail:all", X: 17, Y: 128, W: 242, H: 32, GapX: 8},
+		{ID: 2, Parent: 1, Text: "All notes", X: 95, Y: 136, W: 60, H: 15},
+		{ID: 3, Key: "rail:tag:t1", X: 17, Y: 405, W: 242, H: 32, GapX: 8},
+		{ID: 4, Parent: 3, Key: "rail-flag", X: 25, Y: 405, W: 13, H: 32},
+		{ID: 5, Parent: 4, Text: "#", X: 28, Y: 413, W: 6, H: 15},
+		{ID: 6, Parent: 3, Text: "field-notes", X: 95, Y: 413, W: 70, H: 15},
+	}}
+	if got := run(rail, ruleRailLabels); len(got) != 0 {
+		t.Fatalf("align/rail-labels should pass aligned rows, got %+v", got)
+	}
+	bad := rail
+	bad.Nodes = append([]uiNode(nil), rail.Nodes...)
+	bad.Nodes[5].X = 84
+	if got := run(bad, ruleRailLabels); len(got) == 0 {
+		t.Errorf("align/rail-labels did not fail on a tag label off the icon column")
 	}
 }
 

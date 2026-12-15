@@ -52,6 +52,8 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		rulePaneInner(res, t, idx, kids)
 		ruleNoteListInset(res, t, idx, kids)
 		ruleEditorMetaBar(res, t, idx, kids)
+		ruleConflictStatus(res, t, idx, kids)
+		ruleRailLabels(res, t, idx, kids)
 		ruleMenuSpacing(res, t, idx, kids)
 		ruleRowHeight(res, t, idx, kids)
 		ruleControlHeight(res, t, idx, kids)
@@ -435,9 +437,11 @@ func ruleNoteListInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map
 
 // align/editor-meta-bar: the editor meta bar starts on the title/body spine and
 // every item in it (the notebook, tags, todo, timestamp, Edit/Preview and the
-// actions trigger) is the same 28 DIP flat pill from metaPill. A bare text or
-// control outside a pill, or a pill with another height, radius or inset,
-// fails.
+// actions trigger) shares the 28 DIP geometry of metaPill. Interactive pills
+// paint a flat fill; the non-interactive metadata (hdr-meta) keeps the
+// geometry but paints no fill or border and is not clickable, so it reads as
+// metadata rather than a button. A bare text or control outside a pill, or a
+// pill with another height, radius or inset, fails.
 func ruleEditorMetaBar(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	bar, ok := uiKeyNode(t, "editor-meta-bar")
@@ -510,11 +514,23 @@ func ruleEditorMetaBar(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map
 			!uiNear(n.Pad[1], metaPillPadX, 0.5) || !uiNear(n.Pad[3], metaPillPadX, 0.5) {
 			bad = append(bad, fmt.Sprintf("pad [%s %s %s %s]", uiFmt(n.Pad[0]), uiFmt(n.Pad[1]), uiFmt(n.Pad[2]), uiFmt(n.Pad[3])))
 		}
-		if n.Border[0] != 0 || n.Border[1] != 0 || n.Border[2] != 0 || n.Border[3] != 0 {
-			bad = append(bad, "border")
-		}
-		if n.Background == "" {
-			bad = append(bad, "no pill fill")
+		if k == "hdr-meta" {
+			if n.Clickable {
+				bad = append(bad, "clickable metadata")
+			}
+			if n.Background != "" {
+				bad = append(bad, "metadata painted as a control pill")
+			}
+			if n.Border[0] != 0 || n.Border[1] != 0 || n.Border[2] != 0 || n.Border[3] != 0 {
+				bad = append(bad, "border")
+			}
+		} else {
+			if n.Border[0] != 0 || n.Border[1] != 0 || n.Border[2] != 0 || n.Border[3] != 0 {
+				bad = append(bad, "border")
+			}
+			if n.Background == "" {
+				bad = append(bad, "no pill fill")
+			}
 		}
 		if !uiNear(n.GapX, metaPillGap, 0.5) {
 			bad = append(bad, "gap "+uiFmt(n.GapX))
@@ -544,6 +560,102 @@ func ruleEditorMetaBar(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map
 		}
 		if !inside {
 			uiFail(res, t, "align/editor-meta-bar", uiName(t.Nodes[di]), "bare text outside a pill", "one of the shared meta pills", &c)
+		}
+	}
+}
+
+// align/conflict-status: the conflict status is a label on the title spine,
+// not a third outlined control beside Resolve conflict and View original. It
+// keeps the 28 DIP height of the actions but paints no border or fill and
+// takes no click.
+func ruleConflictStatus(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	status, ok := uiKeyNode(t, "conflict-status")
+	if !ok || !uiShown(status) {
+		return
+	}
+	var c uiCapCount
+	var bad []string
+	if status.Clickable {
+		bad = append(bad, "clickable")
+	}
+	if status.Border[0] != 0 || status.Border[1] != 0 || status.Border[2] != 0 || status.Border[3] != 0 {
+		bad = append(bad, "border")
+	}
+	if status.Background != "" {
+		bad = append(bad, "fill")
+	}
+	if !uiNear(status.H, metaPillHeight, 0.5) {
+		bad = append(bad, "height "+uiFmt(status.H))
+	}
+	if title, tok := uiKeyNode(t, "title-field"); tok && !uiNear(status.X, title.X, 0.5) {
+		bad = append(bad, fmt.Sprintf("left %s, title left %s", uiFmt(status.X), uiFmt(title.X)))
+	}
+	if len(bad) > 0 {
+		uiFail(res, t, "align/conflict-status", "conflict-status", strings.Join(bad, ", "),
+			"a plain status label on the title spine", &c)
+	}
+}
+
+// align/rail-labels: the top-level rail rows (All notes, Conflicts) and tag
+// rows put their labels on one icon-column edge. The tag # flag takes the same
+// slot width as an icon instead of shifting its label left; notebook tree rows
+// keep their own arrow-gutter indent.
+func ruleRailLabels(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	type railLabel struct {
+		name string
+		x    float32
+	}
+	var labels []railLabel
+	for _, n := range t.Nodes {
+		if !uiShown(n) || n.Key == "" {
+			continue
+		}
+		if n.Key != "rail:all" && n.Key != "rail:conflicts" && !strings.HasPrefix(n.Key, "rail:tag:") {
+			continue
+		}
+		left, found := float32(0), false
+		for _, di := range uiSubtree(t.Nodes, kids, n.ID) {
+			d := t.Nodes[di]
+			if d.ID == n.ID || !uiShown(d) || !uiText(d) {
+				continue
+			}
+			inFlag := false
+			cur := d
+			for steps := 0; steps < 64; steps++ {
+				if cur.Key == "rail-flag" {
+					inFlag = true
+					break
+				}
+				if cur.ID == n.ID || cur.Parent == 0 || cur.Parent == cur.ID {
+					break
+				}
+				pi, ok := idx[cur.Parent]
+				if !ok {
+					break
+				}
+				cur = t.Nodes[pi]
+			}
+			if inFlag {
+				continue
+			}
+			if !found || d.X < left {
+				left, found = d.X, true
+			}
+		}
+		if found {
+			labels = append(labels, railLabel{name: uiName(n), x: left})
+		}
+	}
+	if len(labels) < 2 {
+		return
+	}
+	base := labels[0].x
+	for _, l := range labels[1:] {
+		if math.Abs(float64(l.x-base)) > 0.5 {
+			uiFail(res, t, "align/rail-labels", l.name,
+				fmt.Sprintf("label left %s, first row %s", uiFmt(l.x), uiFmt(base)),
+				"one icon-column edge", &c)
 		}
 	}
 }
