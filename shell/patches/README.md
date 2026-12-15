@@ -3,8 +3,9 @@
 The shell pins MyGO v0.11.1 and replaces it with `tmp/mygo-patched`.
 `bash shell/prepare-mygo.sh` copies that release from the verified Go module
 cache and applies `mygo-list-estimate.patch`, `mygo-tooltip-modal.patch`,
-`mygo-linked-images.patch`, `mygo-link-underline.patch` and
-`mygo-outline-prefix-item.patch`.
+`mygo-linked-images.patch`, `mygo-link-underline.patch`,
+`mygo-outline-prefix-item.patch`, `mygo-uicheck-debug.patch` and
+`mygo-token-scale.patch`.
 `shell/build.sh` runs this step before building.
 
 The directory is a derived copy, not a checkout: do not edit it, and do not
@@ -72,6 +73,15 @@ Adds `markdown.Theme.LinkUnderline`, which draws a link's text with a 1px rule i
 the link color. v0.11.1 can color a link but not underline it, so a URL in a note
 body read as plain text on the warm paper. The field is off by default; the shell
 sets it in `prepareMarkdownOptions`.
+
+### `mygo-token-scale.patch`
+
+Puts the default widgets and Markdown view on the shell's 4px spacing and type
+scale. Buttons, text inputs, selects and Markdown padding and gaps use whole
+spacing tokens instead of 6/10/14px or em fractions; code labels and Copy buttons
+use the window theme's UI type size instead of 0.8em; and `ui.Theme.BorderHover`
+keeps the hovered input outline as a palette token instead of blending Text into
+Border inline.
 
 ## Upstreamed in v0.9.1
 

@@ -366,14 +366,11 @@ func actionButton(c *ui.Context, label string) ui.Element {
 	return ui.Button(c, label).Transition(motionPress)
 }
 
-// Match the height of bordered dialog actions. MyGO adds a one-pixel border
-// on every side of a primary button when its window goes inactive.
+// dialogPrimary is the primary action of a dialog. MyGO gives the primary
+// button the same spacing and 1px border as a bordered action button, in the
+// active and inactive window, so both keep one height and padding.
 func dialogPrimary(c *ui.Context, label string, theme func() *ui.Theme) ui.Element {
-	button := underTheme(c, theme, func() ui.Element { return ui.PrimaryButton(c, label) }).Transition(motionPress)
-	if c.WindowActive() {
-		return button.Padding(7, 14)
-	}
-	return button.Padding(6, 13)
+	return underTheme(c, theme, func() ui.Element { return ui.PrimaryButton(c, label) }).Transition(motionPress)
 }
 
 // modal is the shared dialog frame. It gives every dialog the same entrance
@@ -816,7 +813,7 @@ func settingsFieldRow(c *ui.Context, field, actions func()) ui.Element {
 // input itself takes them from, so a value starts and ends the same distance
 // from the field's edges on every field of the page.
 func settingsFieldInset(t *ui.Theme) float32 {
-	return t.Space(2.5) + 1
+	return t.Space(3) + 1
 }
 
 // tokenInnerWidth is the room a value has inside one settings field: the row's

@@ -1,0 +1,318 @@
+diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/feedback.go b/ui/feedback.go
+--- a/ui/feedback.go	2026-12-15 18:16:43
++++ b/ui/feedback.go	2026-12-15 18:16:44
+@@ -75,7 +75,7 @@
+ 	if state > 1 {
+ 		box.Background(c.accent(t))
+ 	} else {
+-		box.Background(t.Background).Border(1, t.Border.Mix(t.Text, 0.25))
++		box.Background(t.Background).Border(1, t.borderHover())
+ 	}
+ 	box.DrawOver(func(p *Painter, r Rect) {
+ 		switch state {
+diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/form.go b/ui/form.go
+--- a/ui/form.go	2026-12-15 18:16:43
++++ b/ui/form.go	2026-12-15 18:16:44
+@@ -87,7 +87,7 @@
+ 		f = coreRow(c).Gap(t.Space(3)).AlignItems(Start)
+ 		f.baselines = true
+ 	} else {
+-		f = coreColumn(c).Gap(t.Space(1.5))
++		f = coreColumn(c).Gap(t.Space(2))
+ 	}
+ 	f.widget, f.field = "Field", fp
+ 	f.Children(func() {
+@@ -98,7 +98,7 @@
+ 		} else {
+ 			fp.label = coreText(c, label).FontWeight(500)
+ 		}
+-		fp.content = coreColumn(c).Gap(t.Space(1.5))
++		fp.content = coreColumn(c).Gap(t.Space(2))
+ 		if c.form != nil {
+ 			fp.content.Grow(1).MinWidth(0) // the rest of the row
+ 		}
+@@ -416,7 +416,7 @@
+ 	case in.Focused():
+ 		box.borderC = t.Accent
+ 	case box.Hovered():
+-		box.borderC = t.Border.Mix(t.Text, 0.25)
++		box.borderC = t.borderHover()
+ 	}
+ }
+ 
+diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/markdown/code.go b/ui/markdown/code.go
+--- a/ui/markdown/code.go	2026-12-15 18:16:43
++++ b/ui/markdown/code.go	2026-12-15 18:16:44
+@@ -99,9 +99,9 @@
+ 	box := ui.Column(c).Direction(ui.LeftToRight).Background(th.CodeBlockBackground).Border(1, th.CodeBlockBorder).Radius(th.CodeBlockRadius).AlignSelf(ui.Stretch).Clip()
+ 	box.Role(ui.RoleGroup).Label(codeLabel(b.Language))
+ 	return box.Children(func() {
+-		head := ui.Row(c).AlignItems(ui.Center).Padding(th.em(0.35), th.em(0.4), 0, th.em(th.CodeBlockPadding))
++		head := ui.Row(c).AlignItems(ui.Center).Padding(th.space(0.35), th.space(th.CodeBlockPadding))
+ 		head.Children(func() {
+-			ui.Text(c, b.Language).FontSize(th.em(0.8)).TextColor(th.Muted).Unselectable()
++			ui.Text(c, b.Language).FontSize(c.Theme().FontSize).TextColor(th.Muted).Unselectable()
+ 			ui.Spacer(c)
+ 			b.CopyButton(c)
+ 		})
+@@ -129,7 +129,7 @@
+ 	cs := st.codeState(b.Index)
+ 	copied := !cs.copiedAt.IsZero() && c.Now().Sub(cs.copiedAt) < 2*time.Second
+ 	tx := l10n.In(c.Locale())
+-	btn := ui.ButtonBase(c).Padding(th.em(0.2), th.em(0.45)).Radius(5).Gap(th.em(0.3)).Label(tx.CopyCode()).Disabled(b.Open)
++	btn := ui.ButtonBase(c).Padding(th.space(0.5), th.space(0.5)).Radius(5).Gap(th.space(0.3)).Label(tx.CopyCode()).Disabled(b.Open)
+ 	if btn.Hovered() && !b.Open {
+ 		btn.Background(th.Text.Alpha(0.08))
+ 	}
+@@ -138,9 +138,9 @@
+ 		if copied {
+ 			icon, label = checkIcon, tx.Copied()
+ 		}
+-		size := th.em(0.95)
++		size := th.space(0.95)
+ 		ui.Icon(c, icon).Size(size, size).TextColor(th.Muted)
+-		ui.Text(c, label).FontSize(th.em(0.8)).TextColor(th.Muted)
++		ui.Text(c, label).FontSize(c.Theme().FontSize).TextColor(th.Muted)
+ 	})
+ 	if btn.Clicked() {
+ 		c.WriteClipboard(b.Code())
+@@ -157,7 +157,7 @@
+ 	th := &st.th
+ 	cs := st.codeState(b.Index)
+ 	st.highlight(cs, b.Index)
+-	pad := th.em(th.CodeBlockPadding)
++	pad := th.space(th.CodeBlockPadding)
+ 	var outer ui.Element
+ 	if st.o.WrapCode {
+ 		outer = ui.Column(c)
+@@ -168,7 +168,7 @@
+ 	// indents with tabs of 4 columns on every system, as in editors.
+ 	outer.Direction(ui.LeftToRight).AlignSelf(ui.Stretch).Font(th.CodeFont).FontSize(th.em(th.CodeSize)).LineHeight(th.CodeLineHeight).TabSize(4)
+ 	return outer.Children(func() {
+-		col := ui.Column(c).Padding(th.em(0.25), pad, pad, pad)
++		col := ui.Column(c).Padding(pad)
+ 		if !st.o.WrapCode {
+ 			col.Shrink(0)
+ 		}
+diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/markdown/frontmatter.go b/ui/markdown/frontmatter.go
+--- a/ui/markdown/frontmatter.go	2026-12-15 18:16:43
++++ b/ui/markdown/frontmatter.go	2026-12-15 18:16:44
+@@ -35,7 +35,7 @@
+ 	box.Role(ui.RoleGroup).Label(tx.FrontMatter())
+ 	return box.Children(func() {
+ 		p := ui.CollapsibleBase(c, &st.fmOpen)
+-		tr := p.Trigger.AlignItems(ui.Center).Gap(th.em(0.4)).Padding(th.em(0.45), th.em(0.6), th.em(0.45), th.em(th.CodeBlockPadding)-th.em(0.2))
++		tr := p.Trigger.AlignItems(ui.Center).Gap(th.space(0.4)).Padding(th.space(0.45), th.space(0.6))
+ 		if tr.Hovered() {
+ 			tr.Background(c.Theme().SurfaceHover)
+ 		}
+@@ -50,7 +50,7 @@
+ 		})
+ 		tr.Children(func() {
+ 			chevron(c, th, 90*p.Progress())
+-			ui.Text(c, tx.FrontMatter()).FontSize(th.em(0.8)).SingleLine().Unselectable()
++			ui.Text(c, tx.FrontMatter()).FontSize(c.Theme().FontSize).SingleLine().Unselectable()
+ 		})
+ 		// Nothing while closed.
+ 		p.Panel(func() { cb.Body(c) }).BorderWidth(1, 0, 0, 0).BorderColor(th.CodeBlockBorder)
+diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/markdown/image.go b/ui/markdown/image.go
+--- a/ui/markdown/image.go	2026-12-15 18:16:43
++++ b/ui/markdown/image.go	2026-12-15 18:16:44
+@@ -73,7 +73,7 @@
+ func (st *viewState) images(c *ui.Context, i int) ui.Element {
+ 	th := &st.th
+ 	in := st.doc.Inlines(i)
+-	row := ui.Row(c).Wrap().Gap(th.em(0.5)).AlignSelf(ui.Stretch)
++	row := ui.Row(c).Wrap().Gap(th.space(0.5)).AlignSelf(ui.Stretch)
+ 	return row.Children(func() {
+ 		for k := 0; k < len(in); k = in[k].Next {
+ 			switch in[k].Kind {
+@@ -118,9 +118,9 @@
+ 		if label == "" {
+ 			label = l10n.In(c.Locale()).Image()
+ 		}
+-		ph := ui.Row(c).Padding(th.em(0.5), th.em(0.75)).Radius(th.em(0.3)).Background(th.CodeBackground)
++		ph := ui.Row(c).Padding(th.space(0.5), th.space(0.75)).Radius(th.em(0.3)).Background(th.CodeBackground)
+ 		ph.Role(ui.RoleImage).Label(alt)
+-		ph.Children(func() { ui.Text(c, label).TextColor(th.Muted).FontSize(th.em(0.875)) })
++		ph.Children(func() { ui.Text(c, label).TextColor(th.Muted).FontSize(c.Theme().FontSize) })
+ 		return ph
+ 	}
+ 	img := ui.Image(c, src).Radius(th.em(0.3)).MaxWidthPercent(100).Label(alt)
+diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/markdown/table.go b/ui/markdown/table.go
+--- a/ui/markdown/table.go	2026-12-15 18:16:43
++++ b/ui/markdown/table.go	2026-12-15 18:16:44
+@@ -30,7 +30,7 @@
+ 	}
+ 	ts.seen = true
+ 	cols := len(b.Align)
+-	padX, padY := th.em(th.TableCellPadding[0]), th.em(th.TableCellPadding[1])
++	padX, padY := th.space(th.TableCellPadding[0]), th.space(th.TableCellPadding[1])
+ 	maxW := th.em(th.TableMaxColumn)
+ 	// The widths of the columns, from their cells' text.
+ 	widths := make([]float32, cols)
+diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/markdown/theme.go b/ui/markdown/theme.go
+--- a/ui/markdown/theme.go	2026-12-15 18:16:43
++++ b/ui/markdown/theme.go	2026-12-15 18:16:44
+@@ -242,6 +242,31 @@
+ // em returns v ems in DIPs.
+ func (th *Theme) em(v float32) float32 { return v * th.FontSize }
+ 
++// space returns v ems snapped to the nearest spacing token in DIPs: 4, 8,
++// 12, 16, 24, 32 or 48. Markdown padding and gaps use it so they stay on
++// the app's spacing scale at every text size.
++func (th *Theme) space(v float32) float32 {
++	x := th.em(v)
++	if x <= 2 {
++		return 0
++	}
++	best := float32(4)
++	for _, s := range [...]float32{8, 12, 16, 24, 32, 48} {
++		d := x - s
++		if d < 0 {
++			d = -d
++		}
++		bd := x - best
++		if bd < 0 {
++			bd = -bd
++		}
++		if d < bd {
++			best = s
++		}
++	}
++	return best
++}
++
+ // alertColors are GitHub's colors of alerts (Primer's fg.accent, success,
+ // done, attention and danger), in light or dark.
+ func alertColors(dark bool) [5]Color {
+diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/markdown/view.go b/ui/markdown/view.go
+--- a/ui/markdown/view.go	2026-12-15 18:16:43
++++ b/ui/markdown/view.go	2026-12-15 18:23:55
+@@ -500,7 +500,7 @@
+ 		s.weight, s.size, s.color = h.Weight, th.em(h.Size), h.Color
+ 		el := st.paragraph(c, i, s).Role(ui.RoleHeading).Level(b.Level)
+ 		if h.Rule {
+-			el.BorderWidth(0, 0, 1, 0).BorderColor(th.Rule).Padding(0, 0, th.em(0.3), 0)
++			el.BorderWidth(0, 0, 1, 0).BorderColor(th.Rule).Padding(th.space(0.3), 0)
+ 		}
+ 		return el
+ 	case parser.ThematicBreak:
+@@ -536,7 +536,7 @@
+ 		s := base
+ 		s.color = th.QuoteText
+ 		// The bar on the side lines start: the right right to left.
+-		q := ui.Column(c).BorderStartWidth(th.QuoteBarWidth).BorderColor(th.QuoteBar).PaddingStart(th.em(0.85)).TextColor(th.QuoteText)
++		q := ui.Column(c).BorderStartWidth(th.QuoteBarWidth).BorderColor(th.QuoteBar).Padding(0, th.space(0.85)).TextColor(th.QuoteText)
+ 		return q.Children(func() { st.blocks(c, i, false, s) })
+ 	case parser.List:
+ 		return st.list(c, i, base)
+@@ -551,9 +551,9 @@
+ func (st *viewState) alert(c *ui.Context, i int, a parser.Alert, base spanStyle) ui.Element {
+ 	th := &st.th
+ 	color := th.Alerts[a-1]
+-	q := ui.Column(c).BorderStartWidth(th.QuoteBarWidth).BorderColor(color).PaddingStart(th.em(0.85))
++	q := ui.Column(c).BorderStartWidth(th.QuoteBarWidth).BorderColor(color).Padding(0, th.space(0.85))
+ 	return q.Children(func() {
+-		title := ui.Row(c).AlignItems(ui.Center).Gap(th.em(0.5)).TextColor(color).Margin(0, 0, th.em(th.ItemSpacing*2), 0)
++		title := ui.Row(c).AlignItems(ui.Center).Gap(th.space(0.5)).TextColor(color).Margin(0, 0, th.em(th.ItemSpacing*2), 0)
+ 		title.Children(func() {
+ 			if icon := alertIcon(a); icon != nil {
+ 				ui.Icon(c, icon)
+@@ -1108,7 +1108,7 @@
+ 			st.scrollTo = -1
+ 		}
+ 		row.Children(func() {
+-			ui.Text(c, itoa(num)+".").TextColor(th.Muted).FontSize(th.em(0.875)).Width(th.em(1.6)).Shrink(0).Unselectable()
++			ui.Text(c, itoa(num)+".").TextColor(th.Muted).FontSize(c.Theme().FontSize).Width(th.em(1.6)).Shrink(0).Unselectable()
+ 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).TextColor(th.Muted).Children(func() { st.blocks(c, i, false, base) })
+ 		})
+ 	}
+diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/textinput.go b/ui/textinput.go
+--- a/ui/textinput.go	2026-12-15 18:16:43
++++ b/ui/textinput.go	2026-12-15 18:16:44
+@@ -17,7 +17,7 @@
+ func textInput(c *context, value *string, multiline bool) *node {
+ 	t := c.theme
+ 	e := textInputBase(c, value, multiline)
+-	e.Padding(t.Space(1.5), t.Space(2.5)).Radius(t.Radius).Background(t.Surface).Border(1, t.Border)
++	e.Padding(t.Space(2), t.Space(3)).Radius(t.Radius).Background(t.Surface).Border(1, t.Border)
+ 	if multiline {
+ 		e.MinHeight(t.Space(20))
+ 	}
+diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/theme.go b/ui/theme.go
+--- a/ui/theme.go	2026-12-15 18:16:43
++++ b/ui/theme.go	2026-12-15 18:16:44
+@@ -24,6 +24,9 @@
+ 	SurfacePressed Color
+ 	// Border outlines controls.
+ 	Border Color
++	// BorderHover outlines controls under the pointer. When zero it is
++	// Border blended a quarter toward Text.
++	BorderHover Color
+ 	// Text and TextMuted color text; TextMuted is for secondary text and
+ 	// placeholders.
+ 	Text      Color
+@@ -109,6 +112,14 @@
+ 		s = 4
+ 	}
+ 	return n * s
++}
++
++// borderHover returns the outline of a control under the pointer.
++func (t *Theme) borderHover() Color {
++	if t.BorderHover.A != 0 {
++		return t.BorderHover
++	}
++	return t.Border.Mix(t.Text, 0.25)
+ }
+ 
+ // inactiveAccent returns what the accent fades to in a window that is not
+diff -ruN --exclude=.joplin-patch --exclude=.git a/ui/widgets.go b/ui/widgets.go
+--- a/ui/widgets.go	2026-12-15 18:16:43
++++ b/ui/widgets.go	2026-12-15 18:16:44
+@@ -153,18 +153,20 @@
+ // segment in a ToggleGroup or Segmented.
+ func styleButton(c *context, b *node, primary bool) {
+ 	t := c.theme
+-	b.Padding(t.Space(1.5), t.Space(3.5)).Gap(t.Space(1.5)).Radius(t.Radius)
++	b.Padding(t.Space(2), t.Space(4)).Gap(t.Space(2)).Radius(t.Radius)
+ 	base, hover, pressed, fg, border := t.Surface, t.SurfaceHover, t.SurfacePressed, t.Text, t.Border
+ 	switch {
+ 	case primary && c.emphasized(t):
+-		base, hover, pressed, fg, border = t.Accent, t.AccentHover, t.AccentPressed, t.AccentText, Color{}
++		// Keep a 1px border in the fill color so the primary button is the
++		// same size as a bordered action button.
++		base, hover, pressed, fg, border = t.Accent, t.AccentHover, t.AccentPressed, t.AccentText, t.Accent
+ 	case primary:
+ 		// As other buttons in a window not drawn as active, as AppKit's
+-		// default button: its border inside the padding, so that it is as
+-		// large as active and nothing around it moves.
+-		b.Padding(t.Space(1.5)-1, t.Space(3.5)-1)
++		// default button: keep the same spacing scale and draw the border
++		// on top of it.
++		b.Padding(t.Space(2), t.Space(4))
+ 	case c.buttons == toolbarButtons:
+-		b.Padding(t.Space(1.5), t.Space(2.5))
++		b.Padding(t.Space(2), t.Space(3))
+ 		base, border = Color{}, Color{}
+ 	case c.buttons == segmentButtons:
+ 		b.Padding(t.Space(1), t.Space(3)).Radius(max(t.Radius-t.Space(0.5), 0))
+@@ -269,7 +271,7 @@
+ 		if on {
+ 			dot.Background(c.accent(t))
+ 		} else {
+-			dot.Background(t.Background).Border(1, t.Border.Mix(t.Text, 0.25))
++			dot.Background(t.Background).Border(1, t.borderHover())
+ 		}
+ 		dot.DrawOver(func(p *Painter, r Rect) {
+ 			if on {
+@@ -733,7 +735,7 @@
+ 		// Options past the room the window has scroll.
+ 		panel.flags |= flagScrollY | flagHover
+ 		for _, opt := range options {
+-			item := sel.Item(opt).Padding(t.Space(1.5), t.Space(2.5)).Radius(t.Radius)
++			item := sel.Item(opt).Padding(t.Space(2), t.Space(3)).Radius(t.Radius)
+ 			switch {
+ 			case item.Highlighted():
+ 				item.Background(t.Accent).TextColor(t.AccentText)

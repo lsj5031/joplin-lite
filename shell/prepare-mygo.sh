@@ -12,6 +12,7 @@ patches=(
   "$root/shell/patches/mygo-link-underline.patch"
   "$root/shell/patches/mygo-outline-prefix-item.patch"
   "$root/shell/patches/mygo-uicheck-debug.patch"
+  "$root/shell/patches/mygo-token-scale.patch"
 )
 dest="$root/tmp/mygo-patched"
 stamp="$version:$(git hash-object "${patches[@]}")"
@@ -19,9 +20,16 @@ export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.3}"
 
 if [ -e "$dest" ]; then
   if [ -f "$dest/.joplin-patch" ] &&
-     [ "$(cat "$dest/.joplin-patch")" = "$stamp" ] &&
-     git -C "$dest" apply --reverse --check "${patches[@]}"; then
-    exit 0
+     [ "$(cat "$dest/.joplin-patch")" = "$stamp" ]; then
+    ok=1
+    check="$(mktemp -d "${TMPDIR:-/tmp}/mygo-check.XXXXXX")"
+    cp -R "$dest/." "$check/"
+    for ((i = ${#patches[@]} - 1; i >= 0; i--)); do
+      git -C "$check" apply --reverse "${patches[$i]}" || ok=0
+      [ "$ok" = 1 ] || break
+    done
+    rm -rf -- "$check"
+    [ "$ok" = 1 ] && exit 0
   fi
   echo "MyGO copy is stale or modified: $dest" >&2
   echo "Move it aside, then rerun bash shell/prepare-mygo.sh. It was not overwritten." >&2
@@ -40,9 +48,11 @@ trap 'if [ -n "$stage" ]; then rm -rf -- "$stage"; fi' EXIT
 cp -R "$source/." "$stage/"
 chmod -R u+w "$stage"
 git -C "$stage" init -q
-git -C "$stage" apply --check "${patches[@]}"
-git -C "$stage" apply "${patches[@]}"
+for p in "${patches[@]}"; do
+  git -C "$stage" apply --check "$p"
+  git -C "$stage" apply "$p"
+done
 printf '%s\n' "$stamp" > "$stage/.joplin-patch"
 mv "$stage" "$dest"
 stage=""
-echo "Prepared MyGO $version with preview row estimates, the modal tooltip fix, inline images, underlined links and the uicheck layout tree export."
+echo "Prepared MyGO $version with preview row estimates, the modal tooltip fix, inline images, underlined links, the uicheck layout tree export and token-scale controls."
