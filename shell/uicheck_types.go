@@ -335,6 +335,7 @@ type uiProbe struct {
 	Hit               *uiHitProbe
 	Scroll            *uiScrollProbe
 	Edge              *uiEdgeProbe
+	Search            *uiSearchFocusProbe
 }
 
 // uiEdgeProbe is a note view scrolled short, at the top, mid-way and at the
@@ -348,6 +349,12 @@ type uiEdgeCase struct {
 	Theme, Mode, Position string
 	Top, Bottom           bool
 	CanTop, CanBottom     bool
+}
+
+// uiSearchFocusProbe is the search field's border at rest and after a click:
+// the focused field must show the theme's focus edge, not only a caret.
+type uiSearchFocusProbe struct {
+	Rest, Focused string
 }
 
 // uiScrollProbe is the paged note list driven through one append: the preload
@@ -407,6 +414,7 @@ var uiRules = []uiRule{
 	{"space/rail-choice-inset", "E", "a rail chosen or hovered tint closer than 12 DIP to its edge or icon"},
 	{"layout/settings-scroll-gutter", "E", "the settings scroll bar overlaps a card or the card column drifts from the scroll start"},
 	{"border/nested-surface", "E", "a filled settings card inside the bordered dialog paints a second border"},
+	{"border/single-boundary", "E", "a segmented control or inset card paints a second boundary or fill"},
 	{"form/secret-placeholder", "E", "an empty secret or password field shows no placeholder"},
 	{"form/input-inset", "E", "a single-line text field has different left and right padding"},
 	{"align/editor-meta-bar", "E", "meta bar off the title start, a pill off the shared recipe, bare text outside a pill, or metadata painted as a control pill"},
@@ -458,6 +466,7 @@ var uiRules = []uiRule{
 	{"state/interactive-full", "E", "any missing"},
 	{"state/focus-visible", "E", "focus paints nothing"},
 	{"state/focus-ring", "E", "a focus ring differs from the shared theme ring"},
+	{"state/search-focus-edge", "E", "the search field keeps its rest border when focused"},
 	{"state/dialog-modal", "E", "any leaks through"},
 	{"state/dialog-stack", "W", "one can"},
 	{"state/confirm-destructive", "E", "it does not"},

@@ -769,6 +769,52 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 		_ = db.Close()
 	}
 
+	// state/search-focus-edge: a click on the search field changes its border
+	// from the rest edge to the theme focus colour, in both themes.
+	for _, dark := range []bool{false, true} {
+		app, db := openNativeTestApp(t)
+		svc := service.New(db)
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.reloadNotes()
+		app.dark = dark
+		applyPalette(dark)
+		theme := "light"
+		if dark {
+			theme = "dark"
+		}
+		tt := ui.NewTesterWith(app.view, 1280, 800, ui.TesterOptions{Now: uiProbeNow()})
+		tt.Frame()
+		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
+		var field *uiNode
+		for _, n := range uiNodes(t, tt) {
+			if n.Key == "search-field" {
+				field = &n
+				break
+			}
+		}
+		if field == nil {
+			t.Fatal("the search field is not in the frame")
+		}
+		rest := field.BorderColour
+		tt.ClickAt(field.X+field.W/2, field.Y+field.H/2)
+		tt.Frame()
+		tt.Advance(120 * time.Millisecond)
+		tt.Frame()
+		focused := ""
+		for _, n := range uiNodes(t, tt) {
+			if n.Key == "search-field" {
+				focused = n.BorderColour
+				break
+			}
+		}
+		out = append(out, uiProbe{View: "search-focus", Size: "1280x800", Theme: theme,
+			Search: &uiSearchFocusProbe{Rest: rest, Focused: focused}})
+		_ = db.Close()
+	}
+
 	// scroll/edge-fade: reading and writing note views show fades only on
 	// edges that can scroll, in light and dark themes.
 	{

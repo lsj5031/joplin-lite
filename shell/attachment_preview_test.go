@@ -377,6 +377,27 @@ func TestFailedAttachmentCopyPreservesDestination(t *testing.T) {
 	}
 }
 
+// TestPreviewPlainTextAttachmentGetsTextLabel checks a plain .txt block is
+// labelled "text" in its header, not left with an empty language.
+func TestPreviewPlainTextAttachmentGetsTextLabel(t *testing.T) {
+	registerFonts()
+	app, _ := openNativeTestApp(t)
+	ref := addAttachment(t, app, "aaaabbbbccccddddeeeeffff00001111", "notes.txt", "text/plain", "txt", []byte("alpha line\nbeta line\n"))
+	preview := app.previewAttachment(attachmentID(t, ref))
+	if preview.lang != "text" {
+		t.Fatalf("lang = %q, want text", preview.lang)
+	}
+	note := addTestNote(t, app.svc, "", "Plain", "[notes.txt]("+ref+")")
+	app.reloadNotes()
+	app.showNote(note.ID)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	text := strings.Join(tt.Texts(), "\n")
+	if !strings.Contains(text, "text") || !strings.Contains(text, "Copy") {
+		t.Fatalf("the rendered block has no text header or Copy action:\n%s", text)
+	}
+}
+
 // TestPreviewShowsTheCapInTheRenderedNote checks the cap reaches the screen: a
 // capped log paints its first line and the note that says the rest is cut.
 func TestPreviewShowsTheCapInTheRenderedNote(t *testing.T) {

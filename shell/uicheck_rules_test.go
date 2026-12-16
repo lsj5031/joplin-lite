@@ -746,6 +746,69 @@ func TestUIHoverScaleRule(t *testing.T) {
 	}
 }
 
+// TestUISearchFocusEdgeRule proves the search field's focused border must be
+// the theme focus colour and must differ from its rest border.
+func TestUISearchFocusEdgeRule(t *testing.T) {
+	tokens := uiThemeTokens(t)
+	ring := tokens.Rings["light"]
+	good := uiProbe{View: "search-focus", Size: "1280x800", Theme: "light",
+		Search: &uiSearchFocusProbe{Rest: "#0F1D1421", Focused: ring.Colour}}
+	var res uiRuleResult
+	ruleSearchFocusEdge(&res, tokens, []uiProbe{good})
+	if len(res.Findings) != 0 {
+		t.Fatalf("state/search-focus-edge rejected a visible focus edge: %+v", res.Findings)
+	}
+	for name, probe := range map[string]uiProbe{
+		"rest border":    {Theme: "light", Search: &uiSearchFocusProbe{Rest: "#0F1D1421", Focused: "#0F1D1421"}},
+		"wrong colour":   {Theme: "light", Search: &uiSearchFocusProbe{Rest: "#0F1D1421", Focused: "#FF0000"}},
+		"missing border": {Theme: "light", Search: &uiSearchFocusProbe{}},
+	} {
+		res = uiRuleResult{}
+		ruleSearchFocusEdge(&res, tokens, []uiProbe{probe})
+		if len(res.Findings) == 0 {
+			t.Errorf("state/search-focus-edge accepted %s", name)
+		}
+	}
+}
+
+// TestUISingleBoundaryRule proves the segmented control and inset cards keep
+// one boundary: a track or segment border, or a card fill, fails.
+func TestUISingleBoundaryRule(t *testing.T) {
+	run := func(tree uiTree) []uiFinding {
+		var res uiRuleResult
+		ruleSingleBoundary(&res, tree, uiIndex(tree.Nodes), uiKids(tree.Nodes))
+		return res.Findings
+	}
+	good := uiTree{View: "synthetic", Nodes: []uiNode{
+		{ID: 1, Key: "seg-track:Theme", X: 10, Y: 10, W: 200, H: 32, Background: "#E9EEE3"},
+		{ID: 2, Parent: 1, Role: "radio", X: 12, Y: 12, W: 90, H: 28, Background: "#566C4A3D"},
+		{ID: 3, Key: "conflict-copy-card", X: 10, Y: 60, W: 200, H: 100, Border: [4]float32{1, 1, 1, 1}},
+		{ID: 4, Parent: 3, Key: "conflict-copy-preview", X: 10, Y: 60, W: 200, H: 100},
+		{ID: 5, Key: "history-card", X: 10, Y: 180, W: 200, H: 100, Border: [4]float32{1, 1, 1, 1}},
+		{ID: 6, Parent: 5, Key: "history-body", X: 10, Y: 180, W: 200, H: 100},
+		{ID: 7, Key: "welcome-card", X: 10, Y: 290, W: 220, H: 80, Border: [4]float32{1, 1, 1, 1}},
+		{ID: 8, Parent: 7, Text: "Welcome to Joplin Lite", X: 20, Y: 300, W: 200, H: 20},
+	}}
+	if got := run(good); len(got) != 0 {
+		t.Fatalf("border/single-boundary rejected one-boundary surfaces: %+v", got)
+	}
+	for name, edit := range map[string]func([]uiNode){
+		"track border":   func(ns []uiNode) { ns[0].Border = [4]float32{1, 1, 1, 1} },
+		"segment border": func(ns []uiNode) { ns[1].Border = [4]float32{1, 1, 1, 1} },
+		"preview fill":   func(ns []uiNode) { ns[2].Background = "#E9EEE3" },
+		"history fill":   func(ns []uiNode) { ns[4].Background = "#E9EEE3" },
+		"welcome fill":   func(ns []uiNode) { ns[6].Background = "#E9EEE3" },
+	} {
+		nodes := append([]uiNode(nil), good.Nodes...)
+		edit(nodes)
+		tree := good
+		tree.Nodes = nodes
+		if got := run(tree); len(got) == 0 {
+			t.Errorf("border/single-boundary accepted %s", name)
+		}
+	}
+}
+
 // TestUIFocusRingRule proves the focus rule needs a painted ring with the
 // theme's colour and width, and accepts an inward offset only when clipped.
 func TestUIFocusRingRule(t *testing.T) {

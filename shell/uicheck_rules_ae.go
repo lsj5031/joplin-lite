@@ -58,6 +58,7 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		ruleEditorMetaBar(res, t, idx, kids)
 		ruleConflictStatus(res, t, idx, kids)
 		ruleRailLabels(res, t, idx, kids)
+		ruleSingleBoundary(res, t, idx, kids)
 		ruleMenuSpacing(res, t, idx, kids)
 		ruleRowHeight(res, t, idx, kids)
 		ruleControlHeight(res, t, idx, kids)
@@ -2165,6 +2166,64 @@ func ruleBorderNestedSurface(res *uiRuleResult, t uiTree, idx map[uint64]int, ki
 		if borderedDialog {
 			uiFail(res, t, "border/nested-surface", uiName(n),
 				"settings card paints a border inside the bordered dialog", "one boundary per surface", &c)
+		}
+	}
+}
+
+// border/single-boundary: the segmented control is fills only, and an inset
+// well card keeps one hairline boundary without a second tonal fill. This is
+// the Round 9 one-boundary recipe for the Appearance switch, conflict and
+// history previews, and the welcome card.
+func ruleSingleBoundary(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) || !strings.HasPrefix(n.Key, "seg-track:") {
+			continue
+		}
+		if uiBordered(n) {
+			uiFail(res, t, "border/single-boundary", uiName(n),
+				"segmented track paints a border", "one fill boundary", &c)
+		}
+		for _, ci := range kids[n.ID] {
+			seg := t.Nodes[ci]
+			if uiShown(seg) && seg.Role == "radio" && uiBordered(seg) {
+				uiFail(res, t, "border/single-boundary", uiName(seg),
+					"segmented choice paints a border", "one fill boundary", &c)
+			}
+		}
+	}
+	checkCard := func(name string, n uiNode) {
+		if !uiBordered(n) {
+			uiFail(res, t, "border/single-boundary", name,
+				"inset card paints no boundary", "one hairline boundary", &c)
+		}
+		if n.Background != "" {
+			uiFail(res, t, "border/single-boundary", name,
+				"inset card paints a fill "+n.Background, "one hairline boundary, no fill", &c)
+		}
+	}
+	for _, key := range []string{"conflict-copy-preview", "conflict-orig-preview", "history-body"} {
+		if n, ok := uiKeyNode(t, key); ok {
+			if p, ok := idx[n.Parent]; ok {
+				checkCard(key+" card", t.Nodes[p])
+			}
+		}
+	}
+	for i, n := range t.Nodes {
+		if n.Text != "Welcome to Joplin Lite" {
+			continue
+		}
+		for p := n.Parent; p != 0; {
+			pi, ok := idx[p]
+			if !ok || pi == i {
+				break
+			}
+			anc := t.Nodes[pi]
+			if uiBordered(anc) {
+				checkCard("welcome-card", anc)
+				break
+			}
+			p = anc.Parent
 		}
 	}
 }

@@ -769,6 +769,38 @@ func ruleFocusRing(res *uiRuleResult, tokens uiTokens, probes []uiProbe) {
 	}
 }
 
+// state/search-focus-edge: a focused search field shows the theme's focus
+// edge, so focus is visible even when the caret is easy to miss on the glass
+// fill. The rest edge must differ from the focused one.
+func ruleSearchFocusEdge(res *uiRuleResult, tokens uiTokens, probes []uiProbe) {
+	if len(tokens.Rings) == 0 {
+		uiUnmeasured(res, "state/search-focus-edge", "the token list carries no focus ring tokens")
+		return
+	}
+	for _, p := range probes {
+		if p.Search == nil {
+			continue
+		}
+		ring, ok := tokens.Rings[p.Theme]
+		if !ok {
+			continue
+		}
+		if p.Search.Rest == "" || p.Search.Focused == "" {
+			uiAdd(res, uiProbeTree(p), "state/search-focus-edge", "search-field",
+				"the search field paints no border", "a rest edge and a focus edge")
+			continue
+		}
+		if !uiSameRGB(p.Search.Focused, ring.Colour) {
+			uiAdd(res, uiProbeTree(p), "state/search-focus-edge", "search-field",
+				"focused border "+p.Search.Focused, "the theme focus colour "+ring.Colour)
+		}
+		if uiSameRGB(p.Search.Rest, p.Search.Focused) {
+			uiAdd(res, uiProbeTree(p), "state/search-focus-edge", "search-field",
+				"rest and focus paint "+p.Search.Rest, "a visible focus edge")
+		}
+	}
+}
+
 // runUIRulesState runs the rules that need probes, or marks them unmeasured
 // on a run that has none.
 func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiRuleResult) {
@@ -787,7 +819,7 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 			"state/dialog-modal", "state/dialog-stack", "state/confirm-destructive",
 			"state/confirm-outside", "state/menu-item", "state/menu-anchor",
 			"state/menu-dialog", "state/busy-fighters", "target/hit-area",
-			"scroll/paged-live", "scroll/edge-fade",
+			"state/search-focus-edge", "scroll/paged-live", "scroll/edge-fade",
 		} {
 			uiUnmeasured(res, r, "needs the live pass: run bash shell/uicheck.sh without --fast")
 		}
@@ -795,6 +827,7 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 	}
 	ruleFocusVisible(res, probes)
 	ruleFocusRing(res, tokens, probes)
+	ruleSearchFocusEdge(res, tokens, probes)
 	ruleInteractiveFull(res, probes)
 	ruleStateDistinct(res, probes)
 	ruleNoShift(res, probes)
