@@ -39,9 +39,12 @@ const (
 	// keeps the list's memory flat as the vault grows; Phase 0 loaded 500
 	// rows at once to compare shells on the same snapshot.
 	nativePageSize = 100
-	// nativeLoadMoreNear is how many rows before the end of the loaded list
-	// trigger the next page while the user scrolls toward it.
-	nativeLoadMoreNear = 10
+	// nativeLoadMoreScreens is how many screens of the note list before the
+	// end of the loaded rows trigger the next page, so the rows are in
+	// before the user reaches the bottom. nativeLoadMoreMinRows floors it
+	// for a short list pane.
+	nativeLoadMoreScreens = 2
+	nativeLoadMoreMinRows = 24
 	// nativeNotebookLimit is effectively "all notebooks": there are usually
 	// far fewer than this.
 	nativeNotebookLimit = 500

@@ -191,7 +191,8 @@ it (see the Phase 1 result below).
 
 `shell/native.go` is now a read/write workspace, not just a spike:
 
-- notebook rail, a keyset-paged note list (100 rows, then more as you scroll near the end), and
+- notebook rail, a keyset-paged note list (100 rows, then more about two screens before the end),
+  and
   search over the FTS index;
 - the selected note opens in a monospace Markdown editor with a title field;
   edits autosave after a 500 ms debounce (flushed on selection change,

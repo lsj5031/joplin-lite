@@ -1,0 +1,113 @@
+diff --git a/ui/layout.go b/ui/layout.go
+--- a/ui/layout.go
++++ b/ui/layout.go
+@@ -146,9 +146,16 @@
+ 		e.adoptScroll()
+ 		s := e.st
+ 		mx, my := e.maxScroll()
++		oldY := s.scrollY
+ 		if sx, sy := max(0, min(s.scrollX, mx)), max(0, min(s.scrollY, my)); sx != s.scrollX || sy != s.scrollY {
+ 			s.beginMove(e.c.rt.frame)
+ 			s.scrollTo(sx, sy)
++			if e.list != nil && sy != oldY {
++				// Clamping the offset is the engine's, not a user scroll:
++				// the list keeps its place instead of treating the change
++				// as the user scrolling next frame.
++				e.list.s.wroteY = sy
++			}
+ 		}
+ 		if e.snap != SnapNone || s.snap != nil {
+ 			// Where it rests, if it snaps (ScrollSnap).
+@@ -158,6 +165,7 @@
+ 		}
+ 		if t := e.track; t != nil {
+ 			t.MaxX, t.MaxY = float32(mx), float32(my)
++			t.ViewW, t.ViewH = float32(e.w), float32(e.h)
+ 		}
+ 		if s.movedIn(e.c.rt.frame) {
+ 			// What was built read the old offset, as List's rows or the
+diff --git a/ui/list.go b/ui/list.go
+--- a/ui/list.go
++++ b/ui/list.go
+@@ -322,6 +322,12 @@
+ 	laidOut         bool
+ 	// wroteY is the offset the list set, to tell it from scrolling.
+ 	wroteY  float64
++	// grew reports that rows were appended since the last layout, and
++	// extent is the content height the last layout gave the list: the
++	// extent never shrinks on the frame rows arrive, so an append does not
++	// clamp the offset or bounce the scroll bar while the new rows settle.
++	grew    bool
++	extent  float64
+ 	req     listRequest
+ 	heights listHeights
+ 
+@@ -785,6 +791,7 @@
+ 			s.pivot, s.pivotRow = j, j
+ 		}
+ 	}
++	s.grew = s.laidOut && n > s.heights.n
+ 	if n != s.heights.n {
+ 		s.heights.resize(n)
+ 		s.header.ok = false
+@@ -808,12 +815,15 @@
+ 	case st.scrollY != s.wroteY && !s.req.set:
+ 		// Scrolled by the wheel, the keys, the scroll bar or the app: a
+ 		// step moves the rows by as much, from the place; a jump goes
+-		// where the heights known put the offset, or to the end.
++		// where the heights known put the offset, or to the end. Rows
++		// that just grew make st.contentH the old extent: the offset
++		// reaching it is a step, not the end of the rows now.
+ 		s.userAt = rt.frame
+ 		top := max(0, st.contentH-float64(st.h))
+ 		y := max(0, min(st.scrollY, top))
++		atEnd := top > 0 && y >= top-0.5 && (!s.grew || s.follows())
+ 		switch d := y - s.wroteY; {
+-		case top > 0 && y >= top-0.5:
++		case atEnd:
+ 			s.req = listRequest{set: true, end: true, user: true}
+ 			s.moveJump = true
+ 		case d >= -2*float64(st.h) && d <= 2*float64(st.h):
+@@ -823,7 +833,7 @@
+ 			s.req = listRequest{set: true, offset: true, y: y, user: true}
+ 			s.moveJump = true
+ 		}
+-		s.following = top > 0 && y >= top-0.5
++		s.following = atEnd
+ 	}
+ 	s.wroteY = st.scrollY
+ }
+@@ -1703,6 +1713,7 @@
+ 	if n == 0 {
+ 		_, uh := boxLayout(e, cw, inf, true)
+ 		e.contentW, e.contentH = float64(cw+e.padX()), float64(max(uh, max(h-e.padY(), 0))+e.padY())
++		s.extent = e.contentH
+ 		layoutAbsolute(e)
+ 		journalKeep(rt, &e.scrollBase)
+ 		e.scrollBase = 0
+@@ -1847,6 +1858,12 @@
+ 	// The offset: where the heights known put row lo's top, less where it
+ 	// shows.
+ 	content := max(padTop+padBottom+hs.top(n, gap)-gap, H)
++	// Rows appended: keep the extent the last layout gave it until the new
++	// rows are measured, so the offset is clamped only after they settle.
++	if s.grew && s.extent > content {
++		content = s.extent
++	}
++	s.extent = content
+ 	scroll := max(0, min(padTop+hs.top(lo, gap)-yLo, content-H))
+ 	y := yLo
+ 	for i := lo; i <= hi; i++ {
+diff --git a/ui/scroll.go b/ui/scroll.go
+--- a/ui/scroll.go
++++ b/ui/scroll.go
+@@ -14,6 +14,9 @@
+ 	// MaxX and MaxY are as far as X and Y go, as the frame laid the content
+ 	// out: Y is MaxY at the end. The container sets them.
+ 	MaxX, MaxY float32
++	// ViewW and ViewH are the size of the viewport the content scrolls in,
++	// as the frame laid it out. The container sets them.
++	ViewW, ViewH float32
+ 
+ 	glide *scrollGlide
+ }

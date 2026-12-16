@@ -5,7 +5,8 @@ The shell pins MyGO v0.11.1 and replaces it with `tmp/mygo-patched`.
 cache and applies `mygo-list-estimate.patch`, `mygo-tooltip-modal.patch`,
 `mygo-linked-images.patch`, `mygo-link-underline.patch`,
 `mygo-outline-prefix-item.patch`, `mygo-uicheck-debug.patch`,
-`mygo-token-scale.patch`, `mygo-label-ink-align.patch` and the Round 5 preview-group patch.
+`mygo-token-scale.patch`, `mygo-label-ink-align.patch`, the Round 5
+preview-group patch and `mygo-scroll-append.patch`.
 `shell/build.sh` runs this step before building.
 
 The directory is a derived copy, not a checkout: do not edit it, and do not
@@ -21,6 +22,18 @@ Transparency and High Contrast handling in `plugins/glass`. Those are upstream.
 The remaining patches add two APIs and a preview fix that upstream does not
 have. v0.11.1 added `Options.LinkColor`; `mygo-linked-images.patch` is rebased
 onto it and preserves the coloring.
+
+### `mygo-scroll-append.patch`
+
+Keeps a List's scroll extent steady on the frame rows are appended and adds
+`ScrollState.ViewW`/`ViewH`, the viewport the frame laid out, so a list can
+page a couple of screens before its end at any window size. On the frame rows
+grow, the extent never shrinks below the previous layout, and an offset that
+reached the old extent is treated as a scroll step, not as the end of the new
+rows, so the offset is not clamped or jumped while new rows are measured.
+When the engine clamps a list's offset after content shrinks, it records the
+clamped offset as the list's own write so the next frame does not apply the
+clamp again as a user scroll and bounce the content.
 
 ### `mygo-list-estimate.patch`
 

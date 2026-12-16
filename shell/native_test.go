@@ -3042,6 +3042,176 @@ func TestNativeLoadMoreFeedbackKeepsRowEntrance(t *testing.T) {
 	}
 }
 
+// TestNativeInfiniteScrollPreloadsEarly checks that the next page loads about
+// two screens before the end of the loaded rows, not only a few rows before,
+// and that a user scroll still far from the end does not load it.
+func TestNativeInfiniteScrollPreloadsEarly(t *testing.T) {
+	_, db := openNativeTestApp(t)
+	svc := service.New(db)
+	nb := &models.Folder{Title: "Journal"}
+	if err := svc.CreateNotebook(nb); err != nil {
+		t.Fatalf("CreateNotebook: %v", err)
+	}
+	for i := 0; i < 150; i++ {
+		addTestNote(t, svc, nb.ID, fmt.Sprintf("Entry %03d", i), "body")
+	}
+	app := newNativeApp(db)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	viewH := app.listScroll.ViewH
+	if viewH <= 0 {
+		t.Fatalf("list reported no viewport height: %+v", app.listScroll)
+	}
+	near := app.list.NearEnd
+	if near != loadMoreNearRows(viewH) {
+		t.Fatalf("NearEnd = %d, want %d", near, loadMoreNearRows(viewH))
+	}
+	if screens := float32(near) * rowHeight / viewH; screens < 1.9 || screens > 2.4 {
+		t.Fatalf("next page loads %.2f screens before the end, want about two", screens)
+	}
+
+	scrollUser := func(row int, dy float32) {
+		app.list.ScrollTo(row, ui.Start)
+		tt.Frame()
+		first, _ := app.list.Visible()
+		box, ok := tt.Find(noteRowTitle(app.notes[first]))
+		if !ok {
+			t.Fatalf("row %d not in view after ScrollTo", first)
+		}
+		tt.Scroll(box.X+box.W/2, box.Y+box.H/2, 0, dy)
+		tt.Frame()
+	}
+
+	// Row 10 is more than two screens from the end: a user scroll there
+	// keeps the first page, with no loading text or spinner.
+	scrollUser(10, 1)
+	if len(app.notes) != 100 || !app.hasMore {
+		t.Fatalf("far from the end the list loaded %d notes (hasMore=%v)", len(app.notes), app.hasMore)
+	}
+	if tt.HasText("Loading") || tt.HasText("Load more") {
+		t.Fatalf("the list shows loading text, texts=%v", tt.Texts())
+	}
+
+	// Inside two screens of the end, a user scroll loads the rest in the
+	// same frame that appends the rows; the new extent is already in place.
+	scrollUser(max(0, len(app.notes)-near-2), -1)
+	if len(app.notes) != 150 || app.hasMore || app.cursor != "" {
+		t.Fatalf("near the end expected 150 notes and end, got len=%d hasMore=%v cursor=%q", len(app.notes), app.hasMore, app.cursor)
+	}
+	if app.listScroll.MaxY <= 0 || app.listScroll.ViewH != viewH {
+		t.Fatalf("append did not update the extent atomically: MaxY=%v ViewH=%v", app.listScroll.MaxY, app.listScroll.ViewH)
+	}
+}
+
+// TestNativeInfiniteScrollAppendKeepsAnchor checks that appending a page
+// keeps the top visible row anchored, keeps the scroll offset from moving
+// or being clamped, never shrinks the extent, and shows no loading state.
+func TestNativeInfiniteScrollAppendKeepsAnchor(t *testing.T) {
+	_, db := openNativeTestApp(t)
+	svc := service.New(db)
+	nb := &models.Folder{Title: "Journal"}
+	if err := svc.CreateNotebook(nb); err != nil {
+		t.Fatalf("CreateNotebook: %v", err)
+	}
+	for i := 0; i < 150; i++ {
+		addTestNote(t, svc, nb.ID, fmt.Sprintf("Entry %03d", i), "body")
+	}
+
+	for _, tc := range []struct {
+		name string
+		w, h int
+	}{{"wide", 1280, 800}, {"narrow", 900, 600}} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := newNativeApp(db)
+			tt := ui.NewTester(app.view, tc.w, tc.h)
+			tt.Frame()
+			near := app.list.NearEnd
+			app.list.ScrollTo(max(0, len(app.notes)-near-2), ui.Start)
+			tt.Frame()
+			firstBefore, lastBefore := app.list.Visible()
+			yBefore, maxBefore := app.listScroll.Y, app.listScroll.MaxY
+			probe := firstBefore + max(0, (lastBefore-firstBefore)/2)
+			probeTitle := noteRowTitle(app.notes[probe])
+			boxBefore, ok := tt.Find(probeTitle)
+			if !ok {
+				t.Fatalf("probe row %q not in view", probeTitle)
+			}
+			tt.Scroll(boxBefore.X+boxBefore.W/2, boxBefore.Y+boxBefore.H/2, 0, -1)
+			tt.Frame()
+			if len(app.notes) != 150 {
+				t.Fatalf("scrolling inside the preload window did not append: len=%d", len(app.notes))
+			}
+			if app.listScroll.Y < yBefore-1.5 || app.listScroll.Y > yBefore+0.5 {
+				t.Fatalf("append moved the scroll offset: %v -> %v", yBefore, app.listScroll.Y)
+			}
+			if app.listScroll.MaxY < maxBefore-0.01 {
+				t.Fatalf("append shrank the scroll extent: %v -> %v", maxBefore, app.listScroll.MaxY)
+			}
+			boxAfter, ok := tt.Find(probeTitle)
+			if !ok || abs32(boxAfter.Y-boxBefore.Y-1) > 1 {
+				t.Fatalf("top visible row moved while appending: %q at y=%.1f, before y=%.1f (want +1 for the 1-DIP scroll)", probeTitle, boxAfter.Y, boxBefore.Y)
+			}
+			for i := 0; i < 4; i++ {
+				tt.Frame()
+				if app.listScroll.MaxY < maxBefore-0.01 || app.listScroll.Y < yBefore-1.5 {
+					t.Fatalf("the append bounced after frame %d: offset %v extent %v", i, app.listScroll.Y, app.listScroll.MaxY)
+				}
+				if tt.HasText("Loading") || tt.HasText("Load more") {
+					t.Fatalf("a loading state appeared after append: texts=%v", tt.Texts())
+				}
+			}
+		})
+	}
+}
+
+// TestNativeInfiniteScrollAppendAtEndStaysPut appends a page while the list
+// shows its end: the top row stays where it is, the offset is not clamped,
+// and the extent only grows.
+func TestNativeInfiniteScrollAppendAtEndStaysPut(t *testing.T) {
+	_, db := openNativeTestApp(t)
+	svc := service.New(db)
+	nb := &models.Folder{Title: "Journal"}
+	if err := svc.CreateNotebook(nb); err != nil {
+		t.Fatalf("CreateNotebook: %v", err)
+	}
+	for i := 0; i < 150; i++ {
+		addTestNote(t, svc, nb.ID, fmt.Sprintf("Entry %03d", i), "body")
+	}
+	app := newNativeApp(db)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	app.list.ScrollToEnd()
+	tt.Frame()
+	firstBefore, _ := app.list.Visible()
+	yBefore, maxBefore := app.listScroll.Y, app.listScroll.MaxY
+	if yBefore < maxBefore-0.5 {
+		t.Fatalf("list did not reach its end: Y=%v MaxY=%v", yBefore, maxBefore)
+	}
+	if !app.loadMore(tt.Now()) {
+		t.Fatal("loadMore failed")
+	}
+	for i := 0; i < 4; i++ {
+		tt.Frame()
+		first, _ := app.list.Visible()
+		if first != firstBefore {
+			t.Fatalf("append moved the top row at the end: %d -> %d", firstBefore, first)
+		}
+		if app.listScroll.Y < yBefore-0.01 {
+			t.Fatalf("append clamped the scroll offset at the end: %v -> %v", yBefore, app.listScroll.Y)
+		}
+		if app.listScroll.MaxY < maxBefore-0.01 || app.listScroll.MaxY <= maxBefore {
+			t.Fatalf("append shrank the scroll extent at the end: %v -> %v", maxBefore, app.listScroll.MaxY)
+		}
+	}
+}
+
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
 // TestNewNoteChosenRow covers the toolkit list's keyed choice: a new note
 // inserted above the open one moves that note's row down, and the list follows
 // the item it remembers by key. The editor's note must still be the chosen row,

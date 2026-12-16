@@ -1675,12 +1675,13 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 			return drag
 		}
 	}
-	// Infinite scroll: load the next page when the user scrolls near the end,
-	// and keep filling when the loaded rows do not fill the viewport yet.
-	// The reload frame only asks for the following frame: the list's overflow
-	// is known after layout, not while the view is built.
+	// Infinite scroll: load the next page two screens before the end, so the
+	// new rows are in before the user reaches the bottom, and keep filling
+	// when the loaded rows do not fill the viewport yet. The reload frame
+	// only asks for the following frame: the list's overflow is known after
+	// layout, not while the view is built.
 	if a.hasMore && a.cursor != "" {
-		a.list.NearEnd = nativeLoadMoreNear
+		a.list.NearEnd = loadMoreNearRows(a.listScroll.ViewH)
 		a.list.EndReached = func(int) {
 			a.loadMore(c.Now())
 		}
@@ -1723,6 +1724,17 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 			a.focusBody = false
 		}
 	}
+}
+
+// loadMoreNearRows returns how many rows before the last trigger the next
+// page: two screens of the note list, from the viewport height its last
+// layout reported. A list not laid out yet uses a full-height pane.
+func loadMoreNearRows(viewH float32) int {
+	if viewH <= 0 {
+		viewH = 700
+	}
+	rows := int((nativeLoadMoreScreens*viewH + rowHeight - 1) / rowHeight)
+	return max(rows, nativeLoadMoreMinRows)
 }
 
 // updatedSort reports whether the list order groups the notes of one day: only
