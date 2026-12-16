@@ -27,7 +27,7 @@ func TestSurfaceEntrancesReplayAndSettle(t *testing.T) {
 	}{
 		{"modal", "Delete note?", 1200, func(a *nativeApp) *bool { return &a.confirmDelete }},
 		{"popover", "Title A-Z", 1200, func(a *nativeApp) *bool { return &a.sortOpen }},
-		{"drawer", "Set up sync", 640, func(a *nativeApp) *bool { return &a.railOpen }},
+		{"drawer", "Notebooks", 640, func(a *nativeApp) *bool { return &a.railOpen }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, _ := openNativeTestApp(t)

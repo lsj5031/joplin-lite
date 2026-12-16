@@ -11,9 +11,8 @@ import (
 // settingsToken is a clipper token of the length the app generates.
 const settingsToken = "9ae8d6af63d1750dd39406551e0aed940288682edba8f06b"
 
-// settingsHelper is the sentence under the token field, which wraps to a second
-// line in the 454 DIP card.
-const settingsHelper = "Generated on first run. Copy it into the Joplin Web Clipper."
+// settingsHelper is the short status line under the token field.
+const settingsHelper = "Generated on first run."
 
 // TestSettingsFieldRowWrapAndCardPadding checks the shared settings layout on
 // every row that can carry buttons and helper text: the token field keeps a

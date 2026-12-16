@@ -131,7 +131,7 @@ func (a *nativeApp) savedSearchDialog(c *ui.Context, t *ui.Theme) {
 	a.modal(c, "saved-search", &a.savedOpen, func() {
 		ui.Text(c, "Save this search").FontSize(scaledText(c, 17)).Bold()
 		ui.Text(c, "Saving \""+clip(a.query, 60)+"\"").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
-		input := ui.TextInput(c.Key("saved-search-name"), &a.savedName).
+		input := faceInput(c, "saved-search-name", &a.savedName).
 			Placeholder("Name, e.g. Work TODOs").
 			Label("Saved search name").
 			Width(280).

@@ -234,7 +234,7 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 		Nodes: []uiNode{
 			{ID: 1, Key: "notes-pane", X: 100, Y: 50, W: 300, H: 600, Border: [4]float32{1, 1, 1, 1}},
 			{ID: 2, Key: "list-column", X: 100, W: 300, H: 50},
-			{ID: 3, Parent: 2, Key: "search-field", X: 101, W: 298, H: 34, Border: [4]float32{1, 1, 1, 1}},
+			{ID: 3, Parent: 2, Key: "search-field", X: 100, W: 300, H: 34, Border: [4]float32{1, 1, 1, 1}},
 			{ID: 4, Parent: 3, Key: "search-kbd", X: 352, Y: 7, W: 28, H: 20},
 			{ID: 5, Parent: 1, Key: "notes-header", X: 101, Y: 51, W: 298, H: 36, Pad: [4]float32{4, 12, 4, 12}},
 			{ID: 6, Parent: 1, Key: "note-list", Role: "list", X: 101, Y: 87, W: 298, H: 460, Pad: [4]float32{4, 12, 4, 12}},
@@ -575,9 +575,9 @@ func TestUIGlassSurfaceRule(t *testing.T) {
 			{ID: 2, Key: "editor-pane", X: 330, Y: 20, W: 600, H: 400, Material: glassPane},
 			{ID: 3, Key: "search-field", X: 30, Y: 30, W: 200, H: 34, Material: glass},
 			{ID: 4, Key: "dialog-panel", Role: "dialog", X: 300, Y: 100, W: 300, H: 200, Material: glass},
-			{ID: 5, Key: "editor-meta-context", X: 500, Y: 20, W: 200, H: 32, Material: "glass group(2)"},
-			{ID: 6, Parent: 5, Key: "hdr-move", X: 500, Y: 22, W: 80, H: 28, Background: "#E9EEE3"},
-			{ID: 7, Parent: 5, Key: "hdr-tags", X: 588, Y: 22, W: 60, H: 28, Background: "#E9EEE3"},
+			{ID: 5, Key: "editor-meta-context", X: 500, Y: 20, W: 200, H: 32},
+			{ID: 6, Parent: 5, Key: "hdr-move", X: 500, Y: 22, W: 80, H: 28, Background: "#FCFCF8", Material: glass + " interactive"},
+			{ID: 7, Parent: 5, Key: "hdr-tags", X: 588, Y: 22, W: 60, H: 28, Background: "#FCFCF8", Material: glass + " interactive"},
 		}
 		if mutate != nil {
 			nodes = mutate(nodes)
@@ -615,8 +615,8 @@ func TestUIGlassSurfaceRule(t *testing.T) {
 		{"glass stacked shadow", func(n []uiNode) []uiNode { n[2].Shadows = []uiShadow{arcShadow, arcShadow}; return n }, 1},
 		{"panel shadow", func(n []uiNode) []uiNode { n[3].Shadows = []uiShadow{shadow}; return n }, 1},
 		{"panel arc shadow", func(n []uiNode) []uiNode { n[3].Shadows = []uiShadow{arcShadow}; return n }, 0},
-		{"plain group", func(n []uiNode) []uiNode { n[4].Material = glass; return n }, 1},
-		{"doubled pane", func(n []uiNode) []uiNode { n[5].Material = glass; return n }, 1},
+		{"glass context row", func(n []uiNode) []uiNode { n[4].Material = glass; return n }, 1},
+		{"merged group", func(n []uiNode) []uiNode { n[4].Material = "glass group(2)"; return n }, 3},
 	}
 	for _, tc := range cases {
 		if got := run(base(tc.mutate)); got != tc.want {
@@ -1193,6 +1193,98 @@ func TestUIVisibleInsetRule(t *testing.T) {
 		if got := run(tree); len(got) == 0 {
 			t.Errorf("space/visible-inset did not fail on %s", tc.name)
 		}
+	}
+}
+
+// TestUIPolishRulesFireOnDrift proves the rules added for the live polish
+// round catch every regression they exist for: a hidden welcome card, a drawer
+// over the top bar, a rail divider, an outlined control, repeated settings
+// copy and a tooltip that repeats visible text.
+func TestUIPolishRulesFireOnDrift(t *testing.T) {
+	run := func(tree uiTree, fn func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)) []uiFinding {
+		var res uiRuleResult
+		fn(&res, tree, uiIndex(tree.Nodes), uiKids(tree.Nodes))
+		return res.Findings
+	}
+	tree := func(view string, nodes ...uiNode) uiTree {
+		return uiTree{View: view, Size: "1280x800", Theme: "light", Width: 1280, Height: 800, Nodes: nodes}
+	}
+
+	// layout/onboarding-visible
+	welcome := tree("welcome-card", uiNode{ID: 1, Key: "welcome", Text: "Welcome to Joplin Lite", X: 100, Y: 100, W: 300, H: 24})
+	if got := run(welcome, ruleOnboardingVisible); len(got) != 0 {
+		t.Errorf("onboarding rule rejected a visible card: %v", got)
+	}
+	welcome.Nodes[0].Hidden = true
+	if got := run(welcome, ruleOnboardingVisible); len(got) != 1 {
+		t.Errorf("onboarding rule missed a hidden welcome card: %d", len(got))
+	}
+
+	// layout/rail-drawer
+	drawer := tree("rail-open",
+		uiNode{ID: 1, Key: "rail-drawer-scrim", X: 0, Y: 52, W: 640, H: 668},
+		uiNode{ID: 2, Key: "rail-drawer-panel", X: 0, Y: 52, W: 640, H: 668},
+		uiNode{ID: 3, Key: "rail-drawer", X: 8, Y: 60, W: 220, H: 652},
+	)
+	if got := run(drawer, ruleRailDrawer); len(got) != 0 {
+		t.Errorf("drawer rule rejected a top-bar-clear drawer: %v", got)
+	}
+	drawer.Nodes[2].Y = 0
+	if got := run(drawer, ruleRailDrawer); len(got) == 0 {
+		t.Error("drawer rule missed a drawer at the window top")
+	}
+
+	// border/rail-section
+	rail := tree("rail",
+		uiNode{ID: 1, Key: "rail-body"},
+		uiNode{ID: 2, Parent: 1, Key: "divider", X: 12, Y: 200, W: 200, H: 1, Background: "#DCE3D6"},
+	)
+	if got := run(rail, ruleRailSection); len(got) != 1 {
+		t.Errorf("rail section rule missed a drawn divider: %d", len(got))
+	}
+	rail.Nodes[1].H = 12
+	if got := run(rail, ruleRailSection); len(got) != 0 {
+		t.Errorf("rail section rule rejected spacing: %v", got)
+	}
+
+	// effect/control-face
+	face := uiShadow{Y: 0.5, Blur: 1.5, Colour: "#0F1D1421"}
+	control := tree("settings", uiNode{ID: 1, Key: "settings-folder", Background: "#FCFCF8", Shadows: []uiShadow{face}})
+	if got := run(control, ruleControlFace); len(got) != 0 {
+		t.Errorf("control face rule rejected a soft face: %v", got)
+	}
+	control.Nodes[0].BorderColour = "#748569"
+	if got := run(control, ruleControlFace); len(got) == 0 {
+		t.Error("control face rule missed an outlined control")
+	}
+	control.Nodes[0].BorderColour = ""
+	control.Nodes[0].Shadows = nil
+	if got := run(control, ruleControlFace); len(got) == 0 {
+		t.Error("control face rule missed a control without face shadow")
+	}
+
+	// copy/settings-duplicate
+	copyTree := tree("settings",
+		uiNode{ID: 1, Key: "settings-fields"},
+		uiNode{ID: 2, Parent: 1, Role: "text", Text: "Repeated helper sentence.", FontSize: 12},
+		uiNode{ID: 3, Parent: 1, Role: "text", Text: "Repeated helper sentence.", FontSize: 12},
+	)
+	if got := run(copyTree, ruleSettingsDuplicateCopy); len(got) != 1 {
+		t.Errorf("duplicate copy rule missed repeated text: %d", len(got))
+	}
+	copyTree.Nodes[2].Text = "Different helper sentence."
+	if got := run(copyTree, ruleSettingsDuplicateCopy); len(got) != 0 {
+		t.Errorf("duplicate copy rule rejected unique text: %v", got)
+	}
+
+	// copy/tooltip-repeats
+	tip := tree("list", uiNode{ID: 1, Role: "text", Text: "Release notes", Tooltip: "Release notes"})
+	if got := run(tip, ruleTooltipRepeats); len(got) != 1 {
+		t.Errorf("tooltip rule missed a repeating tooltip: %d", len(got))
+	}
+	tip.Nodes[0].Truncated = true
+	if got := run(tip, ruleTooltipRepeats); len(got) != 0 {
+		t.Errorf("tooltip rule rejected a truncated label: %v", got)
 	}
 }
 

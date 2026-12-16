@@ -312,11 +312,19 @@ func (a *nativeApp) view(c *ui.Context) {
 			})
 		default:
 			// Only switching between the list and the editor crossfades the
-			// panes.
+			// panes. The first-run welcome card is a workspace of its own, so
+			// it stays on screen in the single-pane layout instead of living
+			// inside a hidden editor pane.
 			ui.Column(c.Key("single-pane-workspace")).Fill().Children(func() {
-				if a.narrowEditor {
+				switch {
+				case a.welcomeOpen && a.note == nil:
+					pane := ui.Column(c.Key("welcome-pane")).Grow(1).MinWidth(0)
+					editorCard(pane)
+					pane.Padding(a.contentPadding())
+					pane.Children(func() { a.welcomeCard(c, t) })
+				case a.narrowEditor:
 					a.editorPane(c, t)
-				} else {
+				default:
 					a.notesPane(c, t)
 				}
 			})
@@ -502,7 +510,7 @@ func chromeButton(c *ui.Context, label string) ui.Element {
 	chrome.TextMuted = navyText
 	chrome.InverseText = inkNavy
 	return underTheme(c, func() *ui.Theme { return chrome }, func() ui.Element {
-		return actionButton(c, label).Padding(space1, space3).Radius(radiusControl)
+		return ui.Button(c, label).Transition(motionPress).Padding(space1, space3).Radius(radiusControl)
 	})
 }
 
@@ -849,8 +857,9 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 					// Tags follow the notebook tree instead of being pinned to the
 					// bottom of a growing pane, so a short tree does not open a
 					// hollow middle between two sections that belong together.
-					ui.Box(c).Height(8)
-					hairlineRule(c)
+					// The quiet Tags heading separates the two groups; no drawn
+					// hairline is needed between them.
+					ui.Box(c).Height(12)
 					ui.Row(c).Padding(space2, space1, space2, space1).Gap(space1).AlignItems(ui.Center).Children(func() {
 						label(c, "Tags")
 						ui.Spacer(c)
@@ -1160,7 +1169,7 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 		}
 		iconOnCap(c, iconFolder, 13, sizeUI, iconColor)
 		if renaming {
-			in := ui.TextInput(c.Key("inline-rename:notebook:"+id), &a.inlineRenameTitle).
+			in := faceInput(c, "inline-rename:notebook:"+id, &a.inlineRenameTitle).
 				Label("Inline rename").
 				FontSize(sizeUI).
 				Padding(2, 6).
@@ -1338,7 +1347,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 			iconOnCap(c, rowIcon, 13, sizeUI, iconColor)
 		}
 		if renaming {
-			in := ui.TextInput(c.Key("inline-rename:"+key), &a.inlineRenameTitle).
+			in := faceInput(c, "inline-rename:"+key, &a.inlineRenameTitle).
 				Label("Inline rename").
 				FontSize(sizeUI).
 				Padding(2, 6).
@@ -1433,35 +1442,36 @@ type noteDrag struct {
 // railOverlay is the slide-over the rail becomes below the breakpoint.
 func (a *nativeApp) railOverlay(c *ui.Context, t *ui.Theme) {
 	ui.DialogBase(c.Key("notebook-drawer"), &a.railOpen, func(back, panel ui.Element) {
+		back.Key("rail-drawer-scrim")
 		v := panel.Keyframes("slide", []ui.Keyframe{
 			{At: 0, Value: 0},
 			{At: 220 * time.Millisecond, Value: 1, Ease: ui.EaseOut},
 		})
-		// The panel is the whole window, laid out as a row; only the rail
-		// inside it paints, and the rest of the row is the way out, as a
-		// backdrop is for a dialog. Sliding the rail itself, rather than an
-		// absolutely placed panel, keeps the list behind it laid out as it is.
-		top := c.TitleBar().Height
-		if windowsChrome {
-			// The drawer slides below the titlebar instead of trapping it
-			// behind a full-window backdrop.
-			top = max(float32(48), c.TitleBar().Height)
+		// The panel covers only the workspace below the whole narrow top bar:
+		// the window controls, title row and search field stay visible and
+		// usable. The drawer then sits on the main-row card gap like the list
+		// card behind it, so its top edge lines up with that card.
+		barH := topBarHeight
+		if h := c.TitleBar().Height; h > 0 {
+			barH = h
 		}
+		top := barH + space1 + 36
 		veil := scrim.Alpha(float32(scrim.A) / 255 * 0.8 * v)
+		// The scrim sits below the narrow top bar, so the window controls,
+		// search and drawer stay on one clean top edge.
 		back.Absolute().Left(0).Top(top).Right(0).Bottom(0).
 			Background(veil)
-		panel.Absolute().Left(0).Top(0).Right(0).Bottom(0).
+		panel.Absolute().Left(0).Top(top).Right(0).Bottom(0).
 			Background(ui.Transparent).Radius(0)
 		panel.Children(func() {
-			ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-				rail := ui.Column(c).Width(railWidth).Shrink(0).Background(glassRailTone).
-					Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRailTint)}).
+			ui.Row(c.Key("rail-drawer-panel")).Fill().AlignItems(ui.Stretch).Padding(cardGap).Children(func() {
+				rail := ui.Column(c.Key("rail-drawer")).Width(railWidth).FillHeight().Shrink(0).
 					Translate((v-1)*railWidth, 0)
 				rail.Children(func() {
 					a.railPane(c, t)
 				})
 				// The rest of the window is the way out, as a dialog's backdrop.
-				outside := ui.Box(c).Grow(1).Label("Close the notebook drawer")
+				outside := ui.Box(c.Key("rail-drawer-outside")).Grow(1).Label("Close the notebook drawer")
 				if outside.Clicked() {
 					a.railOpen = false
 				}
@@ -1810,15 +1820,14 @@ func highlightSpans(title, q string) []ui.Span {
 		if r.start > at {
 			spans = append(spans, ui.Span{Text: title[at:r.start]})
 		}
-		spans = append(spans, ui.Span{
-			Text:                title[r.start:r.end],
-			Weight:              600,
-			Background:          violet.Alpha(0.26),
-			Radius:              3,
-			Underline:           true,
-			DecorationColor:     violet,
-			DecorationThickness: 1.5,
-		})
+							// One quiet tint marks the match: no second underline on top of
+					// it, so the title reads as a clean chip, not a double mark.
+					spans = append(spans, ui.Span{
+						Text:       title[r.start:r.end],
+						Weight:     600,
+						Background: violet.Alpha(0.24),
+						Radius:     3,
+					})
 		at = r.end
 	}
 	if at < len(title) {
@@ -1867,7 +1876,10 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 	// the editor or the rail is in use it stays a quieter current state.
 	listFocused := a.list.FocusWithin(c)
 	current := a.note != nil && i == a.selectedNote
-	bulk := a.selection.Has(n.ID)
+	// The bulk accent rail belongs only to a real multi-row selection. A
+	// plain click leaves one id in the selection, which must not turn the
+	// chosen note into a striped row.
+	bulk := a.selection.Len() > 1 && a.selection.Has(n.ID)
 	row := ui.Row(c).Padding(0, space3).Gap(space2).AlignItems(ui.Center).MinHeight(rowHeight).Key(n.ID)
 	row.ContextMenu(func(m *ui.Menu) {
 		selectNote := func() {
@@ -2029,7 +2041,10 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 				} else {
 					name = ui.Text(c, title).FontSize(sizeUI).FixedLineHeight(gridLineHeight(sizeUI)).SingleLine().Grow(1).MinWidth(0)
 				}
-				name.Ellipsis("…").Tooltip(title)
+				name.Ellipsis("…")
+				if name.Truncated() {
+					name.Tooltip(title)
+				}
 				if current {
 					name.TextColor(inkNavy)
 					if listFocused {
@@ -2045,8 +2060,11 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 					if current {
 						snippetColor = inkNavy
 					}
-					ui.RichText(c, highlightSpans(snippet, a.searchHighlight)...).
-						FontSize(sizeSmall).TextColor(snippetColor).SingleLine().MinWidth(0).Tooltip(snippet)
+					snip := ui.RichText(c, highlightSpans(snippet, a.searchHighlight)...).
+						FontSize(sizeSmall).TextColor(snippetColor).SingleLine().MinWidth(0).Ellipsis("…")
+					if snip.Truncated() {
+						snip.Tooltip(snippet)
+					}
 				}
 			})
 			timeColor := inkSoft
@@ -2306,8 +2324,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 				row.Column().AlignItems(ui.Stretch)
 			}
 			row.Children(func() {
-				metaGroup := metaPillGroup(c, "editor-meta-context")
-				metaGroup.Element = metaGroup.Element.MinWidth(0).Shrink(1)
+				metaGroup := metaPillGroup(c, "editor-meta-context").MinWidth(0).Shrink(1)
 				metaGroup.Children(func() {
 					if a.narrow {
 						if iconButton(c, "narrow-back-notes", iconChevronLeft, "Back to notes", "Back to the note list").Clicked() {
@@ -2323,7 +2340,6 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 					// No Grow: each pill hugs its text instead of splitting the row in
 					// half and leaving a hollow bar.
 					move = metaPillPane(c, "hdr-move", iconFolder, nbName, "Move note", "Move to another notebook").Shrink(1).MinWidth(0)
-					metaGroup.Pane(move)
 					if move.Clicked() {
 						a.moveFilter = ""
 						a.moveOpen = !a.moveOpen
@@ -2346,7 +2362,6 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 						}
 						tags = metaPillPane(c, "hdr-tags", iconTag, tagLabel, "Note tags", "Tags on this note").Shrink(1).MinWidth(0)
 					}
-					metaGroup.Pane(tags)
 					if tags.Clicked() {
 						a.tagFilter = ""
 						a.tagMenuOpen = !a.tagMenuOpen
@@ -2361,7 +2376,6 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 							todoText = "☑ Done"
 						}
 						pill := metaPillPaneTone(c, "hdr-todo", nil, todoText, "Todo", "Toggle task done", done)
-						metaGroup.Pane(pill)
 						if pill.Clicked() {
 							a.setTodoCompleted(a.note.ID, !done)
 						}
@@ -2685,7 +2699,7 @@ func (a *nativeApp) tagMenu(c *ui.Context, opening bool) {
 		focusFirst := false
 		room := menuScrollWidth(240)
 		if len(a.tags) > 1 {
-			filter := ui.TextInput(c.Key("tag-filter"), &a.tagFilter).
+			filter := faceInput(c, "tag-filter", &a.tagFilter).
 				Placeholder("Filter tags…").
 				Label("Filter tags").
 				Width(room)
@@ -2755,7 +2769,7 @@ func (a *nativeApp) notebookPicker(c *ui.Context, t *ui.Theme, heading, current 
 	}
 	room := menuScrollWidth(240)
 	if len(a.notebooks) > 1 {
-		ui.TextInput(c.Key("notebook-filter:"+heading), &a.moveFilter).
+		faceInput(c, "notebook-filter:"+heading, &a.moveFilter).
 			Placeholder("Filter notebooks…").
 			Label("Filter notebooks").
 			Width(room)
@@ -2980,12 +2994,14 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 		var input ui.Element
 		var reveal bool
 		ui.Column(c).Width(480).Gap(space2).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(space2).Padding(space1, space2).
-				Background(paperSunken).Border(1, outlineControl).Radius(radiusControl).
-				FocusRingWithin(true).Children(func() {
+			searchBox := ui.Row(c).AlignItems(ui.Center).Gap(space2).Padding(space1, space2).
+				Background(faceSurface()).Radius(radiusControl).FocusRingWithin(true)
+			searchBox = faceShadow(searchBox)
+			searchBox.Children(func() {
 				iconOnCap(c, iconSearch, 15, sizeUI, inkSoft)
 				input = ui.TextInput(c.Key("palette-input"), &a.paletteQuery).
 					Placeholder("Type a note title or command…").
+					PlaceholderColor(facePlaceholder).
 					Label("Command palette search").
 					Role(ui.RoleComboBox).HasPopup(ui.PopupListBox).Expanded(true).
 					Background(ui.Transparent).

@@ -90,6 +90,34 @@ func TestBulkSelectionKeepsTodosOpen(t *testing.T) {
 	}
 }
 
+// bulkRailPixels counts the accent rail pixels in the left edge of the row
+// carrying title. A single chosen row paints none; a multi-row selection
+// paints one on each chosen row.
+func bulkRailPixels(tt *ui.Tester, title string) int {
+	r, ok := tt.Find(title)
+	if !ok {
+		return 0
+	}
+	img := tt.Image()
+	b := img.Bounds()
+	sx := float32(b.Dx()) / 1280
+	sy := float32(b.Dy()) / 800
+	x0, x1 := int((r.X-4)*sx), int((r.X+30)*sx)
+	y0, y1 := int(r.Y*sy), int((r.Y+r.H)*sy)
+	count := 0
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			cr, cg, cb, _ := img.At(x, y).RGBA()
+			rr, gg, bb := int(cr>>8), int(cg>>8), int(cb>>8)
+			if rr >= 60 && rr <= 120 && gg >= 85 && gg <= 130 && bb >= 50 && bb <= 105 && gg-rr >= 8 && gg-bb >= 12 {
+				count++
+			}
+		}
+	}
+	return count
+}
+
+
 // TestSingleClickSelectionClearsOnNotebookSwitchAndNewNote checks that a row
 // chosen by one click does not stay selected when the open note changes from
 // the rail or the New note action.
@@ -128,6 +156,21 @@ func TestSingleClickSelectionClearsOnNotebookSwitchAndNewNote(t *testing.T) {
 	if app.selection.Len() != 1 || !app.selection.Has(alpha.ID) {
 		t.Fatalf("selection after plain click = %v, want Alpha", app.selectedIDs())
 	}
+	// One chosen row is not a bulk selection: no accent rail may paint on it.
+	if got := bulkRailPixels(tt, "Alpha"); got > 0 {
+		t.Fatalf("single chosen row painted %d bulk-rail pixels", got)
+	}
+	// The rail comes back only when a second row joins the selection.
+	app.selection.Add(beta.ID)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if got := bulkRailPixels(tt, "Alpha"); got == 0 {
+		t.Fatal("multi-row selection painted no bulk rail on its chosen rows")
+	}
+	app.selection.Clear()
+	app.selection.Add(alpha.ID)
+	tt.Frame()
 
 	// Switch to All notes: Alpha is still visible there, but Beta is now open.
 	click(t, tt, "Open notebooks")

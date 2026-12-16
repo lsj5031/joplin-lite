@@ -514,9 +514,10 @@ func uiAbs32(v float32) float32 {
 }
 
 // elevation/scale: every painted shadow matches a theme recipe: one ArcMD
-// floating shadow for glass layers, or the kero chosen-row recipe (faint ring
-// plus tiny drop in light; tight dark shadows in dark). A chosen row may carry
-// that pair/trio; any other stacked shadow, and any pure black shadow, fails.
+// floating shadow for glass layers, the kero chosen-row recipe (faint ring
+// plus tiny drop in light; tight dark shadows in dark), or the kero control
+// face recipe. A chosen row or a control face may carry its recipe; any other
+// stacked shadow, and any pure black shadow, fails.
 func ruleElevationScale(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
 	if len(tokens.Elevations) == 0 {
 		uiUnmeasured(res, "elevation/scale", "the token list carries no elevation recipes")
@@ -535,7 +536,7 @@ func ruleElevationScale(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
 			if !uiShown(n) || len(n.Shadows) == 0 {
 				continue
 			}
-			count, chosenOnly := 0, true
+			count, chosenOnly, faceOnly := 0, true, true
 			for _, sh := range n.Shadows {
 				if !sh.Inset {
 					count++
@@ -552,26 +553,33 @@ func ruleElevationScale(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
 				match, level := false, ""
 				for _, a := range allowed {
 					if uiNear(sh.X, a.X, 0.01) && uiNear(sh.Y, a.Y, 0.01) && uiNear(sh.Blur, a.Blur, 0.01) && uiNear(sh.Spread, a.Spread, 0.01) && uiSameRGBA(sh.Colour, a.Colour) {
-						match, level = true, a.Level
-						break
+						// The dark face recipe shares its geometry with the chosen
+						// row recipe; prefer face so a primary control on accent
+						// fill is accepted as a control face, not a chosen row.
+						if !match || a.Level == "face" {
+							match, level = true, a.Level
+						}
 					}
 				}
 				if !match {
 					uiAdd(res, t, "elevation/scale", uiName(n),
 						fmt.Sprintf("shadow (%s,%s,%s,%s) %s", uiFmt(sh.X), uiFmt(sh.Y), uiFmt(sh.Blur), uiFmt(sh.Spread), sh.Colour),
-						"the floating glass or kero chosen-row theme recipe")
-					chosenOnly = false
+						"the floating glass, kero chosen-row or control-face theme recipe")
+					chosenOnly, faceOnly = false, false
 					continue
 				}
 				if level != "chosen" {
 					chosenOnly = false
 				}
+				if level != "face" {
+					faceOnly = false
+				}
 				if n.Modal && level != "floating" {
 					uiAdd(res, t, "elevation/scale", uiName(n), "dialog uses the "+level+" shadow", "the floating dialog shadow")
 				}
 			}
-			if count > 1 && !(chosenOnly && chosenRows[n.Background]) {
-				uiAdd(res, t, "elevation/scale", uiName(n), fmt.Sprintf("%d stacked shadows", count), "one floating shadow, or the kero chosen-row recipe")
+			if count > 1 && !(chosenOnly && chosenRows[n.Background]) && !faceOnly {
+				uiAdd(res, t, "elevation/scale", uiName(n), fmt.Sprintf("%d stacked shadows", count), "one floating shadow, the kero chosen-row recipe or the control-face recipe")
 			}
 		}
 	}

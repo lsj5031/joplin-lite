@@ -296,9 +296,13 @@ func TestNativeEmptyGuidance(t *testing.T) {
 	registerFonts()
 	for _, size := range [][2]int{{900, 600}, {1024, 640}, {1280, 800}} {
 		app, _ := openNativeTestApp(t)
+		// This is the empty list after the first-run welcome card is
+		// dismissed, not the onboarding screen itself.
+		app.dismissWelcome()
 		tt := ui.NewTester(app.view, size[0], size[1])
 		if !tt.HasText("No notes here yet") || !tt.HasText("Local only") {
-			t.Fatal("empty library lacks the empty list or local state")
+			t.Fatalf("empty library lacks the empty list or local state: notes=%v local=%v welcome=%v",
+				tt.HasText("No notes here yet"), tt.HasText("Local only"), app.welcomeOpen)
 		}
 		if dir := os.Getenv("CAPTURE_DIR"); dir != "" {
 			capture(t, dir, fmt.Sprintf("%dx%d-empty-library", size[0], size[1]), tt)

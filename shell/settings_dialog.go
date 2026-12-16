@@ -43,7 +43,10 @@ func settingsRowKey(c *ui.Context, rowKey, label, desc string, control func()) u
 		left.Children(func() {
 			ui.Text(c, label).FontSize(sizeUI).FontWeight(600).TextColor(inkNavy)
 			if desc != "" {
-				ui.Text(c, desc).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…").Tooltip(desc)
+				d := ui.Text(c, desc).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
+				if d.Truncated() {
+					d.Tooltip(desc)
+				}
 			}
 		})
 		right := ui.Row(c).Shrink(0).AlignItems(ui.Center)
@@ -167,8 +170,9 @@ func (a *nativeApp) settingsSidebar(c *ui.Context) {
 	}
 }
 
-// settingsGeneralPage is one appearance row: label and description left,
-// the Light/Dark choice right.
+// settingsGeneralPage is one appearance row: the label left and the
+// Light/Dark choice right. The row label carries the meaning, so no section
+// heading or helper sentence repeats it.
 func (a *nativeApp) settingsGeneralPage(c *ui.Context, t *ui.Theme) {
 	choice := 0
 	if a.settings.Dark {
@@ -176,20 +180,26 @@ func (a *nativeApp) settingsGeneralPage(c *ui.Context, t *ui.Theme) {
 	}
 	changed := false
 	ui.Column(c.Key("settings-general")).Padding(space1, 0).Gap(space4).Children(func() {
-		settingsSectionLabel(c, "Appearance")
-		settingsRow(c, "appearance", "Appearance", "Choose how Joplin Lite looks.", func() {
+		settingsRow(c, "appearance", "Appearance", "", func() {
 			group := ui.RadioGroup(c, func() {
 				light := ui.Radio(c, &choice, 0, "Light").Justify(ui.Center).MinWidth(64).MinHeight(32).
-					Padding(space1, space3).Radius(radiusControl).Border(1, outlineControl)
+					Padding(space1, space3).Radius(radiusControl).Border(1, ui.Transparent)
 				if choice == 0 {
-					light.Background(tintChosen).Border(1, routeBlue)
+					light.Background(selectionFill)
+				} else {
+					light.Background(faceSurface())
 				}
+				light = faceShadow(light)
 				light.Bind(&a.settingsFocus)
 				dark := ui.Radio(c, &choice, 1, "Dark").Justify(ui.Center).MinWidth(64).MinHeight(32).
-					Padding(space1, space3).Radius(radiusControl).Border(1, outlineControl)
+					Padding(space1, space3).Radius(radiusControl).Border(1, ui.Transparent)
 				if choice == 1 {
-					dark.Background(tintChosen).Border(1, routeBlue)
+					dark.Background(selectionFill)
+				} else {
+					dark.Background(faceSurface())
 				}
+				dark = faceShadow(dark)
+				_ = dark
 			}).Row().Gap(space2).Label("Appearance")
 			changed = group.Changed() || (choice == 1) != a.settings.Dark
 		})
@@ -208,7 +218,10 @@ func (a *nativeApp) settingsField(c *ui.Context, label, desc string, field func(
 		head := ui.Column(c).Width(settingsCardContent).Gap(space1).Children(func() {
 			settingsFieldLabel(c, label)
 			if desc != "" {
-				ui.Text(c, desc).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…").Tooltip(desc)
+				d := ui.Text(c, desc).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
+				if d.Truncated() {
+					d.Tooltip(desc)
+				}
 			}
 		})
 		_ = head
@@ -226,7 +239,10 @@ func (a *nativeApp) settingsSecretField(c *ui.Context, label, desc, showLabel st
 			left.Children(func() {
 				settingsFieldLabel(c, label)
 				if desc != "" {
-					ui.Text(c, desc).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…").Tooltip(desc)
+					d := ui.Text(c, desc).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
+					if d.Truncated() {
+						d.Tooltip(desc)
+					}
 				}
 			})
 			a.settingsRevealSwitch(c, showLabel)
@@ -249,22 +265,22 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 		switch a.settings.Target {
 		case targetFolder:
 			a.settingsField(c, "Sync folder", "Folder the File system target uses.", func() {
-				ui.TextInput(c.Key("settings-folder"), &a.settings.LocalDir).
+				faceInput(c, "settings-folder", &a.settings.LocalDir).
 					Placeholder("Folder Joplin's File system target uses").
 					Label("Sync folder path").Width(settingsCardContent)
 			})
 		case targetServer:
 			a.settingsField(c, "Server URL", "Base address of your Joplin Server.", func() {
-				ui.TextInput(c.Key("settings-url"), &a.settings.ServerURL).
+				faceInput(c, "settings-url", &a.settings.ServerURL).
 					Placeholder("https://sync.example.com").
 					Label("Joplin Server URL").Width(settingsCardContent)
 			})
 			a.settingsField(c, "Email", "Email for your server account.", func() {
-				ui.TextInput(c.Key("settings-user"), &a.settings.Username).
+				faceInput(c, "settings-user", &a.settings.Username).
 					Label("Server account email").Width(settingsCardContent)
 			})
 			a.settingsSecretField(c, "Password", "Leave empty to keep the saved password.", "Show server password", func() {
-				password := ui.TextInput(c.Key("settings-pass"), &a.settings.Password).
+				password := faceInput(c, "settings-pass", &a.settings.Password).
 					Placeholder("Leave empty to keep the saved password").
 					Label("Server account password").Width(settingsCardContent)
 				if !a.settingsReveal {
@@ -274,7 +290,7 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 		case targetWebDAV, targetNextcloud:
 			name := targetLabel(a.settings.Target)
 			a.settingsField(c, "Folder URL", "WebDAV folder address for your notes.", func() {
-				davURL := ui.TextInput(c.Key("settings-webdav-url"), &a.settings.WebDAVURL).
+				davURL := faceInput(c, "settings-webdav-url", &a.settings.WebDAVURL).
 					Label(name + " folder URL").Width(settingsCardContent)
 				if a.settings.Target == targetNextcloud {
 					davURL.Placeholder("https://cloud.example.com/remote.php/dav/files/you/Joplin")
@@ -283,11 +299,11 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 				}
 			})
 			a.settingsField(c, "Username", "Account name for this server.", func() {
-				ui.TextInput(c.Key("settings-webdav-user"), &a.settings.WebDAVUsername).
+				faceInput(c, "settings-webdav-user", &a.settings.WebDAVUsername).
 					Label(name + " username").Width(settingsCardContent)
 			})
 			a.settingsSecretField(c, "Password", "Leave empty to keep the saved password.", "Show "+name+" password", func() {
-				password := ui.TextInput(c.Key("settings-webdav-pass"), &a.settings.WebDAVPassword).
+				password := faceInput(c, "settings-webdav-pass", &a.settings.WebDAVPassword).
 					Placeholder("Leave empty to keep the saved password").
 					Label(name + " password").Width(settingsCardContent)
 				if !a.settingsReveal {
@@ -300,11 +316,11 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 			})
 		case targetDropbox:
 			a.settingsField(c, "App key", "App key from your Dropbox app console.", func() {
-				ui.TextInput(c.Key("settings-dropbox-key"), &a.settings.DropboxAppKey).
+				faceInput(c, "settings-dropbox-key", &a.settings.DropboxAppKey).
 					Label("Dropbox app key").Width(settingsCardContent)
 			})
 			a.settingsSecretField(c, "App secret", "Leave empty to keep the saved secret.", "Show Dropbox app secret", func() {
-				secret := ui.TextInput(c.Key("settings-dropbox-secret"), &a.settings.DropboxAppSecret).
+				secret := faceInput(c, "settings-dropbox-secret", &a.settings.DropboxAppSecret).
 					Placeholder("Leave empty to keep the saved secret").
 					Label("Dropbox app secret").Width(settingsCardContent)
 				if !a.settingsReveal {
@@ -314,25 +330,25 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 			a.dropboxSignIn(c, t)
 		case targetS3:
 			a.settingsField(c, "Endpoint", "Optional endpoint URL; AWS uses its own.", func() {
-				ui.TextInput(c.Key("settings-s3-url"), &a.settings.S3URL).
+				faceInput(c, "settings-s3-url", &a.settings.S3URL).
 					Placeholder("https://s3.example.com").
 					Label("S3 endpoint").Width(settingsCardContent)
 			})
 			a.settingsField(c, "Region", "Region where your bucket lives.", func() {
-				ui.TextInput(c.Key("settings-s3-region"), &a.settings.S3Region).
+				faceInput(c, "settings-s3-region", &a.settings.S3Region).
 					Placeholder("us-east-1").
 					Label("S3 region").Width(settingsCardContent)
 			})
 			a.settingsField(c, "Bucket", "Bucket that stores the notes.", func() {
-				ui.TextInput(c.Key("settings-s3-bucket"), &a.settings.S3Bucket).
+				faceInput(c, "settings-s3-bucket", &a.settings.S3Bucket).
 					Label("S3 bucket").Width(settingsCardContent)
 			})
 			a.settingsField(c, "Access key", "Access key ID for the bucket.", func() {
-				ui.TextInput(c.Key("settings-s3-key"), &a.settings.S3AccessKey).
+				faceInput(c, "settings-s3-key", &a.settings.S3AccessKey).
 					Label("S3 access key").Width(settingsCardContent)
 			})
 			a.settingsSecretField(c, "Secret key", "Leave empty to keep the saved secret.", "Show S3 secret key", func() {
-				secret := ui.TextInput(c.Key("settings-s3-secret"), &a.settings.S3SecretKey).
+				secret := faceInput(c, "settings-s3-secret", &a.settings.S3SecretKey).
 					Placeholder("Leave empty to keep the saved secret").
 					Label("S3 secret key").Width(settingsCardContent)
 				if !a.settingsReveal {
@@ -343,8 +359,8 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 				ui.Switch(c, &a.settings.S3ForcePathStyle).Label("Path-style addressing").Radius(9)
 			})
 		case targetOff:
-			ui.Text(c, "Notes stay on this device; nothing is sent anywhere.").
-				FontSize(sizeUI).TextColor(inkSoft).Width(settingsCardContent)
+			// The Connection row below already says local only with its
+			// reason; no second sentence repeats it.
 		}
 
 		if a.settings.Target != targetDropbox {
@@ -381,16 +397,16 @@ func (a *nativeApp) settingsSecurityPage(c *ui.Context, t *ui.Theme) {
 			// Keychain. Show that state without loading or revealing the
 			// secret into the dialog draft.
 			keychainValue := "Stored in Joplin's Keychain"
-			a.settingsField(c, "Master password", "Managed by Joplin's Keychain on this Mac.", func() {
-				master := ui.TextInput(c.Key("settings-e2ee"), &keychainValue).
+			a.settingsField(c, "Master password", "", func() {
+				master := faceInput(c, "settings-e2ee", &keychainValue).
 					Label("E2EE master password").Width(settingsCardContent).ReadOnly(true)
 				master.Bind(&a.settingsFocus)
 			})
 			ui.Text(c, "The master password comes from Joplin's Keychain. It is read-only here and is not saved in this profile.").
 				FontSize(sizeSmall).TextColor(inkSoft).Width(settingsCardContent)
 		} else {
-			a.settingsSecretField(c, "Master password", "Password for end-to-end encryption in this vault.", "Show master password", func() {
-				master := ui.TextInput(c.Key("settings-e2ee"), &a.settings.MasterPassword).
+			a.settingsSecretField(c, "Master password", "", "Show master password", func() {
+				master := faceInput(c, "settings-e2ee", &a.settings.MasterPassword).
 					Placeholder("Leave empty when E2EE is off").
 					Label("E2EE master password").Width(settingsCardContent)
 				if !a.settingsReveal {
@@ -424,15 +440,14 @@ func (a *nativeApp) settingsSecurityPage(c *ui.Context, t *ui.Theme) {
 // Regenerate on one row under it and the status hint below.
 func (a *nativeApp) settingsClipperPage(c *ui.Context, t *ui.Theme) {
 	ui.Column(c.Key("settings-clipper")).Padding(space1, 0).Gap(space4).Children(func() {
-		settingsSectionLabel(c, "Clipper token")
-		ui.Text(c, "Copy this token into the Joplin Web Clipper.").
-			FontSize(sizeUI).TextColor(inkSoft).Width(settingsCardContent)
+		settingsSectionLabel(c, "Web Clipper")
 
 		token := strings.TrimSpace(a.settings.APIToken)
 		a.settingsField(c, "Token", "The token the Web Clipper sends with each request.", func() {
 			field := ui.Row(c.Key("settings-token")).Width(settingsCardContent).Height(32).
-				Padding(space2, space3).Border(1, outlineControl).Radius(radiusControl).
-				Background(paperRaised).AlignItems(ui.Center).Label("Clipper API token")
+				Padding(space2, space3).Border(1, ui.Transparent).Radius(radiusControl).
+				Background(faceSurface()).AlignItems(ui.Center).Label("Clipper API token")
+			field = faceShadow(field)
 			field.Children(func() {
 				text := token
 				if text == "" {
@@ -473,7 +488,7 @@ func (a *nativeApp) settingsClipperPage(c *ui.Context, t *ui.Theme) {
 			}
 		})
 
-		note := "Generated on first run. Copy it into the Joplin Web Clipper."
+		note := "Generated on first run."
 		if token == "" {
 			note = "No token yet. Choose Regenerate to make one."
 		}

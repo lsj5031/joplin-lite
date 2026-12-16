@@ -1348,7 +1348,7 @@ func TestNativeTargetPickerOffHidesFields(t *testing.T) {
 			t.Fatalf("%s still shows with Off", label)
 		}
 	}
-	if !tt.HasText("Notes stay on this device; nothing is sent anywhere.") {
+	if !tt.HasText("Nothing leaves this device.") || !tt.HasText("Local only") {
 		t.Fatal("Off does not say the notes stay on this device")
 	}
 }

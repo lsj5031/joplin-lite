@@ -91,6 +91,12 @@ var (
 	chosenDarkShadow = ui.RGBA(3, 8, 4, 0.20)
 	chosenDarkDeep   = ui.RGBA(3, 8, 4, 0.24)
 
+	// kero control face: soft white fill with a tiny drop and faint ring in
+	// light; a lighter fill inside a lit edge with tight shadows in dark.
+	faceDropShadow = ui.RGBA(15, 29, 20, 0.13)
+	faceRingShadow = ui.RGBA(15, 29, 20, 0.05)
+	facePlaceholder = inkNavy.Mix(inkSoft, 0.35)
+
 	// ArcMD glass: one lit rim, one diagonal sheen and one soft shadow.
 	glassRimHi  = ui.RGBA(255, 255, 255, 0.96)
 	glassRimDim = ui.RGBA(52, 66, 56, 0.10)
@@ -180,6 +186,9 @@ func applyPalette(dark bool) {
 		chosenDropShadow = ui.RGBA(3, 8, 4, 0.20)
 		chosenDarkShadow = ui.RGBA(3, 8, 4, 0.20)
 		chosenDarkDeep = ui.RGBA(3, 8, 4, 0.24)
+		faceDropShadow = ui.RGBA(15, 29, 20, 0.13)
+		faceRingShadow = ui.RGBA(15, 29, 20, 0.05)
+		facePlaceholder = inkNavy.Mix(inkSoft, 0.35)
 		glassRimHi = ui.RGBA(255, 255, 255, 0.96)
 		glassRimDim = ui.RGBA(238, 241, 229, 0.10)
 		glassRimLo = ui.RGBA(255, 255, 255, 0.76)
@@ -253,6 +262,9 @@ func applyPalette(dark bool) {
 	chosenDropShadow = ui.RGBA(15, 29, 20, 0.05)
 	chosenDarkShadow = ui.RGBA(3, 8, 4, 0.20)
 	chosenDarkDeep = ui.RGBA(3, 8, 4, 0.24)
+	faceDropShadow = ui.RGBA(15, 29, 20, 0.13)
+	faceRingShadow = ui.RGBA(15, 29, 20, 0.05)
+	facePlaceholder = inkNavy.Mix(inkSoft, 0.35)
 	glassRimHi = ui.RGBA(255, 255, 255, 0.96)
 	glassRimDim = ui.RGBA(52, 66, 56, 0.10)
 	glassRimLo = ui.RGBA(255, 255, 255, 0.76)
@@ -562,25 +574,86 @@ func actionTheme() *ui.Theme {
 	return t
 }
 
+// faceSurface, faceHover and facePressed are the kero control face colours:
+// white in light, a lighter white tint in dark, and darker tonal steps for
+// hover and press. Every control stands on one of these fills, not a line.
+func faceSurface() ui.Color {
+	if darkPalette {
+		return rowSelected
+	}
+	return paperCard
+}
+
+func faceHover() ui.Color {
+	if darkPalette {
+		return rowSelectedHover
+	}
+	return paperRaised
+}
+
+func facePressed() ui.Color {
+	if darkPalette {
+		return tintChosenPressed
+	}
+	return paperSunken
+}
+
+// controlTheme is designTheme for a face control: soft fill, transparent
+// border, so the control shows its edge by fill and shadow alone.
+func controlTheme() *ui.Theme {
+	t := designTheme()
+	t.Surface = faceSurface()
+	t.SurfaceHover = faceHover()
+	t.SurfacePressed = facePressed()
+	t.Border = ui.Transparent
+	t.BorderHover = ui.Transparent
+	return t
+}
+
+// faceShadow adds the kero face elevation: the tiny drop and faint ring in
+// light, or the lit gradient edge and tight dark shadows in dark.
+func faceShadow(el ui.Element) ui.Element {
+	el = el.Border(1, ui.Transparent)
+	if darkPalette {
+		return el.BorderLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+			{inkNavy.Alpha(0.18), 0}, {inkNavy.Alpha(0.06), 1},
+		}}).
+			Shadow(0, 1, 1, 0, chosenDarkShadow).
+			Shadow(0, 2, 2, -1, chosenDarkShadow).
+			Shadow(0, 4, 6, -3, chosenDarkDeep)
+	}
+	return el.Shadow(0, 0.5, 1.5, 0, faceDropShadow).
+		Shadow(0, 0, 0, 0.5, faceRingShadow)
+}
+
+// faceInput builds a MyGO text field on the control face, so its fill and
+// edge match every other control instead of painting an outlined box.
+func faceInput(c *ui.Context, key string, value *string) ui.Element {
+	el := underTheme(c, controlTheme, func() ui.Element {
+		return ui.TextInput(c.Key(key), value).PlaceholderColor(facePlaceholder)
+	})
+	return faceShadow(el)
+}
+
 // primaryAction is the sage-accented primary button. MyGO colors primary buttons
 // from the accent, so the action theme goes on for the construction only.
 func primaryAction(c *ui.Context, label string) ui.Element {
-	return underTheme(c, actionTheme, func() ui.Element { return ui.PrimaryButton(c, label) }).
+	return faceShadow(underTheme(c, actionTheme, func() ui.Element { return ui.PrimaryButton(c, label) })).
 		Transition(motionPress)
 }
 
 // actionButton is a secondary button with the same hover and press feedback as
-// the primary action. MyGO's plain button changes face between frames; the
-// color transition lets the fill settle instead of blinking.
+// the primary action. It stands on the kero control face with no drawn border.
 func actionButton(c *ui.Context, label string) ui.Element {
-	return ui.Button(c, label).Transition(motionPress)
+	return faceShadow(underTheme(c, controlTheme, func() ui.Element { return ui.Button(c, label) })).
+		Transition(motionPress)
 }
 
 // dialogPrimary is the primary action of a dialog. MyGO gives the primary
 // button the same spacing and 1px border as a bordered action button, in the
 // active and inactive window, so both keep one height and padding.
 func dialogPrimary(c *ui.Context, label string, theme func() *ui.Theme) ui.Element {
-	return underTheme(c, theme, func() ui.Element { return ui.PrimaryButton(c, label) }).Transition(motionPress)
+	return faceShadow(underTheme(c, theme, func() ui.Element { return ui.PrimaryButton(c, label) })).Transition(motionPress)
 }
 
 // modal is the shared dialog frame. It gives every dialog the same entrance
@@ -981,32 +1054,26 @@ func metaPillTone(c *ui.Context, key string, icon *ui.SVG, text, label, tip stri
 	return metaPillBuild(c, key, icon, text, label, tip, active, false)
 }
 
-// metaPillPane is a meta pill inside a glass.NewGroup cluster: the group paints
-// the shared glass and merged bezel, so the pane adds only its hover or press
-// tint. It uses the same geometry as metaPill.
+// metaPillPane and metaPillPaneTone keep the same geometry as metaPill for
+// each header pill; every pill is its own clean glass face, never a merged
+// bezel with a notch between neighbours.
 func metaPillPane(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
-	return metaPillBuild(c, key, icon, text, label, tip, false, true)
+	return metaPill(c, key, icon, text, label, tip)
 }
 
 // metaPillPaneTone is metaPillPane with an active state.
 func metaPillPaneTone(c *ui.Context, key string, icon *ui.SVG, text, label, tip string, active bool) ui.Element {
-	return metaPillBuild(c, key, icon, text, label, tip, active, true)
+	return metaPillTone(c, key, icon, text, label, tip, active)
 }
 
 func metaPillBuild(c *ui.Context, key string, icon *ui.SVG, text, label, tip string, active, grouped bool) ui.Element {
 	btn := metaPillFrame(ui.ButtonBase(c.Key(key)).Justify(ui.Start))
 	btn.Label(label).Tooltip(tip)
-	rest, hover, press := paperSunken, hairline, hairlineStrong
+	rest, hover, press := faceSurface(), faceHover(), facePressed()
 	if active {
 		rest, hover, press = selectionFill, selectionFillHover, selectionFillPressed
 	}
-	if grouped {
-		// The group paints the resting glass; the pane overlays only a state tint.
-		rest, hover, press = ui.Transparent, tintHover, tintPressed
-		if active {
-			rest, hover, press = selectionFill, selectionFillHover, selectionFillPressed
-		}
-	}
+	_ = grouped
 	base := rest
 	if btn.Pressed() {
 		base = press
@@ -1014,17 +1081,15 @@ func metaPillBuild(c *ui.Context, key string, icon *ui.SVG, text, label, tip str
 		base = hover
 	}
 	bg := btn.AnimateColor("bg", base, motionHover)
-	if grouped {
-		btn.Background(bg)
-	} else {
-		tint := fieldFill
-		if active {
-			tint = glassTint(selectionFill)
-		}
-		btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: tint, Interactive: true})
+	tint := glassTint(rest)
+	if active {
+		tint = glassTint(selectionFill)
 	}
+	btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: tint, Interactive: true})
+	// On the dark control face the white-tinted fill raises the local
+	// background, so quiet text needs the primary ink to stay readable.
 	ink := inkSoft
-	if active || btn.Hovered() || btn.Pressed() {
+	if darkPalette || active || btn.Hovered() || btn.Pressed() {
 		ink = inkNavy
 	}
 	ink = btn.AnimateColor("ink", ink, motionHover)
@@ -1043,16 +1108,11 @@ func metaPillBuild(c *ui.Context, key string, icon *ui.SVG, text, label, tip str
 	return btn
 }
 
-// metaPillGroup is one merged glass bezel for a cluster of adjacent meta
-// pills, using MyGO's glass.NewGroup. Its panes keep their own hit areas and
-// state tints; the glass is painted once behind them.
-func metaPillGroup(c *ui.Context, key string) *glass.Group {
-	grp := glass.NewGroup(c.Key(key))
-	grp.Element = grp.Element.AlignItems(ui.Center).Gap(space2).Background(paperSunken)
-	grp.Style = glass.Regular
-	grp.Tint = fieldFill
-	grp.Radius = metaPillRadius
-	return grp
+// metaPillGroup is the plain row that holds the header pills. Each pill
+// carries its own clean glass face; a merged bezel drew a notch between
+// neighbours and a pointed diamond on a lone pill.
+func metaPillGroup(c *ui.Context, key string) ui.Element {
+	return ui.Row(c.Key(key)).AlignItems(ui.Center).Gap(space2)
 }
 
 // metaPillText is the non-interactive metadata of the editor meta bar: the

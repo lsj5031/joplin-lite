@@ -57,9 +57,9 @@ func TestGlassSurfacesShareOneRecipe(t *testing.T) {
 		"Angle: 145",
 		"Angle: 135",
 		"btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: tint, Interactive: true})",
-		"glass.NewGroup(c.Key(key))",
+		"func metaPillGroup(c *ui.Context, key string) ui.Element",
+		"return ui.Row(c.Key(key)).AlignItems(ui.Center).Gap(space2)",
 		"metaPillRadius = metaPillHeight / 2",
-		"grp.Tint = fieldFill",
 		"p.FillRadii(r, radii, g.shown)",
 		"glass.ScrollEdge{",
 	} {
@@ -67,7 +67,7 @@ func TestGlassSurfacesShareOneRecipe(t *testing.T) {
 			t.Errorf("design.go lost the shared glass recipe %q", want)
 		}
 	}
-	for _, gone := range []string{"edgeRail", "edgeList", "edgeEditor"} {
+	for _, gone := range []string{"edgeRail", "edgeList", "edgeEditor", "glass.NewGroup("} {
 		if strings.Contains(src, gone) {
 			t.Errorf("design.go brought back the old per-pane edge %q", gone)
 		}

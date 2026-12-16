@@ -30,15 +30,18 @@ func TestSettingsInspirationLayout(t *testing.T) {
 	}
 	right := save.Bounds.X + save.Bounds.W
 
-	// General: the Appearance row has a one-line description on the left and
-	// its compact Light/Dark choice flush with the form's right edge.
-	desc, ok := tt.Find("Choose how Joplin Lite looks.")
-	darkRadio, okDark := tt.AccessByRole(ui.RoleRadio, "Dark")
-	if !ok || !okDark {
-		t.Fatalf("General appearance row is missing: desc=%v dark=%v", ok, okDark)
+	// General: the Appearance row carries its own label and its compact
+	// Light/Dark choice flush with the form's right edge. The layout carries
+	// the meaning, so no helper sentence repeats the row label.
+	if _, ok := tt.Find("Appearance"); !ok {
+		t.Fatal("General appearance row is missing")
 	}
-	if desc.H > 24 {
-		t.Errorf("General row description height %.1f, want one line", desc.H)
+	if _, ok := tt.Find("Choose how Joplin Lite looks."); ok {
+		t.Fatal("General still carries the redundant appearance helper text")
+	}
+	darkRadio, okDark := tt.AccessByRole(ui.RoleRadio, "Dark")
+	if !okDark {
+		t.Fatal("General appearance row has no Dark radio")
 	}
 	if absFloat(darkRadio.Bounds.X+darkRadio.Bounds.W-right) > 1 {
 		t.Errorf("General dark radio right %.1f, want form right %.1f", darkRadio.Bounds.X+darkRadio.Bounds.W, right)

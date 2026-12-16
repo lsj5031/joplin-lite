@@ -754,7 +754,7 @@ func (a *nativeApp) tagDialogs(c *ui.Context, t *ui.Theme) {
 			title, action = "Rename tag", "Save"
 		}
 		ui.Text(c, title).FontSize(scaledText(c, 17)).Bold()
-		input := ui.TextInput(c.Key("tag-name"), &a.tagTitle).
+		input := faceInput(c, "tag-name", &a.tagTitle).
 			Placeholder("Tag name").
 			Label("Tag name").
 			Width(280).
@@ -1563,7 +1563,7 @@ func (a *nativeApp) notebookDialogs(c *ui.Context, t *ui.Theme) {
 					ui.Text(c, "At top level").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 				}
 			}
-			input := ui.TextInput(c.Key("notebook-name"), &a.notebookTitle).
+			input := faceInput(c, "notebook-name", &a.notebookTitle).
 				Placeholder("Notebook name").
 				Label("Notebook name").
 				Width(320).
@@ -2650,15 +2650,15 @@ func (a *nativeApp) disconnectDropbox() {
 func (a *nativeApp) syncTargetPicker(c *ui.Context) ui.Element {
 	sel := ui.SelectBase(c.Key("settings-target"), &a.settings.Target)
 	trigger := sel.Trigger.Height(32).Padding(space2, space3).Gap(space2).Width(settingsChoiceWidth).
-		AlignItems(ui.Center).Label("Sync target").Radius(radiusControl).
-		Border(1, outlineControl).Transition(motionPress)
-	triggerBG := paperRaised
+		AlignItems(ui.Center).Label("Sync target").Radius(radiusControl).Transition(motionPress)
+	triggerBG := faceSurface()
 	if trigger.Pressed() {
-		triggerBG = tintPressed
+		triggerBG = facePressed()
 	} else if trigger.Hovered() {
-		triggerBG = tintHover
+		triggerBG = faceHover()
 	}
 	trigger.Background(trigger.AnimateColor("bg", triggerBG, motionHover))
+	trigger = faceShadow(trigger)
 	trigger.Children(func() {
 		ui.Text(c, targetChoiceLabel(a.settings.Target)).FontSize(scaledText(c, 13)).TextColor(inkNavy).
 			Grow(1).MinWidth(0).SingleLine()

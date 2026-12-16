@@ -701,6 +701,7 @@ func uiThemeTokens(t *testing.T) uiTokens {
 			selectionFill, selectionFillHover, selectionFillPressed,
 			selectionEdge, selectionEdgeHover, selectionEdgePressed,
 			chosenRingShadow, chosenDropShadow, chosenDarkShadow, chosenDarkDeep,
+			faceDropShadow, faceRingShadow, facePlaceholder,
 			glassRimHi, glassRimDim, glassRimLo, sheenTop, sheenBot, glassShadow,
 			outlineControl.Mix(inkNavy, 0.15),
 		} {
@@ -754,6 +755,20 @@ func uiThemeTokens(t *testing.T) uiTokens {
 			)
 		}
 		tk.Elevations[theme] = append(tk.Elevations[theme], chosen...)
+		// kero control face elevation: tiny drop and faint ring in light; the
+		// same tight dark trio under the lit gradient edge in dark.
+		face := []uiElevationToken{
+			{Level: "face", X: 0, Y: 0.5, Blur: 1.5, Spread: 0, Colour: uiHex(faceDropShadow)},
+			{Level: "face", X: 0, Y: 0, Blur: 0, Spread: 0.5, Colour: uiHex(faceRingShadow)},
+		}
+		if dark {
+			face = []uiElevationToken{
+				{Level: "face", X: 0, Y: 1, Blur: 1, Spread: 0, Colour: uiHex(chosenDarkShadow)},
+				{Level: "face", X: 0, Y: 2, Blur: 2, Spread: -1, Colour: uiHex(chosenDarkShadow)},
+				{Level: "face", X: 0, Y: 4, Blur: 6, Spread: -3, Colour: uiHex(chosenDarkDeep)},
+			}
+		}
+		tk.Elevations[theme] = append(tk.Elevations[theme], face...)
 	}
 	applyPalette(false)
 	tk.Motion = []float64{

@@ -63,6 +63,12 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		ruleSettingsRows(res, t, idx, kids)
 		ruleInputInset(res, t, idx, kids)
 		ruleEditorMetaBar(res, t, idx, kids)
+		ruleOnboardingVisible(res, t, idx, kids)
+		ruleRailDrawer(res, t, idx, kids)
+		ruleRailSection(res, t, idx, kids)
+		ruleControlFace(res, t, idx, kids)
+		ruleSettingsDuplicateCopy(res, t, idx, kids)
+		ruleTooltipRepeats(res, t, idx, kids)
 		ruleConflictStatus(res, t, idx, kids)
 		ruleRailLabels(res, t, idx, kids)
 		ruleSingleBoundary(res, t, idx, kids)
@@ -1864,12 +1870,175 @@ func uiGroupAncestor(t uiTree, idx map[uint64]int, n uiNode) bool {
 	return false
 }
 
+// layout/onboarding-visible: whenever the welcome surface is on screen, its
+// title copy must be laid out and shown inside the window. The narrow layout
+// used to hide the editor pane and drop the whole card.
+func ruleOnboardingVisible(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	welcome := t.View == "welcome-card"
+	for _, n := range t.Nodes {
+		if n.Key == "welcome-pane" || n.Key == "welcome" {
+			welcome = true
+		}
+	}
+	if !welcome {
+		return
+	}
+	for _, n := range t.Nodes {
+		if uiShown(n) && uiText(n) && strings.Contains(n.Text, "Welcome to Joplin Lite") &&
+			n.W > 0 && n.H > 0 && n.X >= 0 && n.Y >= 0 && n.X+n.W <= t.Width+0.5 && n.Y+n.H <= t.Height+0.5 {
+			return
+		}
+	}
+	uiFail(res, t, "layout/onboarding-visible", "welcome-card",
+		"Welcome to Joplin Lite is missing or off-window", "the visible welcome card in every layout", &c)
+}
+
+// layout/rail-drawer: the narrow notebook drawer sits below the top bar and
+// inside the window frame, with its scrim starting below the same top bar. It
+// must not cover the window controls or the title strip.
+func ruleRailDrawer(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	rail, ok := uiKeyNode(t, "rail-drawer")
+	if !ok {
+		return
+	}
+	if rail.Y <= 0 || rail.X < 0 || rail.Y+rail.H > t.Height+0.5 || rail.X+rail.W > t.Width+0.5 {
+		uiFail(res, t, "layout/rail-drawer", uiName(rail),
+			fmt.Sprintf("drawer rect %.1f,%.1f %.1fx%.1f", rail.X, rail.Y, rail.W, rail.H),
+			"below the top bar and inside the window", &c)
+	}
+	if panel, ok := uiKeyNode(t, "rail-drawer-panel"); ok && panel.Y <= 0 {
+		uiFail(res, t, "layout/rail-drawer", uiName(panel),
+			fmt.Sprintf("panel top %.1f", panel.Y), "below the top bar", &c)
+	}
+	if scrim, ok := uiKeyNode(t, "rail-drawer-scrim"); ok && scrim.Y <= 0 {
+		uiFail(res, t, "layout/rail-drawer", uiName(scrim),
+			fmt.Sprintf("scrim top %.1f", scrim.Y), "below the top bar", &c)
+	}
+}
+
+// border/rail-section: the notebook and tag groups in the rail are separated
+// by spacing and a quiet heading, not a drawn 1 px divider.
+func ruleRailSection(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	body, ok := uiKeyNode(t, "rail-body")
+	if !ok {
+		return
+	}
+	for _, di := range uiSubtree(t.Nodes, kids, body.ID) {
+		n := t.Nodes[di]
+		if !uiShown(n) || n.Background == "" {
+			continue
+		}
+		if (n.H <= 1.5 && n.W > 80) || (n.W <= 1.5 && n.H > 80) {
+			uiFail(res, t, "border/rail-section", uiName(n),
+				fmt.Sprintf("drawn divider %.1fx%.1f", n.W, n.H), "spacing and the Tags heading alone", &c)
+		}
+	}
+}
+
+// effect/control-face: buttons, fields, selects and choices on the control
+// face paint no visible border line and stand on soft fill with the face
+// shadow recipe. This covers Settings, the command palette field, and dialog
+// inputs.
+func ruleControlFace(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	faceKeys := map[string]bool{
+		"settings-folder": true, "settings-url": true, "settings-user": true,
+		"settings-pass": true, "settings-webdav-url": true, "settings-webdav-user": true,
+		"settings-webdav-pass": true, "settings-dropbox-key": true, "settings-dropbox-secret": true,
+		"settings-s3-url": true, "settings-s3-region": true, "settings-s3-bucket": true,
+		"settings-s3-key": true, "settings-s3-secret": true, "settings-e2ee": true,
+		"settings-target": true, "settings-token": true, "settings-token-copy": true,
+		"settings-token-regenerate": true, "tag-name": true, "notebook-name": true,
+		"saved-search-name": true, "tag-filter": true,
+	}
+	for _, n := range t.Nodes {
+		if !uiShown(n) {
+			continue
+		}
+		check := faceKeys[n.Key]
+		if strings.HasPrefix(n.Key, "notebook-filter:") || strings.HasPrefix(n.Key, "inline-rename:") {
+			check = true
+		}
+		if n.Key == "palette-input" {
+			check = true
+		}
+		if !check {
+			continue
+		}
+		var bad []string
+		if n.BorderColour != "" {
+			bad = append(bad, "visible border "+n.BorderColour)
+		}
+		target := n
+		if n.Key == "palette-input" {
+			if pi, ok := idx[n.Parent]; ok {
+				target = t.Nodes[pi]
+			}
+		}
+		if len(target.Shadows) == 0 {
+			bad = append(bad, "no face shadow")
+		}
+		if target.Background == "" {
+			bad = append(bad, "no face fill")
+		}
+		if len(bad) > 0 {
+			uiFail(res, t, "effect/control-face", uiName(n), strings.Join(bad, ", "),
+				"the kero control face: soft fill, no drawn border, face shadow", &c)
+		}
+	}
+}
+
+// copy/settings-duplicate: one Settings page never repeats the same helper
+// sentence or label in two places. The layout carries the meaning instead.
+func ruleSettingsDuplicateCopy(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	body, ok := uiKeyNode(t, "settings-fields")
+	if !ok {
+		return
+	}
+	seen := map[string]int{}
+	for _, di := range uiSubtree(t.Nodes, kids, body.ID) {
+		n := t.Nodes[di]
+		if !uiShown(n) || !uiText(n) {
+			continue
+		}
+		txt := strings.TrimSpace(n.Text)
+		if len(txt) < 4 {
+			continue
+		}
+		key := strings.ToLower(txt)
+		if seen[key] > 0 {
+			uiFail(res, t, "copy/settings-duplicate", uiName(n),
+				fmt.Sprintf("duplicate copy %q", txt), "one place for the sentence", &c)
+		}
+		seen[key]++
+	}
+}
+
+// copy/tooltip-repeats: a tooltip never just repeats visible, untruncated text.
+// Only a cut label or description needs the full text on hover.
+func ruleTooltipRepeats(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) || n.Tooltip == "" || n.Text == "" || n.Icon {
+			continue
+		}
+		if !n.Truncated && strings.EqualFold(strings.TrimSpace(n.Tooltip), strings.TrimSpace(n.Text)) {
+			uiFail(res, t, "copy/tooltip-repeats", uiName(n),
+				"tooltip repeats visible text", "a tooltip only on truncated text", &c)
+		}
+	}
+}
+
 // effect/surface-glass: glass panes share one material and tint, ArcMD's
 // 1 px gradient rim and at most ONE soft floating shadow (Y 14, blur 34,
 // spread -6). Large panes add Clarity; the search field keeps the plain
-// regular material. Adjacent meta pills use one glass.NewGroup bezel, and
-// pressable glass pills are interactive. The chosen settings row is a plain
-// fill, not glass.
+// regular material. Each header meta pill carries its own interactive glass
+// face; a merged glass group bezel drew a notch between pills and fails. The
+// chosen settings row is a plain fill, not glass.
 func ruleSurfaceGlass(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	required := map[string]bool{"rail-pane": true, "notes-pane": true, "editor-pane": true, "search-field": true}
@@ -1918,9 +2087,13 @@ func ruleSurfaceGlass(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[
 					"glass Clarity on a large pane", &c)
 			}
 		}
-		if n.Key == "editor-meta-context" && !strings.Contains(n.Material, "glass group(") {
+		if isGlass && strings.Contains(n.Material, "glass group(") {
 			uiFail(res, t, "effect/surface-glass", uiName(n),
-				"material "+n.Material, "one glass.NewGroup bezel for the header pills", &c)
+				"merged glass group bezel", "one clean glass face per control", &c)
+		}
+		if n.Key == "editor-meta-context" && strings.Contains(n.Material, "glass") && !strings.Contains(n.Material, "glass group(") {
+			uiFail(res, t, "effect/surface-glass", uiName(n),
+				"material "+n.Material, "a plain row with one glass face per pill", &c)
 		}
 		if n.Checked {
 			for _, id := range settingsSectionIDs {
@@ -2514,16 +2687,18 @@ func ruleSettingsFixedFooter(res *uiRuleResult, t uiTree, idx map[uint64]int, ki
 	}
 }
 
-// layout/settings-rows: one simple setting is one row, with its label and
-// one-line description on the left and its control flush with the form's
-// right edge; full-width fields below use their own field helper.
+// layout/settings-rows: one simple setting is one row with its control flush
+// with the form's right edge. A row may carry a quiet one-line description on
+// the left, but where the label already carries the meaning (Appearance) the
+// description is optional and must not wrap. Full-width fields use their own
+// field helper.
 func ruleSettingsRows(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	for _, n := range t.Nodes {
 		if !uiShown(n) || !strings.HasPrefix(n.Key, "settings-row-") {
 			continue
 		}
-		desc, controlRight := false, float32(-1)
+		controlRight := float32(-1)
 		for _, di := range uiSubtree(t.Nodes, kids, n.ID) {
 			d := t.Nodes[di]
 			if !uiShown(d) {
@@ -2533,8 +2708,6 @@ func ruleSettingsRows(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[
 				if d.TextLines > 1 {
 					uiFail(res, t, "layout/settings-rows", uiName(n),
 						fmt.Sprintf("description wraps to %d lines", d.TextLines), "one line", &c)
-				} else {
-					desc = true
 				}
 			}
 			switch d.Role {
@@ -2545,10 +2718,6 @@ func ruleSettingsRows(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[
 					controlRight = max(controlRight, d.X+d.W)
 				}
 			}
-		}
-		if !desc {
-			uiFail(res, t, "layout/settings-rows", uiName(n),
-				"no one-line description", "a label and description on the left", &c)
 		}
 		if controlRight < n.X+n.W-1 {
 			uiFail(res, t, "layout/settings-rows", uiName(n),
