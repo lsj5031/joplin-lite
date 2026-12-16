@@ -63,12 +63,13 @@ var (
 	outlineControl      = ui.Hex("#748569")
 	outlineControlHover = ui.Hex("#64745D")
 
-	// The one glass surface language: one style, one tint strength and one
-	// edge strength for every raised or floating surface. Shadows follow the
-	// two-level elevation scale below. The surface hues sit apart enough that
-	// the tinted glass keeps a readable rail, list and card hierarchy.
+	// The one glass surface language: one style and one tint strength for
+	// every surface. Glass panes cast no shadow and draw no custom border: the
+	// plugin's lit rim is their edge. Large panes use Clarity so their frost
+	// lets more of the window base read through instead of turning solid.
 	glassTintAmount = float32(0.24)
-	glassEdge       = ui.RGBA(15, 29, 20, 0.13) // the one glass edge, light
+	glassPaneClarity = float32(0.35)
+	glassEdge       = ui.RGBA(15, 29, 20, 0.13) // legacy edge token, not painted on glass
 	fieldFill       = glassFieldTint.Alpha(glassTintAmount) // search field fill, light
 	fieldEdge       = glassEdge
 	tintHover         = ui.RGBA(15, 29, 20, 0.055) // hover fill, light
@@ -108,8 +109,8 @@ var (
 	selectionEdgeHover   = violet.Alpha(0.52)
 	selectionEdgePressed = violet.Alpha(0.56)
 
-	// Two elevation levels only: raised panes and floating surfaces. Every
-	// shadow is tinted from the Field Notes ink, never pure black.
+	// Legacy elevation tokens stay in the theme for non-glass surfaces and
+	// checks, but no glass pane uses them. MyGO glass casts no shadow.
 	shadowRaised   = ui.RGBA(15, 29, 20, 0.10)
 	shadowFloating = ui.RGBA(15, 29, 20, 0.18)
 	elevatedEdge   = glassEdge
@@ -468,8 +469,6 @@ func designTheme() *ui.Theme {
 	t.FocusRingOffset = 1
 	t.Inverse = inkNavy
 	t.InverseText = paper
-	t.MenuBorder = glassEdge
-	t.MenuShadow = shadowFloating
 	t.MenuMaterial = glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}
 	t.TooltipMaterial = glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}
 	t.Scrollbar = hairlineStrong
@@ -578,13 +577,11 @@ func (a *nativeApp) toastViewport(c *ui.Context) {
 			p := ui.ToastBase(c, ts)
 			box := p.Root.Row().AlignItems(ui.Center).Gap(space3).Padding(space2).
 				Radius(radiusControl).MaxWidth(width - 2*space5).Background(glassRaisedTone).TextColor(text).
-				Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}).Border(1, glassEdge)
+				Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)})
 			if i == len(toasts)-1 {
 				// Clear the note-list footer and its sync controls.
 				box.MarginBottom(space5*2 + space1)
 			}
-			x, y, blur, spread, colour := floatingElevation()
-			box.Shadow(x, y, blur, spread, colour)
 			box.Children(func() {
 				if ts.Description == "" {
 					ui.Text(c, ts.Title).FontSize(sizeUI).TextColor(text)
@@ -721,25 +718,15 @@ func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip
 // at least as wide as its shadow, so the shadow is never cut by the window.
 const floatingMargin = float32(32)
 
-// raisedElevation and floatingElevation are the two elevation levels: raised
-// panes and floating surfaces. Their geometry lives here once, so every
-// surface draws the same shadow; their colours are palette tokens.
+// raisedElevation and floatingElevation are the legacy non-glass elevation
+// recipes the theme checks still inspect. No glass surface applies them:
+// MyGO glass casts no shadow and its lit rim is the edge.
 func raisedElevation() (x, y, blur, spread float32, colour ui.Color) {
 	return 0, 2, 6, 0, shadowRaised
 }
 
 func floatingElevation() (x, y, blur, spread float32, colour ui.Color) {
 	return 0, 8, 22, 0, shadowFloating
-}
-
-func applyRaisedShadow(p ui.Element) ui.Element {
-	x, y, blur, spread, colour := raisedElevation()
-	return p.Shadow(x, y, blur, spread, colour)
-}
-
-func applyFloatingShadow(p ui.Element) ui.Element {
-	x, y, blur, spread, colour := floatingElevation()
-	return p.Shadow(x, y, blur, spread, colour)
 }
 
 // glassTint is the one tint strength of the surface language: every surface
@@ -750,28 +737,36 @@ func glassTint(c ui.Color) ui.Color {
 
 // glassSurface paints one surface with the shared glass material and keeps
 // its visible tone as the element background for contrast and state rules.
-// surface is the visible tone; tint is the matching glass tint.
+// surface is the visible tone; tint is the matching glass tint. Glass adds no
+// custom border or shadow: MyGO paints the lit rim itself.
 func glassSurface(p ui.Element, surface, tint ui.Color) ui.Element {
 	return p.Background(surface).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(tint)})
 }
 
+// glassPaneSurface is glassSurface for a large pane (rail, list, editor). It
+// uses the plugin's Clarity so the frost stays readable instead of turning
+// solid, and still leaves the rim to MyGO.
+func glassPaneSurface(p ui.Element, surface, tint ui.Color) ui.Element {
+	return p.Background(surface).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(tint), Clarity: glassPaneClarity})
+}
+
 // floatingSurface is the one floating panel: menus, popovers, the sync target
-// list and every dialog. It shares the glass material, edge and floating depth.
+// list and every dialog. It is plain glass with no custom border or shadow.
 func floatingSurface(p ui.Element) ui.Element {
-	return applyFloatingShadow(glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusPanel).Border(1, glassEdge))
+	return glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusPanel)
 }
 
 // wellCard is the one inset card inside a pane or dialog: conflict and
 // history previews, attachment rows and the welcome card. It paints glass
-// without a second background fill, so a control inside it keeps one boundary.
+// with its rim as the boundary, without a custom border or second fill.
 func wellCard(p ui.Element) ui.Element {
 	return p.Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassWellTint)}).
-		Border(1, glassEdge).Radius(radiusControl)
+		Radius(radiusControl)
 }
 
 // glassBanner is the one inline banner surface for status and error strips.
 func glassBanner(p ui.Element) ui.Element {
-	return glassSurface(p, glassRaisedTone, glassRaisedTint).Border(1, glassEdge).Radius(radiusControl)
+	return glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusControl)
 }
 
 // cardShell is the one card shape: the shared 12 DIP corner and a clip, so a
@@ -780,24 +775,22 @@ func cardShell(p ui.Element) ui.Element {
 	return p.Radius(radiusCard).Clip()
 }
 
-// railCard is the lowest card: no shadow at all, and the softer of the two
-// edge tones. In the dark the drawer also sits on the deeper binding tone; in
-// the light it stays paper, where the sunken tone is too close to the window base to
-// read as a card.
+// railCard is the notebook rail pane: glass with Clarity, no custom shadow or
+// border. The tone separates it from the list and editor.
 func railCard(p ui.Element) ui.Element {
-	return applyRaisedShadow(glassSurface(cardShell(p), glassRailTone, glassRailTint).Border(1, glassEdge))
+	return glassPaneSurface(cardShell(p), glassRailTone, glassRailTint)
 }
 
-// listCard is the note list: its own glass tone, the shared edge and raised
-// elevation.
+// listCard is the note list pane: glass with Clarity, no custom shadow or
+// border. Its tone separates it from the rail and the editor.
 func listCard(p ui.Element) ui.Element {
-	return applyRaisedShadow(glassSurface(cardShell(p), glassListTone, glassListTint).Border(1, glassEdge))
+	return glassPaneSurface(cardShell(p), glassListTone, glassListTint)
 }
 
-// editorCard is the raised card with its own glass tone and the shared edge
-// and elevation, so all three panes speak the same surface language.
+// editorCard is the note/editor pane: glass with Clarity, no custom shadow or
+// border. All three panes share one material recipe.
 func editorCard(p ui.Element) ui.Element {
-	return applyRaisedShadow(glassSurface(cardShell(p), glassCardTone, glassCardTint).Border(1, glassEdge))
+	return glassPaneSurface(cardShell(p), glassCardTone, glassCardTint)
 }
 
 // Menus use opaque paper so text underneath cannot show through the options.
@@ -885,21 +878,44 @@ func metaPillFrame(row ui.Element) ui.Element {
 }
 
 // metaPill is one interactive pill of the editor meta bar: a notebook, tag or
-// todo chip, Edit/Preview or the note-actions trigger. It paints one tonal
-// fill with no border; hover and press step the tone, and the focus ring comes
-// from the control itself.
+// todo chip, Edit/Preview or the note-actions trigger. It paints glass with no
+// custom border; Interactive makes it grow on press and light its rim on
+// hover. The focus ring comes from the control itself.
 func metaPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
-	return metaPillTone(c, key, icon, text, label, tip, false)
+	return metaPillBuild(c, key, icon, text, label, tip, false, false)
 }
 
 // metaPillTone is metaPill with an active state for a pill that carries a
-// chosen value (a completed todo), using the same geometry and one flat fill.
+// chosen value (a completed todo), using the same geometry.
 func metaPillTone(c *ui.Context, key string, icon *ui.SVG, text, label, tip string, active bool) ui.Element {
+	return metaPillBuild(c, key, icon, text, label, tip, active, false)
+}
+
+// metaPillPane is a meta pill inside a glass.NewGroup cluster: the group paints
+// the shared glass and merged bezel, so the pane adds only its hover or press
+// tint. It uses the same geometry as metaPill.
+func metaPillPane(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
+	return metaPillBuild(c, key, icon, text, label, tip, false, true)
+}
+
+// metaPillPaneTone is metaPillPane with an active state.
+func metaPillPaneTone(c *ui.Context, key string, icon *ui.SVG, text, label, tip string, active bool) ui.Element {
+	return metaPillBuild(c, key, icon, text, label, tip, active, true)
+}
+
+func metaPillBuild(c *ui.Context, key string, icon *ui.SVG, text, label, tip string, active, grouped bool) ui.Element {
 	btn := metaPillFrame(ui.ButtonBase(c.Key(key)).Justify(ui.Start))
 	btn.Label(label).Tooltip(tip)
 	rest, hover, press := paperSunken, hairline, hairlineStrong
 	if active {
 		rest, hover, press = selectionFill, selectionFillHover, selectionFillPressed
+	}
+	if grouped {
+		// The group paints the resting glass; the pane overlays only a state tint.
+		rest, hover, press = ui.Transparent, tintHover, tintPressed
+		if active {
+			rest, hover, press = selectionFill, selectionFillHover, selectionFillPressed
+		}
 	}
 	base := rest
 	if btn.Pressed() {
@@ -908,7 +924,11 @@ func metaPillTone(c *ui.Context, key string, icon *ui.SVG, text, label, tip stri
 		base = hover
 	}
 	bg := btn.AnimateColor("bg", base, motionHover)
-	btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(bg)})
+	if grouped {
+		btn.Background(bg)
+	} else {
+		btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(bg), Interactive: true})
+	}
 	ink := inkSoft
 	if active || btn.Hovered() || btn.Pressed() {
 		ink = inkNavy
@@ -927,6 +947,18 @@ func metaPillTone(c *ui.Context, key string, icon *ui.SVG, text, label, tip stri
 		}
 	})
 	return btn
+}
+
+// metaPillGroup is one merged glass bezel for a cluster of adjacent meta
+// pills, using MyGO's glass.NewGroup. Its panes keep their own hit areas and
+// state tints; the glass is painted once behind them.
+func metaPillGroup(c *ui.Context, key string) *glass.Group {
+	grp := glass.NewGroup(c.Key(key))
+	grp.Element = grp.Element.AlignItems(ui.Center).Gap(space2).Background(paperSunken)
+	grp.Style = glass.Regular
+	grp.Tint = glassTint(paperSunken)
+	grp.Radius = radiusControl
+	return grp
 }
 
 // metaPillText is the non-interactive metadata of the editor meta bar: the
@@ -974,10 +1006,6 @@ func (g *pillFill) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
 		p.After(min(time.Second/60, motionHover.Duration-elapsed))
 	}
 	if g.shown.A > 0 {
-		if p.Preferences().ReduceTransparency {
-			p.FillRadii(r, radii, g.shown)
-			return
-		}
 		glass.Glass{Style: glass.Regular, Tint: g.shown}.PaintMaterial(p, r, radii)
 	}
 }
@@ -1023,9 +1051,6 @@ func chosenPill(row ui.Element, chosen, strong, hovered, pressed bool) ui.Elemen
 		base = tintPressed
 	} else if hovered {
 		base = tintHover
-	}
-	if chosen && designPreferences.ReduceTransparency {
-		base = paperRaised.Mix(violet, float32(base.A)/255)
 	}
 	if designPreferences.ReduceMotion {
 		return row.Background(base).Border(1, ui.Transparent)

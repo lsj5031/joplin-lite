@@ -816,8 +816,20 @@ func ruleEditorMetaBar(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map
 			if n.Border[0] != 0 || n.Border[1] != 0 || n.Border[2] != 0 || n.Border[3] != 0 {
 				bad = append(bad, "border")
 			}
-			if n.Background == "" {
-				bad = append(bad, "no pill fill")
+			if uiGroupAncestor(t, idx, n) {
+				if strings.Contains(n.Material, "glass") {
+					bad = append(bad, "pane doubles the group glass")
+				}
+			} else {
+				if n.Background == "" {
+					bad = append(bad, "no pill fill")
+				}
+				if !strings.Contains(n.Material, "glass") {
+					bad = append(bad, "no glass material")
+				}
+				if !strings.Contains(n.Material, "interactive") {
+					bad = append(bad, "not interactive glass")
+				}
 			}
 		}
 		if !uiNear(n.GapX, metaPillGap, 0.5) {
@@ -978,7 +990,7 @@ func ruleMenuSpacing(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[u
 		return false
 	}
 	for _, p := range t.Nodes {
-		if !uiShown(p) || !p.Overlay || !uiNear(p.Radius, radiusPanel, 0.01) || p.Border[0] == 0 || len(p.Shadows) == 0 || p.Role == "dialog" {
+		if !uiShown(p) || !p.Overlay || !uiNear(p.Radius, radiusPanel, 0.01) || p.Role == "dialog" {
 			continue
 		}
 		desc := uiSubtree(t.Nodes, kids, p.ID)
@@ -1833,53 +1845,73 @@ func ruleLineHeight(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[ui
 // effect/surface-glass: the rail, note list, note card and search field use
 // the one glass material and shared edge; every shadowed panel is glass too,
 // and the three workspace panes share one raised shadow.
+func uiGroupAncestor(t uiTree, idx map[uint64]int, n uiNode) bool {
+	for p, ok := idx[n.Parent]; ok; {
+		a := t.Nodes[p]
+		if strings.Contains(a.Material, "glass group(") {
+			return true
+		}
+		if a.ID == n.ID || a.Parent == 0 || a.Parent == a.ID {
+			return false
+		}
+		next, ok := idx[a.Parent]
+		if !ok || next == p {
+			return false
+		}
+		p = next
+	}
+	return false
+}
+
+// effect/surface-glass: glass panes share one material and tint, cast no
+// shadow, and leave their edge to MyGO's lit rim. Large panes add Clarity;
+// the search field keeps the plain regular material. Adjacent meta pills use
+// one glass.NewGroup bezel, and pressable glass pills are interactive.
 func ruleSurfaceGlass(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	required := map[string]bool{"rail-pane": true, "notes-pane": true, "editor-pane": true, "search-field": true}
-	paneEdge, paneShadow, paneShadowKey := "", "", ""
 	for _, n := range t.Nodes {
 		if !uiShown(n) {
 			continue
 		}
+		isGlass := strings.Contains(n.Material, "glass")
+		if isGlass && len(n.Shadows) > 0 {
+			uiFail(res, t, "effect/surface-glass", uiName(n),
+				fmt.Sprintf("glass casts %d shadow(s)", len(n.Shadows)), "the lit glass rim, no shadow", &c)
+		}
+		if isGlass && n.BorderColour != "" && n.Key != "search-field" {
+			uiFail(res, t, "effect/surface-glass", uiName(n),
+				"glass paints a custom border "+n.BorderColour, "the lit glass rim alone", &c)
+		}
+		if isGlass && uiGroupAncestor(t, idx, n) {
+			uiFail(res, t, "effect/surface-glass", uiName(n),
+				"glass pane inside a glass group", "one shared group bezel", &c)
+		}
 		if required[n.Key] {
-			if !strings.Contains(n.Material, "glass") {
+			if !isGlass {
 				uiFail(res, t, "effect/surface-glass", uiName(n),
 					fmt.Sprintf("background %s material %q", n.Background, n.Material), "the shared glass material", &c)
-			} else if strings.Contains(n.Material, "clear") || strings.Contains(n.Material, "clarity") {
+			} else if strings.Contains(n.Material, "clear") {
 				uiFail(res, t, "effect/surface-glass", uiName(n), n.Material,
 					"glass Regular with the shared tint", &c)
 			}
-			if n.Key == "rail-pane" || n.Key == "notes-pane" || n.Key == "editor-pane" {
-				if n.BorderColour != "" {
-					if paneEdge == "" {
-						paneEdge = n.BorderColour
-					} else if n.BorderColour != paneEdge {
-						uiFail(res, t, "effect/surface-glass", uiName(n),
-							"edge "+n.BorderColour+" differs from "+paneEdge, "the shared glass edge", &c)
-					}
+			if n.Key == "search-field" {
+				if strings.Contains(n.Material, "clarity(") {
+					uiFail(res, t, "effect/surface-glass", uiName(n), n.Material,
+						"plain regular glass, no clarity on a control", &c)
 				}
-				if len(n.Shadows) > 0 && n.Key != "rail-pane" {
-					sh := fmt.Sprintf("%v", n.Shadows)
-					if paneShadow == "" {
-						paneShadow, paneShadowKey = sh, n.Key
-					} else if sh != paneShadow {
-						uiFail(res, t, "effect/surface-glass", uiName(n),
-							"raised shadow differs from "+paneShadowKey, "the shared raised shadow", &c)
-					}
-				}
-			}
-			if n.Key == "search-field" && !n.FocusVisible && n.BorderColour != "" && paneEdge != "" && n.BorderColour != paneEdge {
-				uiFail(res, t, "effect/surface-glass", uiName(n),
-					"edge "+n.BorderColour+" differs from "+paneEdge, "the shared glass edge", &c)
+			} else if isGlass && !strings.Contains(n.Material, "clarity(") {
+				uiFail(res, t, "effect/surface-glass", uiName(n), n.Material,
+					"glass Clarity on a large pane", &c)
 			}
 		}
-		if len(n.Shadows) > 0 && !strings.Contains(n.Material, "glass") {
+		if n.Key == "editor-meta-context" && !strings.Contains(n.Material, "glass group(") {
 			uiFail(res, t, "effect/surface-glass", uiName(n),
-				fmt.Sprintf("shadowed surface has material %q", n.Material), "the shared glass material", &c)
+				"material "+n.Material, "one glass.NewGroup bezel for the header pills", &c)
 		}
 		if n.Checked {
 			for _, id := range settingsSectionIDs {
-				if n.Key == id && !strings.Contains(n.Material, "glass") {
+				if n.Key == id && !isGlass {
 					uiFail(res, t, "effect/surface-glass", uiName(n),
 						"chosen settings row material "+n.Material, "the shared glass material", &c)
 				}
@@ -2608,13 +2640,17 @@ func ruleSingleBoundary(res *uiRuleResult, t uiTree, idx map[uint64]int, kids ma
 		}
 	}
 	checkCard := func(name string, n uiNode) {
-		if !uiBordered(n) {
+		if !strings.Contains(n.Material, "glass") {
 			uiFail(res, t, "border/single-boundary", name,
-				"inset card paints no boundary", "one hairline boundary", &c)
+				"inset card material "+n.Material, "one glass surface with its lit rim", &c)
+		}
+		if uiBordered(n) || n.BorderColour != "" {
+			uiFail(res, t, "border/single-boundary", name,
+				"inset card paints a custom border", "one glass rim, no custom border", &c)
 		}
 		if n.Background != "" {
 			uiFail(res, t, "border/single-boundary", name,
-				"inset card paints a fill "+n.Background, "one hairline boundary, no fill", &c)
+				"inset card paints a fill "+n.Background, "one glass surface, no extra fill", &c)
 		}
 	}
 	for _, key := range []string{"conflict-copy-preview", "conflict-orig-preview", "history-body"} {

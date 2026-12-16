@@ -242,12 +242,12 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 			{ID: 8, Parent: 1, Key: "notes-footer", X: 101, Y: 547, W: 298, H: 36, Pad: [4]float32{4, 12, 4, 12}},
 
 			{ID: 20, Key: "editor-meta-bar", X: 500, W: 600, H: 44, Pad: [4]float32{8, 48, 8, 48}},
-			{ID: 21, Parent: 20, Key: "editor-meta-context", X: 548, Y: 8, W: 200, H: 28},
-			{ID: 22, Parent: 21, Key: "hdr-move", X: 548, Y: 8, W: 80, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Clickable: true},
+			{ID: 21, Parent: 20, Key: "editor-meta-context", X: 548, Y: 8, W: 200, H: 28, Background: "#E9EEE3"},
+			{ID: 22, Parent: 21, Key: "hdr-move", X: 548, Y: 8, W: 80, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Material: "glass tint(#E9EEE33D)", Clickable: true},
 			{ID: 23, Parent: 22, Text: "Notebook", X: 568, Y: 14, W: 50, H: 15},
-			{ID: 24, Parent: 21, Key: "hdr-tags", X: 636, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Clickable: true},
-			{ID: 25, Parent: 21, Key: "hdr-mode", X: 704, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Clickable: true},
-			{ID: 26, Parent: 20, Key: "note-actions", X: 1060, Y: 8, W: 29, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Clickable: true},
+			{ID: 24, Parent: 21, Key: "hdr-tags", X: 636, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Material: "glass tint(#E9EEE33D)", Clickable: true},
+			{ID: 25, Parent: 21, Key: "hdr-mode", X: 704, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Material: "glass tint(#E9EEE33D)", Clickable: true},
+			{ID: 26, Parent: 20, Key: "note-actions", X: 1060, Y: 8, W: 29, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Material: "glass tint(#E9EEE33D)", Clickable: true},
 			{ID: 27, Key: "title-field", X: 548, Y: 61, W: 400, H: 32},
 
 			{ID: 30, Key: "menu-panel", Overlay: true, X: 800, Y: 0, W: 200, H: 150, Pad: [4]float32{8, 8, 8, 8}, GapX: 4, GapY: 4, Radius: 9, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Shadows: []uiShadow{shadow}},
@@ -559,18 +559,22 @@ func TestUIStateRulesIgnoreBackgroundDecoys(t *testing.T) {
 	}
 }
 
-// TestUIGlassSurfaceRule proves the glass surface rule passes one shared glass
-// recipe and fails a flat pane, a different edge, a diverging raised shadow and
-// a shadowed panel that is not glass.
+// TestUIGlassSurfaceRule proves the glass surface rule passes the shared
+// recipe and fails a flat pane, clear glass, a missing large-pane Clarity, a
+// custom border, any shadow on glass, a missing pill group and a doubled pane.
 func TestUIGlassSurfaceRule(t *testing.T) {
 	shadow := uiShadow{X: 0, Y: 2, Blur: 6, Spread: 0, Colour: "#0F1D141A"}
-	const edge, glass = "#0F1D1421", "glass tint(#F9FAF53D)"
+	const glassPane = "glass tint(#F9FAF53D) clarity(0.35)"
+	const glass = "glass tint(#F9FAF53D)"
 	base := func(mutate func(nodes []uiNode) []uiNode) uiTree {
 		nodes := []uiNode{
-			{ID: 1, Key: "notes-pane", X: 20, Y: 20, W: 300, H: 400, Material: glass, BorderColour: edge, Shadows: []uiShadow{shadow}},
-			{ID: 2, Key: "editor-pane", X: 330, Y: 20, W: 600, H: 400, Material: glass, BorderColour: edge, Shadows: []uiShadow{shadow}},
-			{ID: 3, Key: "search-field", X: 30, Y: 30, W: 200, H: 34, Material: glass, BorderColour: edge},
-			{ID: 4, Key: "dialog-panel", Role: "dialog", X: 300, Y: 100, W: 300, H: 200, Material: glass, Shadows: []uiShadow{{X: 0, Y: 8, Blur: 22, Colour: "#0F1D142E"}}},
+			{ID: 1, Key: "notes-pane", X: 20, Y: 20, W: 300, H: 400, Material: glassPane},
+			{ID: 2, Key: "editor-pane", X: 330, Y: 20, W: 600, H: 400, Material: glassPane},
+			{ID: 3, Key: "search-field", X: 30, Y: 30, W: 200, H: 34, Material: glass},
+			{ID: 4, Key: "dialog-panel", Role: "dialog", X: 300, Y: 100, W: 300, H: 200, Material: glass},
+			{ID: 5, Key: "editor-meta-context", X: 500, Y: 20, W: 200, H: 32, Material: "glass group(2)"},
+			{ID: 6, Parent: 5, Key: "hdr-move", X: 500, Y: 22, W: 80, H: 28, Background: "#E9EEE3"},
+			{ID: 7, Parent: 5, Key: "hdr-tags", X: 588, Y: 22, W: 60, H: 28, Background: "#E9EEE3"},
 		}
 		if mutate != nil {
 			nodes = mutate(nodes)
@@ -596,14 +600,15 @@ func TestUIGlassSurfaceRule(t *testing.T) {
 		mutate func([]uiNode) []uiNode
 		want   int
 	}{
-		{"flat pane", func(n []uiNode) []uiNode { n[0].Material = ""; return n }, 2},
+		{"flat pane", func(n []uiNode) []uiNode { n[0].Material = ""; return n }, 1},
 		{"clear style", func(n []uiNode) []uiNode { n[1].Material = "glass clear"; return n }, 1},
-		{"different edge", func(n []uiNode) []uiNode { n[2].BorderColour = "#34423833"; return n }, 1},
-		{"diverging shadow", func(n []uiNode) []uiNode {
-			n[1].Shadows = []uiShadow{{X: 0, Y: 4, Blur: 8, Colour: "#0F1D141A"}}
-			return n
-		}, 1},
-		{"plain shadowed panel", func(n []uiNode) []uiNode { n[3].Material = ""; return n }, 1},
+		{"no clarity on a pane", func(n []uiNode) []uiNode { n[0].Material = glass; return n }, 1},
+		{"clarity on search", func(n []uiNode) []uiNode { n[2].Material = glassPane; return n }, 1},
+		{"pane border", func(n []uiNode) []uiNode { n[0].BorderColour = "#0F1D1421"; return n }, 1},
+		{"glass shadow", func(n []uiNode) []uiNode { n[2].Shadows = []uiShadow{shadow}; return n }, 1},
+		{"panel shadow", func(n []uiNode) []uiNode { n[3].Shadows = []uiShadow{shadow}; return n }, 1},
+		{"plain group", func(n []uiNode) []uiNode { n[4].Material = glass; return n }, 1},
+		{"doubled pane", func(n []uiNode) []uiNode { n[5].Material = glass; return n }, 1},
 	}
 	for _, tc := range cases {
 		if got := run(base(tc.mutate)); got != tc.want {
@@ -805,15 +810,15 @@ func TestUISearchFocusEdgeRule(t *testing.T) {
 	tokens := uiThemeTokens(t)
 	ring := tokens.Rings["light"]
 	good := uiProbe{View: "search-focus", Size: "1280x800", Theme: "light",
-		Search: &uiSearchFocusProbe{Rest: "#0F1D1421", Focused: ring.Colour}}
+		Search: &uiSearchFocusProbe{Rest: "", Focused: ring.Colour}}
 	var res uiRuleResult
 	ruleSearchFocusEdge(&res, tokens, []uiProbe{good})
 	if len(res.Findings) != 0 {
 		t.Fatalf("state/search-focus-edge rejected a visible focus edge: %+v", res.Findings)
 	}
 	for name, probe := range map[string]uiProbe{
-		"rest border":    {Theme: "light", Search: &uiSearchFocusProbe{Rest: "#0F1D1421", Focused: "#0F1D1421"}},
-		"wrong colour":   {Theme: "light", Search: &uiSearchFocusProbe{Rest: "#0F1D1421", Focused: "#FF0000"}},
+		"rest border":    {Theme: "light", Search: &uiSearchFocusProbe{Rest: "#0F1D1421", Focused: ring.Colour}},
+		"wrong colour":   {Theme: "light", Search: &uiSearchFocusProbe{Focused: "#FF0000"}},
 		"missing border": {Theme: "light", Search: &uiSearchFocusProbe{}},
 	} {
 		res = uiRuleResult{}
@@ -832,14 +837,15 @@ func TestUISingleBoundaryRule(t *testing.T) {
 		ruleSingleBoundary(&res, tree, uiIndex(tree.Nodes), uiKids(tree.Nodes))
 		return res.Findings
 	}
+	const glass = "glass tint(#B0C89E3D)"
 	good := uiTree{View: "synthetic", Nodes: []uiNode{
 		{ID: 1, Key: "seg-track:Theme", X: 10, Y: 10, W: 200, H: 32, Background: "#E9EEE3"},
 		{ID: 2, Parent: 1, Role: "radio", X: 12, Y: 12, W: 90, H: 28, Background: "#566C4A3D"},
-		{ID: 3, Key: "conflict-copy-card", X: 10, Y: 60, W: 200, H: 100, Border: [4]float32{1, 1, 1, 1}},
+		{ID: 3, Key: "conflict-copy-card", X: 10, Y: 60, W: 200, H: 100, Material: glass},
 		{ID: 4, Parent: 3, Key: "conflict-copy-preview", X: 10, Y: 60, W: 200, H: 100},
-		{ID: 5, Key: "history-card", X: 10, Y: 180, W: 200, H: 100, Border: [4]float32{1, 1, 1, 1}},
+		{ID: 5, Key: "history-card", X: 10, Y: 180, W: 200, H: 100, Material: glass},
 		{ID: 6, Parent: 5, Key: "history-body", X: 10, Y: 180, W: 200, H: 100},
-		{ID: 7, Key: "welcome-card", X: 10, Y: 290, W: 220, H: 80, Border: [4]float32{1, 1, 1, 1}},
+		{ID: 7, Key: "welcome-card", X: 10, Y: 290, W: 220, H: 80, Material: glass},
 		{ID: 8, Parent: 7, Text: "Welcome to Joplin Lite", X: 20, Y: 300, W: 200, H: 20},
 	}}
 	if got := run(good); len(got) != 0 {
@@ -848,6 +854,7 @@ func TestUISingleBoundaryRule(t *testing.T) {
 	for name, edit := range map[string]func([]uiNode){
 		"track border":   func(ns []uiNode) { ns[0].Border = [4]float32{1, 1, 1, 1} },
 		"segment border": func(ns []uiNode) { ns[1].Border = [4]float32{1, 1, 1, 1} },
+		"card border":    func(ns []uiNode) { ns[2].Border = [4]float32{1, 1, 1, 1} },
 		"preview fill":   func(ns []uiNode) { ns[2].Background = "#E9EEE3" },
 		"history fill":   func(ns []uiNode) { ns[4].Background = "#E9EEE3" },
 		"welcome fill":   func(ns []uiNode) { ns[6].Background = "#E9EEE3" },

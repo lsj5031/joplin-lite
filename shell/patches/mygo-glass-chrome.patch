@@ -27,14 +27,13 @@
  		item.styleFn = func(item *node) {
 --- a/ui/theme.go
 +++ b/ui/theme.go
-@@ -72,6 +72,13 @@
+@@ -72,6 +72,12 @@
  	// (PopoverMenus). Zero values keep the control border and a black shadow.
  	MenuBorder Color
  	MenuShadow Color
-+	// MenuMaterial, when set, paints popup menu panels with a material over
-+	// the theme surface; MenuBorder and MenuShadow keep the shared edge and
-+	// depth. TooltipMaterial does the same for tooltips and uses Text for
-+	// their label.
++	// MenuMaterial, when set, paints popup menu panels with glass, whose lit
++	// rim replaces MenuBorder and MenuShadow. TooltipMaterial does the same
++	// for tooltips and uses Text for their label.
 +	MenuMaterial        Material
 +	TooltipMaterial     Material
 +	SidebarItemMaterial Material
@@ -43,19 +42,39 @@
  	// them where it sets a field. It styles their tracks, hover and drag
 --- a/ui/popovermenu.go
 +++ b/ui/popovermenu.go
-@@ -1160,6 +1160,9 @@
- 		}
+@@ -1154,16 +1154,21 @@
+ 	refs := map[uint64]menuRef{}
+ 	style := func(panel *node, width float32) {
+ 		panel.widget = "PopoverMenu"
+-		border := t.MenuBorder
+-		if border.A == 0 {
+-			border = t.Border.Alpha(0.22)
+-		}
  		panel.MinWidth(t.Space(45)).Padding(t.Space(2)).Gap(t.Space(1)).Radius(t.Radius+3).
- 			Background(t.Surface).Border(1, border)
+-			Background(t.Surface).Border(1, border)
+-		if t.MenuShadow.A != 0 {
+-			panel.Shadow(0, 8, 22, 0, t.MenuShadow)
++			Background(t.Surface)
 +		if t.MenuMaterial != nil {
 +			panel.Material(t.MenuMaterial)
-+		}
- 		if t.MenuShadow.A != 0 {
- 			panel.Shadow(0, 8, 22, 0, t.MenuShadow)
  		} else {
+-			panel.Shadow(0, 6, 20, 0, RGBA(0, 0, 0, 0.18))
++			border := t.MenuBorder
++			if border.A == 0 {
++				border = t.Border.Alpha(0.22)
++			}
++			panel.Border(1, border)
++			if t.MenuShadow.A != 0 {
++				panel.Shadow(0, 8, 22, 0, t.MenuShadow)
++			} else {
++				panel.Shadow(0, 6, 20, 0, RGBA(0, 0, 0, 0.18))
++			}
+ 		}
+ 		if width > 0 {
+ 			panel.MaxWidth(max(width, t.Space(45)))
 --- a/ui/tooltip.go
 +++ b/ui/tooltip.go
-@@ -172,13 +172,27 @@
+@@ -172,13 +172,21 @@
  	for _, p := range rt.tips.pending {
  		t := p.theme
  		fill, text := t.inverse()
@@ -72,12 +91,6 @@
 +			if t.TooltipMaterial != nil {
 +				tip.Background(t.Surface)
 +				tip.Material(t.TooltipMaterial)
-+				if t.MenuBorder.A != 0 {
-+					tip.Border(1, t.MenuBorder)
-+				}
-+				if t.MenuShadow.A != 0 {
-+					tip.Shadow(0, 8, 22, 0, t.MenuShadow)
-+				}
 +			} else {
 +				tip.Shadow(0, 2, 8, 0, RGBA(0, 0, 0, 0.2))
 +			}
@@ -116,3 +129,17 @@
  func colorHex(c Color) string {
  	if c.A == 0 {
  		return ""
+--- a/plugins/glass/group.go
++++ b/plugins/glass/group.go
+@@ -62,6 +62,11 @@
+ 	rects := make([]ui.Rect, 0, len(g.panes))
+ 	minSide := float32(math.MaxFloat32)
+ 	for i := range g.panes {
++		// A crossfade can paint the previous pass's material; skip panes that
++		// belong to an expired pass instead of reading their layout bounds.
++		if !g.panes[i].Valid() {
++			continue
++		}
+ 		b := g.panes[i].LayoutBounds()
+ 		if b.W <= 0 || b.H <= 0 {
+ 			continue

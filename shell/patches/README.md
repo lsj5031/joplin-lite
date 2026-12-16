@@ -27,10 +27,11 @@ onto it and preserves the coloring.
 
 Adds `MenuMaterial`, `TooltipMaterial` and `SidebarItemMaterial` to `ui.Theme`
 so popup menus, tooltips and the chosen settings sidebar row paint the shared
-glass material over their existing background tone, border and shadow. Keeps
-sidebar icons on muted ink instead of low-alpha accent, and exports the painted
-material's string in the uicheck debug tree so the glass surface rule can read
-it.
+glass material over their existing background tone. When a glass material is
+set, menus and tooltips draw no custom border or shadow: MyGO's lit rim is the
+edge. Keeps sidebar icons on muted ink instead of low-alpha accent, and exports
+the painted material's string in the uicheck debug tree so the glass surface
+rule can read it.
 
 ### `mygo-scroll-append.patch`
 

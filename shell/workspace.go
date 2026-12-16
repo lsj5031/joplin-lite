@@ -521,11 +521,10 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 
 	fill := fieldFill
 	var focused bool
-	// The card's 1 DIP border sits between the list column edge and the
-	// card content; the 1 DIP margin makes the search field's visible edge
-	// share the card's inner edge, so it spans the same width as the card.
+	// The list card has no custom border, so the search field spans the
+	// card's full width and shares its lit rim edge.
 	box := ui.Box(c.Key("search-field")).Height(34).Grow(2).MinWidth(180).
-		MarginLeft(1).MarginRight(1).Background(fill).
+		Background(fill).
 		Material(glass.Glass{Style: glass.Regular, Tint: fill}).Radius(12).
 		FocusRingWithin(true)
 	// The search field takes the list card's full width in both layouts, so
@@ -645,13 +644,11 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 			})
 		})
 	})
-	// A focused field keeps a visible edge whether focus came from a click or
-	// the shortcut, where the caret alone is easy to miss on the glass fill.
-	edge := glassEdge
+	// The resting field is plain regular glass with MyGO's lit rim only; focus
+	// adds one accent edge so the caret is easy to find on the glass fill.
 	if focused {
-		edge = routeBlue
+		box.Border(1, routeBlue)
 	}
-	box.Border(1, edge)
 }
 
 // sidebarFooter is the quiet status line tucked at the bottom of the left note
@@ -789,7 +786,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 				// The drawer sits on the window edge: it shares the glass, tone and
 				// edge but paints no shadow that would be clipped by the window.
 				cardShell(pane)
-				glassSurface(pane, glassRailTone, glassRailTint).Border(1, glassEdge)
+				glassPaneSurface(pane, glassRailTone, glassRailTint)
 			} else {
 				railCard(pane)
 			}
@@ -1108,8 +1105,7 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 	}
 	if dropping {
 		row.Background(routeBlue.Alpha(0.20)).
-			Material(glass.Glass{Style: glass.Regular, Tint: glassTint(routeBlue)}).
-			Border(1, routeBlue)
+			Material(glass.Glass{Style: glass.Regular, Tint: glassTint(routeBlue)})
 		// MyGO draws its row copy above all window layers, with the press as
 		// its hotspot. Leave a note row's height clear for off-center presses.
 		ui.Overlay(c, func() {
@@ -1117,7 +1113,7 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 				AttachTo(row, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(rowHeight+4, 0, 0, 0).
 				MaxWidth(row.Bounds().W).Padding(space1, space2).Radius(radiusControl).
 				Background(glassRaisedTone).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}).
-				Border(1, routeBlue).TextColor(routeBlueDeep).FontSize(sizeUI).
+				TextColor(routeBlueDeep).FontSize(sizeUI).
 				IgnoreInput(true)
 		})
 	} else {
@@ -1251,8 +1247,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 	}
 	if dropping {
 		row.Background(routeBlue.Alpha(0.20)).
-			Material(glass.Glass{Style: glass.Regular, Tint: glassTint(routeBlue)}).
-			Border(1, routeBlue)
+			Material(glass.Glass{Style: glass.Regular, Tint: glassTint(routeBlue)})
 		// MyGO draws its row copy above all window layers, with the press as
 		// its hotspot. Leave a note row's height clear for off-center presses.
 		ui.Overlay(c, func() {
@@ -1260,7 +1255,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 				AttachTo(row, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(rowHeight+4, 0, 0, 0).
 				MaxWidth(row.Bounds().W).Padding(space1, space2).Radius(radiusControl).
 				Background(glassRaisedTone).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}).
-				Border(1, routeBlue).TextColor(routeBlueDeep).FontSize(sizeUI).
+				TextColor(routeBlueDeep).FontSize(sizeUI).
 				IgnoreInput(true)
 		})
 	} else {
@@ -2314,7 +2309,9 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 				row.Column().AlignItems(ui.Stretch)
 			}
 			row.Children(func() {
-				ui.Row(c.Key("editor-meta-context")).MinWidth(0).Shrink(1).Gap(space2).AlignItems(ui.Center).Children(func() {
+				metaGroup := metaPillGroup(c, "editor-meta-context")
+				metaGroup.Element = metaGroup.Element.MinWidth(0).Shrink(1)
+				metaGroup.Children(func() {
 					if a.narrow {
 						if iconButton(c, "narrow-back-notes", iconChevronLeft, "Back to notes", "Back to the note list").Clicked() {
 							a.flush()
@@ -2328,7 +2325,8 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 					}
 					// No Grow: each pill hugs its text instead of splitting the row in
 					// half and leaving a hollow bar.
-					move = metaPill(c, "hdr-move", iconFolder, nbName, "Move note", "Move to another notebook").Shrink(1).MinWidth(0)
+					move = metaPillPane(c, "hdr-move", iconFolder, nbName, "Move note", "Move to another notebook").Shrink(1).MinWidth(0)
+					metaGroup.Pane(move)
 					if move.Clicked() {
 						a.moveFilter = ""
 						a.moveOpen = !a.moveOpen
@@ -2341,7 +2339,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 					if len(a.noteTags) == 0 {
 						// The empty tag trigger is the same pill as the filled one:
 						// it just carries the icon alone.
-						tags = metaPill(c, "hdr-tags", iconTag, "", "Note tags", "Add tags to this note")
+						tags = metaPillPane(c, "hdr-tags", iconTag, "", "Note tags", "Add tags to this note")
 					} else {
 						tagLabel := "# " + clip(a.noteTags[0].Title, 18)
 						if len(a.noteTags) == 2 {
@@ -2349,8 +2347,9 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 						} else if len(a.noteTags) > 2 {
 							tagLabel = fmt.Sprintf("# %s +%d", clip(a.noteTags[0].Title, 14), len(a.noteTags)-1)
 						}
-						tags = metaPill(c, "hdr-tags", iconTag, tagLabel, "Note tags", "Tags on this note").Shrink(1).MinWidth(0)
+						tags = metaPillPane(c, "hdr-tags", iconTag, tagLabel, "Note tags", "Tags on this note").Shrink(1).MinWidth(0)
 					}
+					metaGroup.Pane(tags)
 					if tags.Clicked() {
 						a.tagFilter = ""
 						a.tagMenuOpen = !a.tagMenuOpen
@@ -2364,7 +2363,8 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 						if done {
 							todoText = "☑ Done"
 						}
-						pill := metaPillTone(c, "hdr-todo", nil, todoText, "Todo", "Toggle task done", done)
+						pill := metaPillPaneTone(c, "hdr-todo", nil, todoText, "Todo", "Toggle task done", done)
+						metaGroup.Pane(pill)
 						if pill.Clicked() {
 							a.setTodoCompleted(a.note.ID, !done)
 						}

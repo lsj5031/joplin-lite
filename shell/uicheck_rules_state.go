@@ -771,7 +771,7 @@ func ruleFocusRing(res *uiRuleResult, tokens uiTokens, probes []uiProbe) {
 
 // state/search-focus-edge: a focused search field shows the theme's focus
 // edge, so focus is visible even when the caret is easy to miss on the glass
-// fill. The rest edge must differ from the focused one.
+// fill. At rest the field has no custom border; MyGO's rim is its edge.
 func ruleSearchFocusEdge(res *uiRuleResult, tokens uiTokens, probes []uiProbe) {
 	if len(tokens.Rings) == 0 {
 		uiUnmeasured(res, "state/search-focus-edge", "the token list carries no focus ring tokens")
@@ -785,18 +785,18 @@ func ruleSearchFocusEdge(res *uiRuleResult, tokens uiTokens, probes []uiProbe) {
 		if !ok {
 			continue
 		}
-		if p.Search.Rest == "" || p.Search.Focused == "" {
+		if p.Search.Focused == "" {
 			uiAdd(res, uiProbeTree(p), "state/search-focus-edge", "search-field",
-				"the search field paints no border", "a rest edge and a focus edge")
+				"the focused search field paints no border", "the theme focus edge")
 			continue
 		}
 		if !uiSameRGB(p.Search.Focused, ring.Colour) {
 			uiAdd(res, uiProbeTree(p), "state/search-focus-edge", "search-field",
 				"focused border "+p.Search.Focused, "the theme focus colour "+ring.Colour)
 		}
-		if uiSameRGB(p.Search.Rest, p.Search.Focused) {
+		if p.Search.Rest != "" {
 			uiAdd(res, uiProbeTree(p), "state/search-focus-edge", "search-field",
-				"rest and focus paint "+p.Search.Rest, "a visible focus edge")
+				"resting search field paints border "+p.Search.Rest, "the glass rim alone, no custom border")
 		}
 	}
 }

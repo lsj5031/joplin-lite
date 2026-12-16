@@ -40,14 +40,18 @@ func TestGlassSurfacesShareOneRecipe(t *testing.T) {
 	for _, want := range []string{
 		"func glassSurface(p ui.Element, surface, tint ui.Color) ui.Element",
 		"glass.Glass{Style: glass.Regular, Tint: glassTint(tint)}",
-		"glassSurface(cardShell(p), glassRailTone, glassRailTint)",
-		"glassSurface(cardShell(p), glassListTone, glassListTint)",
-		"glassSurface(cardShell(p), glassCardTone, glassCardTint)",
+		"func glassPaneSurface(p ui.Element, surface, tint ui.Color) ui.Element",
+		"glass.Glass{Style: glass.Regular, Tint: glassTint(tint), Clarity: glassPaneClarity}",
+		"glassPaneSurface(cardShell(p), glassRailTone, glassRailTint)",
+		"glassPaneSurface(cardShell(p), glassListTone, glassListTint)",
+		"glassPaneSurface(cardShell(p), glassCardTone, glassCardTint)",
 		"fieldFill = glassFieldTint.Alpha(glassTintAmount)",
 		"Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassWellTint)})",
-		"glassSurface(p, glassRaisedTone, glassRaisedTint).Border(1, glassEdge).Radius(radiusControl)",
-		"btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(bg)})",
-		"Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRailTint)})",
+		"glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusPanel)",
+		"glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusControl)",
+		"btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(bg), Interactive: true})",
+		"glass.NewGroup(c.Key(key))",
+		"glass.ScrollEdge{",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("design.go lost the shared glass recipe %q", want)
@@ -57,6 +61,27 @@ func TestGlassSurfacesShareOneRecipe(t *testing.T) {
 		if strings.Contains(src, gone) {
 			t.Errorf("design.go brought back the old per-pane edge %q", gone)
 		}
+	}
+	if strings.Contains(src, ".Shadow(") {
+		t.Error("design.go paints a custom shadow; glass surfaces use the rim only")
+	}
+	for _, gone := range []string{".Border(1, glassEdge)", ".Border(1, fieldEdge)", "applyRaisedShadow", "applyFloatingShadow"} {
+		if strings.Contains(src, gone) {
+			t.Errorf("design.go brought back a custom glass border/shadow %q", gone)
+		}
+	}
+	workspace, err := os.ReadFile("workspace.go")
+	if err != nil {
+		t.Fatalf("read workspace.go: %v", err)
+	}
+	for _, gone := range []string{".Shadow(", "Border(1, glassEdge)"} {
+		if strings.Contains(string(workspace), gone) {
+			t.Errorf("workspace.go brought back a custom glass border/shadow %q", gone)
+		}
+	}
+	// The only glass border left is the focused search edge, not a resting pane.
+	if got := strings.Count(string(workspace), "Border(1, routeBlue)"); got != 1 {
+		t.Errorf("workspace.go paints %d route-blue glass borders, want only the focused search edge", got)
 	}
 
 	registerFonts()
