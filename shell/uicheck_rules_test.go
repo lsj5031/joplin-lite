@@ -98,7 +98,7 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 		Nodes: []uiNode{
 			{ID: 1, Key: "notes-pane", X: 100, Y: 50, W: 300, H: 600, Border: [4]float32{1, 1, 1, 1}},
 			{ID: 2, Key: "list-column", X: 100, W: 300, H: 50},
-			{ID: 3, Parent: 2, Key: "search-field", X: 113, W: 274, H: 34, Border: [4]float32{1, 1, 1, 1}},
+			{ID: 3, Parent: 2, Key: "search-field", X: 101, W: 298, H: 34, Border: [4]float32{1, 1, 1, 1}},
 			{ID: 4, Parent: 3, Key: "search-kbd", X: 352, Y: 7, W: 28, H: 20},
 			{ID: 5, Parent: 1, Key: "notes-header", X: 101, Y: 51, W: 298, H: 36, Pad: [4]float32{4, 12, 4, 12}},
 			{ID: 6, Parent: 1, Key: "note-list", Role: "list", X: 101, Y: 87, W: 298, H: 460, Pad: [4]float32{4, 12, 4, 12}},
@@ -132,6 +132,7 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 			{ID: 9, Parent: 8, Key: "footer-status-dot", X: 113, Y: 560, W: 7, H: 7},
 			{ID: 10, Parent: 8, Key: "footer-status-text", X: 128, Y: 556, W: 60, H: 15},
 			{ID: 45, Parent: 20, Key: "hdr-meta", X: 980, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6},
+			{ID: 46, Role: "textfield", X: 500, Y: 300, W: 200, H: 32, Pad: [4]float32{4, 12, 4, 12}},
 		},
 	}
 	run := func(tree uiTree, rule func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)) []uiFinding {
@@ -144,6 +145,7 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 		fn   func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)
 	}{
 		{"align/note-list-inset", ruleNoteListInset},
+		{"form/input-inset", ruleInputInset},
 		{"align/editor-meta-bar", ruleEditorMetaBar},
 		{"space/menu-spacing", ruleMenuSpacing},
 	}
@@ -159,6 +161,13 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 		edit func([]uiNode)
 	}{
 		{"note-list search drift", ruleNoteListInset, func(ns []uiNode) { ns[2].X += 6 }},
+		{"input inset drift", ruleInputInset, func(ns []uiNode) {
+			for i := range ns {
+				if ns[i].Role == "textfield" {
+					ns[i].Pad[1] = 8
+				}
+			}
+		}},
 		{"note-list inset drift", ruleNoteListInset, func(ns []uiNode) { ns[5].Pad[3] = 8 }},
 		{"note-list footer dot drift", ruleNoteListInset, func(ns []uiNode) {
 			for i := range ns {
@@ -169,7 +178,13 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 		}},
 		{"meta pill height", ruleEditorMetaBar, func(ns []uiNode) { ns[10].H = 26 }},
 		{"meta bar left", ruleEditorMetaBar, func(ns []uiNode) { ns[10].X = 540 }},
-		{"meta metadata painted as pill", ruleEditorMetaBar, func(ns []uiNode) { ns[len(ns)-1].Background = "#E9EEE3" }},
+		{"meta metadata painted as pill", ruleEditorMetaBar, func(ns []uiNode) {
+			for i := range ns {
+				if ns[i].Key == "hdr-meta" {
+					ns[i].Background = "#E9EEE3"
+				}
+			}
+		}},
 		{"menu row pad", ruleMenuSpacing, func(ns []uiNode) { ns[20].Pad = [4]float32{4, 12, 4, 12} }},
 		{"menu panel gap", ruleMenuSpacing, func(ns []uiNode) { ns[16].GapY = 0 }},
 		{"palette row height", ruleMenuSpacing, func(ns []uiNode) { ns[25].H = 30 }},

@@ -404,7 +404,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 					a.openSettings()
 				}
 			})
-			ui.Row(c).Padding(0, noteListInset).Height(36).Children(func() {
+			ui.Row(c).Padding(0).Height(36).Children(func() {
 				a.searchField(c, t)
 			})
 		})
@@ -418,25 +418,31 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 	if bar.Height > 0 {
 		barH = bar.Height
 	}
-	ui.Row(c).Height(barH).Shrink(0).AlignItems(ui.Center).Gap(space3).
-		Padding(0, space3, 0, leftPad).DragWindow().
-		Background(navyDeep).Children(func() {
-		if a.narrow {
-			if iconButton(c, "narrow-open-notebooks", iconSidebar, "Open notebooks", "Notebooks and tags").
-				KeyShortcuts(ui.Cmd, ui.KeyBackslash).Clicked() {
-				a.railOpen = !a.railOpen
+	ui.Column(c).Padding(0).Gap(space1).Children(func() {
+		ui.Row(c).Height(barH).Shrink(0).AlignItems(ui.Center).Gap(space3).
+			Padding(0, space3, 0, leftPad).DragWindow().
+			Background(navyDeep).Children(func() {
+			if a.narrow {
+				if iconButton(c, "narrow-open-notebooks", iconSidebar, "Open notebooks", "Notebooks and tags").
+					KeyShortcuts(ui.Cmd, ui.KeyBackslash).Clicked() {
+					a.railOpen = !a.railOpen
+				}
 			}
-		}
-		if bar.Left == 0 {
-			brandLockup(c)
-		}
-		a.searchField(c, t)
-		ui.Spacer(c)
-		a.noteToolbarActions(c, false)
-		if iconButton(c, "narrow-settings", iconSettings, "Settings", "Sync target, master password and clipper token").
-			KeyShortcuts(ui.Cmd, ui.KeyComma).Clicked() {
-			a.openSettings()
-		}
+			if bar.Left == 0 {
+				brandLockup(c)
+			}
+			ui.Spacer(c)
+			a.noteToolbarActions(c, false)
+			if iconButton(c, "narrow-settings", iconSettings, "Settings", "Sync target, master password and clipper token").
+				KeyShortcuts(ui.Cmd, ui.KeyComma).Clicked() {
+				a.openSettings()
+			}
+		})
+		// The search field sits on its own row and spans the note-list card,
+		// so its edges match the card in the narrow layout too.
+		ui.Row(c).Padding(0, cardGap).Height(36).Children(func() {
+			a.searchField(c, t)
+		})
 	})
 }
 
@@ -516,17 +522,13 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 	var focused bool
 	// The card's 1 DIP border sits between the list column edge and the
 	// card content; the 1 DIP margin makes the search field's visible edge
-	// share the exact x of the card's header, rows and footer (noteListInset).
+	// share the card's inner edge, so it spans the same width as the card.
 	box := ui.Box(c.Key("search-field")).Height(34).Grow(2).MinWidth(180).
 		MarginLeft(1).MarginRight(1).Background(fill).
 		Material(glass.Glass{Style: glass.Regular, Tint: fill}).Radius(12).
 		FocusRingWithin(true)
-	// In the wide note-list column the search field takes the list's full
-	// content width, so its edges match the header, rows and footer. Only the
-	// narrow full-window bar caps it, where a long field would look stranded.
-	if a.narrow {
-		box.MaxWidth(420)
-	}
+	// The search field takes the list card's full width in both layouts, so
+	// its edges match the card at every pane width.
 	box.Children(func() {
 		ui.Row(c).Fill().AlignItems(ui.Center).Gap(space2).Padding(0, space3).Children(func() {
 			iconOnCap(c, iconSearch, 14, sizeUI, navyText)

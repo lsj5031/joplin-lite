@@ -379,6 +379,7 @@ var uiRules = []uiRule{
 	{"layout/settings-scroll-gutter", "E", "the settings scroll bar overlaps a card or the card column drifts from the scroll start"},
 	{"border/nested-surface", "E", "a filled settings card inside the bordered dialog paints a second border"},
 	{"form/secret-placeholder", "E", "an empty secret or password field shows no placeholder"},
+	{"form/input-inset", "E", "a single-line text field has different left and right padding"},
 	{"align/editor-meta-bar", "E", "meta bar off the title start, a pill off the shared recipe, bare text outside a pill, or metadata painted as a control pill"},
 	{"align/conflict-status", "E", "the conflict status painted as a control, or off the title spine"},
 	{"align/rail-labels", "E", "All notes, Conflicts and tag labels off one icon-column edge"},

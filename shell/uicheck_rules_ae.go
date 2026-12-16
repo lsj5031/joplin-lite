@@ -53,6 +53,7 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		ruleNoteListInset(res, t, idx, kids)
 		ruleRailChoiceInset(res, t, idx, kids)
 		ruleSettingsScrollGutter(res, t, idx, kids)
+		ruleInputInset(res, t, idx, kids)
 		ruleEditorMetaBar(res, t, idx, kids)
 		ruleConflictStatus(res, t, idx, kids)
 		ruleRailLabels(res, t, idx, kids)
@@ -363,11 +364,10 @@ func uiLeftText(nodes []uiNode, kids map[uint64][]int, id uint64) (uiNode, bool)
 	return best, found
 }
 
-// align/note-list-inset: the note list's search field, header controls, rows
-// (and their pills) and footer share one left/right inset, written down as
-// noteListInset. In the narrow layout the search field lives in the window
-// bar, so only the pill and the badge fit are checked there;
-// header/list/footer still share the pane inset.
+// align/note-list-inset: the note list's search field spans the list card,
+// while the header controls, rows (and their pills) and footer share one
+// left/right inset, written down as noteListInset. The search field keeps the
+// card's edges in both the wide and narrow layouts.
 func ruleNoteListInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	pane, pok := uiKeyNode(t, "notes-pane")
@@ -380,7 +380,6 @@ func ruleNoteListInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map
 	if !hok || !lok || !fok {
 		return
 	}
-	_ = pane
 	inner := func(n uiNode) (float32, float32) {
 		return n.X + n.Border[3] + n.Pad[3], n.X + n.W - n.Border[1] - n.Pad[1]
 	}
@@ -436,12 +435,12 @@ func ruleNoteListInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map
 	}
 	search, sok := uiKeyNode(t, "search-field")
 	if sok {
-		if _, wide := uiKeyNode(t, "list-column"); wide {
-			if !uiNear(search.X, left, 0.5) || !uiNear(search.X+search.W, right, 0.5) {
-				uiFail(res, t, "align/note-list-inset", "search-field",
-					fmt.Sprintf("search %s..%s, header %s..%s", uiFmt(search.X), uiFmt(search.X+search.W), uiFmt(left), uiFmt(right)),
-					"the note-list inset", &c)
-			}
+		cardLeft := pane.X + pane.Border[3]
+		cardRight := pane.X + pane.W - pane.Border[1]
+		if !uiNear(search.X, cardLeft, 0.5) || !uiNear(search.X+search.W, cardRight, 0.5) {
+			uiFail(res, t, "align/note-list-inset", "search-field",
+				fmt.Sprintf("search %s..%s, card %s..%s", uiFmt(search.X), uiFmt(search.X+search.W), uiFmt(cardLeft), uiFmt(cardRight)),
+				"the note-list card edge", &c)
 		}
 		if kbd, ok := uiKeyNode(t, "search-kbd"); ok {
 			if kbd.X < search.X-0.5 || kbd.X+kbd.W > search.X+search.W+0.5 || kbd.Y < search.Y-0.5 || kbd.Y+kbd.H > search.Y+search.H+0.5 {
@@ -2048,6 +2047,22 @@ func ruleSecretPlaceholder(res *uiRuleResult, t uiTree, idx map[uint64]int, kids
 		}
 		uiFail(res, t, "form/secret-placeholder", uiName(n),
 			"empty secret field shows no placeholder", "a placeholder in every empty secret field", &c)
+	}
+}
+
+// form/input-inset: every single-line text field keeps the same left and
+// right padding, so a long value ends at the same inset on both sides.
+func ruleInputInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) || n.Role != "textfield" {
+			continue
+		}
+		if !uiNear(n.Pad[3], n.Pad[1], 0.5) {
+			uiFail(res, t, "form/input-inset", uiName(n),
+				fmt.Sprintf("pad left %s, right %s", uiFmt(n.Pad[3]), uiFmt(n.Pad[1])),
+				"the same left and right input inset", &c)
+		}
 	}
 }
 

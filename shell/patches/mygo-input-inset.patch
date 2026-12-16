@@ -1,0 +1,15 @@
+--- a/ui/editor_layout.go
++++ b/ui/editor_layout.go
+@@ -183,9 +183,10 @@
+ 		return
+ 	}
+ 	box := e.contentBox()
+-	clip := Rect{e.x + e.border[3], e.y + e.border[0], e.w - e.border[1] - e.border[3], e.h - e.border[0] - e.border[2]}
++	clip := box
+ 	saved := p.clip
+-	// The text clips inside the border, to its rounded corners.
++	// The text clips inside the field's inset, so a long value ends at the
++	// same padding on the right as it starts on the left.
+ 	p.pushClip(clip, e.innerRadii())
+ 	ox, oy := e.x+ed.originX-ed.scrollX, e.y+ed.originY
+ 	focused := e.Focused()

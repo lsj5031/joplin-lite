@@ -625,7 +625,7 @@ func layoutToastClearance(res *uiRuleResult, t uiTree) {
 
 // motionFirstPaint: the first frame shows the panes, no empty flash. The
 // narrow layout hides the rail, so it has two panes, not three.
-// The check: the layout's large surfaces, and text in each third.
+// The check: the layout's large surfaces, and text in each pane band.
 func motionFirstPaint(res *uiRuleResult, t uiTree) {
 	var capW = newCapWriter(res, t, "motion/first-paint")
 	want, label := 3, "three panes"
@@ -641,23 +641,20 @@ func motionFirstPaint(res *uiRuleResult, t uiTree) {
 	if surfaces < want {
 		capW.add("window", fmt.Sprintf("%d large surfaces", surfaces), label)
 	}
-	thirds := [3]bool{}
+	bands := make([]bool, want)
 	for _, n := range t.Nodes {
 		if !uiText(n) || !uiShown(n) {
 			continue
 		}
-		switch {
-		case n.X < t.Width/3:
-			thirds[0] = true
-		case n.X < 2*t.Width/3:
-			thirds[1] = true
-		default:
-			thirds[2] = true
+		i := int(n.X / (t.Width / float32(want)))
+		if i >= want {
+			i = want - 1
 		}
+		bands[i] = true
 	}
-	for i, has := range thirds {
+	for i, has := range bands {
 		if !has {
-			capW.add("window", fmt.Sprintf("no text in third %d", i+1), "three panes")
+			capW.add("window", fmt.Sprintf("no text in band %d", i+1), label)
 		}
 	}
 	capW.flush()
