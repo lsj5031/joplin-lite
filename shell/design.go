@@ -351,10 +351,13 @@ const (
 	// selected row reads the same in both panes.
 	railChoiceInset = space3
 
-	// metaPillHeight, pad and gap are the editor meta bar's one pill recipe.
+	// metaPillHeight, pad, radius and gap are the editor meta bar's one pill
+	// recipe: a capsule like the library's interactive glass buttons, with
+	// the search field's horizontal padding.
 	metaPillHeight = float32(28)
+	metaPillRadius = metaPillHeight / 2
 	metaPillPadY   = space1
-	metaPillPadX   = space2
+	metaPillPadX   = space3
 	metaPillGap    = space1
 	metaPillIcon   = float32(13)
 
@@ -874,13 +877,14 @@ func noteScrollEdge(c *ui.Context, key string, background ui.Color, st *ui.Scrol
 // gap and centered content.
 func metaPillFrame(row ui.Element) ui.Element {
 	return row.MinHeight(metaPillHeight).Padding(metaPillPadY, metaPillPadX).
-		Radius(radiusControl).Gap(metaPillGap).AlignItems(ui.Center)
+		Radius(metaPillRadius).Gap(metaPillGap).AlignItems(ui.Center)
 }
 
 // metaPill is one interactive pill of the editor meta bar: a notebook, tag or
-// todo chip, Edit/Preview or the note-actions trigger. It paints glass with no
-// custom border; Interactive makes it grow on press and light its rim on
-// hover. The focus ring comes from the control itself.
+// todo chip, Edit/Preview or the note-actions trigger. It paints the search
+// field's glass with no custom border or shadow; Interactive makes it grow on
+// press and light its rim on hover. The focus ring comes from the control
+// itself.
 func metaPill(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
 	return metaPillBuild(c, key, icon, text, label, tip, false, false)
 }
@@ -927,7 +931,11 @@ func metaPillBuild(c *ui.Context, key string, icon *ui.SVG, text, label, tip str
 	if grouped {
 		btn.Background(bg)
 	} else {
-		btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(bg), Interactive: true})
+		tint := fieldFill
+		if active {
+			tint = glassTint(selectionFill)
+		}
+		btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: tint, Interactive: true})
 	}
 	ink := inkSoft
 	if active || btn.Hovered() || btn.Pressed() {
@@ -956,8 +964,8 @@ func metaPillGroup(c *ui.Context, key string) *glass.Group {
 	grp := glass.NewGroup(c.Key(key))
 	grp.Element = grp.Element.AlignItems(ui.Center).Gap(space2).Background(paperSunken)
 	grp.Style = glass.Regular
-	grp.Tint = glassTint(paperSunken)
-	grp.Radius = radiusControl
+	grp.Tint = fieldFill
+	grp.Radius = metaPillRadius
 	return grp
 }
 
@@ -982,9 +990,10 @@ func footerAction(c *ui.Context, text, tip string) ui.Element {
 		Padding(space1, space2).Radius(radiusControl)
 }
 
-// pillFill paints chosenPill's one flat tint. It runs in PaintMaterial so a
+// pillFill paints chosenPill's one flat tint. It runs in PaintMaterial so the
 // selection fade repaints the row without rebuilding the note list or the
-// Markdown preview.
+// Markdown preview; the fill is the highlight, with no glass rim or border
+// around it.
 type pillFill struct {
 	from, shown, to, target ui.Color
 	started                 time.Time
@@ -1006,15 +1015,12 @@ func (g *pillFill) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
 		p.After(min(time.Second/60, motionHover.Duration-elapsed))
 	}
 	if g.shown.A > 0 {
-		glass.Glass{Style: glass.Regular, Tint: g.shown}.PaintMaterial(p, r, radii)
+		p.FillRadii(r, radii, g.shown)
 	}
 }
 
-// String lets the UI check see that a chosen row paints glass.
+// String lets the UI check see that a chosen row paints one flat tint.
 func (g *pillFill) String() string {
-	if g.shown.A > 0 {
-		return "glass pill"
-	}
 	return "pill fill"
 }
 
@@ -1053,11 +1059,11 @@ func chosenPill(row ui.Element, chosen, strong, hovered, pressed bool) ui.Elemen
 		base = tintHover
 	}
 	if designPreferences.ReduceMotion {
-		return row.Background(base).Border(1, ui.Transparent)
+		return row.Background(base)
 	}
 	fill := ui.Local(row, "pill", func() pillFill { return pillFill{shown: base, to: base} })
 	fill.target = base
-	return row.Background(base).Material(fill).Border(1, ui.Transparent)
+	return row.Background(base).Material(fill)
 }
 
 // segmentedControl renders a sunken pill track whose selected segment uses a

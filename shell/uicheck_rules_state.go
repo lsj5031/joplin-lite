@@ -689,9 +689,11 @@ func ruleHoverScale(res *uiRuleResult, tokens uiTokens) {
 }
 
 // state/chosen-flat: a chosen row draws one flat tinted fill. Its wrapper
-// paints no second band behind it, and the row itself has no visible border
-// and no shadow. It catches the double box a rail row drew when the list or
-// outline wrapper filled the row behind chosenPill.
+// paints no second band behind it, and the row itself has no border, even a
+// transparent one, and no shadow. The same holds for a hovered or pressed
+// highlight row (the pill-fill material). It catches the double box a rail
+// row drew when the list or outline wrapper filled the row behind chosenPill,
+// and the top and bottom edges a drawn border or glass rim added to a row.
 func ruleChosenFlat(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
 	if len(tokens.States) == 0 {
 		uiUnmeasured(res, "state/chosen-flat", "the token list carries no state colours")
@@ -710,7 +712,7 @@ func ruleChosenFlat(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
 		}
 		idx := uiIndex(t.Nodes)
 		for i, n := range t.Nodes {
-			if !uiShown(n) || !chosen[n.Background] {
+			if !uiShown(n) || (!chosen[n.Background] && n.Material != "pill fill") {
 				continue
 			}
 			// A segmented control's segment is a radio with its own checked
@@ -718,8 +720,12 @@ func ruleChosenFlat(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
 			if n.Role == "radio" {
 				continue
 			}
-			if n.BorderColour != "" {
-				uiAdd(res, t, "state/chosen-flat", uiName(n), "chosen row paints a border "+n.BorderColour, "one flat fill, no border")
+			if n.BorderColour != "" || uiBordered(n) {
+				detail := "chosen row paints a border"
+				if n.BorderColour != "" {
+					detail += " " + n.BorderColour
+				}
+				uiAdd(res, t, "state/chosen-flat", uiName(n), detail, "one flat fill, no border")
 			}
 			if len(n.Shadows) > 0 {
 				uiAdd(res, t, "state/chosen-flat", uiName(n), fmt.Sprintf("chosen row paints %d shadow(s)", len(n.Shadows)), "one flat fill, no shadow")

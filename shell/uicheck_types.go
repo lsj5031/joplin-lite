@@ -448,7 +448,7 @@ var uiRules = []uiRule{
 	{"color/state-distinct", "W", "two states paint the same pixels"},
 	{"elevation/scale", "E", "a shadow outside the two-level theme scale or pure black"},
 	{"state/hover-scale", "E", "hover contrast is not weaker than selected, or pressed is not darker than hover"},
-	{"state/chosen-flat", "E", "a chosen row stacks a second fill, a visible border or a shadow"},
+	{"state/chosen-flat", "E", "a chosen or highlighted row stacks a second fill, paints a border or casts a shadow"},
 	{"effect/surface-glass", "E", "a surface or shadowed panel is not painted with the shared glass, edge or shadow"},
 
 	{"radius/scale", "W", "a radius outside the shared steps"},

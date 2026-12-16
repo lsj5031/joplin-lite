@@ -49,8 +49,11 @@ func TestGlassSurfacesShareOneRecipe(t *testing.T) {
 		"Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassWellTint)})",
 		"glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusPanel)",
 		"glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusControl)",
-		"btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(bg), Interactive: true})",
+		"btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: tint, Interactive: true})",
 		"glass.NewGroup(c.Key(key))",
+		"metaPillRadius = metaPillHeight / 2",
+		"grp.Tint = fieldFill",
+		"p.FillRadii(r, radii, g.shown)",
 		"glass.ScrollEdge{",
 	} {
 		if !strings.Contains(src, want) {
@@ -65,7 +68,7 @@ func TestGlassSurfacesShareOneRecipe(t *testing.T) {
 	if strings.Contains(src, ".Shadow(") {
 		t.Error("design.go paints a custom shadow; glass surfaces use the rim only")
 	}
-	for _, gone := range []string{".Border(1, glassEdge)", ".Border(1, fieldEdge)", "applyRaisedShadow", "applyFloatingShadow"} {
+	for _, gone := range []string{".Border(1, glassEdge)", ".Border(1, fieldEdge)", ".Border(1, ui.Transparent)", "glass.Glass{Style: glass.Regular, Tint: g.shown}", "applyRaisedShadow", "applyFloatingShadow"} {
 		if strings.Contains(src, gone) {
 			t.Errorf("design.go brought back a custom glass border/shadow %q", gone)
 		}

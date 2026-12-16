@@ -243,11 +243,11 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 
 			{ID: 20, Key: "editor-meta-bar", X: 500, W: 600, H: 44, Pad: [4]float32{8, 48, 8, 48}},
 			{ID: 21, Parent: 20, Key: "editor-meta-context", X: 548, Y: 8, W: 200, H: 28, Background: "#E9EEE3"},
-			{ID: 22, Parent: 21, Key: "hdr-move", X: 548, Y: 8, W: 80, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Material: "glass tint(#E9EEE33D)", Clickable: true},
+			{ID: 22, Parent: 21, Key: "hdr-move", X: 548, Y: 8, W: 80, H: 28, Pad: [4]float32{4, 12, 4, 12}, GapX: 4, Radius: 14, Background: "#E9EEE3", Material: "glass tint(#E9EEE33D) interactive", Clickable: true},
 			{ID: 23, Parent: 22, Text: "Notebook", X: 568, Y: 14, W: 50, H: 15},
-			{ID: 24, Parent: 21, Key: "hdr-tags", X: 636, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Material: "glass tint(#E9EEE33D)", Clickable: true},
-			{ID: 25, Parent: 21, Key: "hdr-mode", X: 704, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Material: "glass tint(#E9EEE33D)", Clickable: true},
-			{ID: 26, Parent: 20, Key: "note-actions", X: 1060, Y: 8, W: 29, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6, Background: "#E9EEE3", Material: "glass tint(#E9EEE33D)", Clickable: true},
+			{ID: 24, Parent: 21, Key: "hdr-tags", X: 636, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 12, 4, 12}, GapX: 4, Radius: 14, Background: "#E9EEE3", Material: "glass tint(#E9EEE33D) interactive", Clickable: true},
+			{ID: 25, Parent: 21, Key: "hdr-mode", X: 704, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 12, 4, 12}, GapX: 4, Radius: 14, Background: "#E9EEE3", Material: "glass tint(#E9EEE33D) interactive", Clickable: true},
+			{ID: 26, Parent: 20, Key: "note-actions", X: 1060, Y: 8, W: 29, H: 28, Pad: [4]float32{4, 12, 4, 12}, GapX: 4, Radius: 14, Background: "#E9EEE3", Material: "glass tint(#E9EEE33D) interactive", Clickable: true},
 			{ID: 27, Key: "title-field", X: 548, Y: 61, W: 400, H: 32},
 
 			{ID: 30, Key: "menu-panel", Overlay: true, X: 800, Y: 0, W: 200, H: 150, Pad: [4]float32{8, 8, 8, 8}, GapX: 4, GapY: 4, Radius: 9, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Shadows: []uiShadow{shadow}},
@@ -267,7 +267,7 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 
 			{ID: 9, Parent: 8, Key: "footer-status-dot", X: 113, Y: 560, W: 7, H: 7},
 			{ID: 10, Parent: 8, Key: "footer-status-text", X: 128, Y: 556, W: 60, H: 15},
-			{ID: 45, Parent: 20, Key: "hdr-meta", X: 980, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6},
+			{ID: 45, Parent: 20, Key: "hdr-meta", X: 980, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 12, 4, 12}, GapX: 4, Radius: 14},
 			{ID: 46, Role: "textfield", X: 500, Y: 300, W: 200, H: 32, Pad: [4]float32{4, 12, 4, 12}},
 		},
 	}
@@ -313,6 +313,7 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 			}
 		}},
 		{"meta pill height", ruleEditorMetaBar, func(ns []uiNode) { ns[10].H = 26 }},
+		{"meta pill border", ruleEditorMetaBar, func(ns []uiNode) { ns[12].Border = [4]float32{1, 1, 1, 1} }},
 		{"meta bar left", ruleEditorMetaBar, func(ns []uiNode) { ns[10].X = 540 }},
 		{"meta metadata painted as pill", ruleEditorMetaBar, func(ns []uiNode) {
 			for i := range ns {
@@ -601,10 +602,11 @@ func TestUIGlassSurfaceRule(t *testing.T) {
 		want   int
 	}{
 		{"flat pane", func(n []uiNode) []uiNode { n[0].Material = ""; return n }, 1},
-		{"clear style", func(n []uiNode) []uiNode { n[1].Material = "glass clear"; return n }, 1},
+		{"clear style", func(n []uiNode) []uiNode { n[1].Material = "glass clear clarity(0.35)"; return n }, 1},
 		{"no clarity on a pane", func(n []uiNode) []uiNode { n[0].Material = glass; return n }, 1},
 		{"clarity on search", func(n []uiNode) []uiNode { n[2].Material = glassPane; return n }, 1},
 		{"pane border", func(n []uiNode) []uiNode { n[0].BorderColour = "#0F1D1421"; return n }, 1},
+		{"pane border width", func(n []uiNode) []uiNode { n[0].Border = [4]float32{1, 1, 1, 1}; return n }, 1},
 		{"glass shadow", func(n []uiNode) []uiNode { n[2].Shadows = []uiShadow{shadow}; return n }, 1},
 		{"panel shadow", func(n []uiNode) []uiNode { n[3].Shadows = []uiShadow{shadow}; return n }, 1},
 		{"plain group", func(n []uiNode) []uiNode { n[4].Material = glass; return n }, 1},
@@ -740,19 +742,23 @@ func TestUIElevationAndShadowClipRules(t *testing.T) {
 }
 
 // TestUIChosenFlatRule proves a chosen row must be one flat fill: a second
-// wrapper fill, a visible border or a shadow fails, and a clean fill passes.
+// wrapper fill, a visible or transparent border, a shadow or a bordered hover
+// pill fails, and a clean fill passes.
 func TestUIChosenFlatRule(t *testing.T) {
 	tokens := uiThemeTokens(t)
 	fill := tokens.States["light"].Selection
 	edge := tokens.States["light"].Chosen
+	hover := tokens.States["light"].Hover
 	raised := tokens.Elevations["light"][0]
 	tree := uiTree{View: "synthetic", Size: "1280x800", Theme: "light", Width: 400, Height: 300, Nodes: []uiNode{
 		{ID: 1, Key: "band", X: 17, Y: 20, W: 242, H: 32, Background: tokens.States["light"].Chosen},
-		{ID: 2, Parent: 1, Key: "chosen-band", X: 37, Y: 20, W: 222, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}},
+		{ID: 2, Parent: 1, Key: "chosen-band", X: 37, Y: 20, W: 222, H: 32, Background: fill},
 		{ID: 3, Key: "chosen-border", X: 17, Y: 70, W: 242, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}, BorderColour: edge},
-		{ID: 4, Key: "chosen-shadow", X: 17, Y: 120, W: 242, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}, Shadows: []uiShadow{{X: raised.X, Y: raised.Y, Blur: raised.Blur, Spread: raised.Spread, Colour: raised.Colour}}},
-		{ID: 5, Key: "clean", X: 17, Y: 170, W: 242, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}},
+		{ID: 4, Key: "chosen-shadow", X: 17, Y: 120, W: 242, H: 32, Background: fill, Shadows: []uiShadow{{X: raised.X, Y: raised.Y, Blur: raised.Blur, Spread: raised.Spread, Colour: raised.Colour}}},
+		{ID: 5, Key: "clean", X: 17, Y: 170, W: 242, H: 32, Background: fill},
 		{ID: 6, Key: "segment", Role: "radio", X: 17, Y: 220, W: 120, H: 28, Background: fill, Border: [4]float32{1, 1, 1, 1}, BorderColour: edge},
+		{ID: 7, Key: "chosen-transparent-border", X: 17, Y: 260, W: 242, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}},
+		{ID: 8, Key: "hover-pill-border", X: 17, Y: 300, W: 242, H: 32, Background: hover, Material: "pill fill", Border: [4]float32{1, 1, 1, 1}},
 	}}
 	var res uiRuleResult
 	ruleChosenFlat(&res, []uiTree{tree}, tokens)
@@ -763,7 +769,7 @@ func TestUIChosenFlatRule(t *testing.T) {
 		}
 		byNode[f.Node] = append(byNode[f.Node], f)
 	}
-	for _, name := range []string{"chosen-band", "chosen-border", "chosen-shadow"} {
+	for _, name := range []string{"chosen-band", "chosen-border", "chosen-shadow", "chosen-transparent-border", "hover-pill-border"} {
 		if len(byNode[name]) == 0 {
 			t.Fatalf("expected %s to fail, got %+v", name, res.Findings)
 		}

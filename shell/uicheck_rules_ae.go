@@ -316,7 +316,8 @@ var uiInsetExempts = []uiInsetExempt{
 		return n.Key == "search-kbd" || uiAncestorKey(t, idx, n, "search-field")
 	}},
 	{"single-line controls and banners", "buttons, pills, segmented options and banners use a compact 4 or 8 DIP vertical inset with a wider 12 or 16 DIP horizontal inset so one line fits the control height", func(t uiTree, idx map[uint64]int, n uiNode) bool {
-		return n.Radius <= radiusControl && n.H <= 40 && n.Pad[0] == n.Pad[2] && n.Pad[0] > 0 &&
+		rounded := n.Radius <= radiusControl || uiNear(n.Radius, metaPillRadius, 0.01)
+		return rounded && n.H <= 40 && n.Pad[0] == n.Pad[2] && n.Pad[0] > 0 &&
 			n.Pad[1] == n.Pad[3] && n.Pad[1] > n.Pad[0]
 	}},
 	{"settings actions", "the right-aligned dialog actions share the form's right edge; the row is right-aligned on purpose and the buttons carry their own height", func(t uiTree, idx map[uint64]int, n uiNode) bool {
@@ -795,7 +796,7 @@ func ruleEditorMetaBar(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map
 		if !uiNear(n.H, metaPillHeight, 0.5) {
 			bad = append(bad, "height "+uiFmt(n.H))
 		}
-		if !uiNear(n.Radius, radiusControl, 0.01) {
+		if !uiNear(n.Radius, metaPillRadius, 0.01) {
 			bad = append(bad, "radius "+uiFmt(n.Radius))
 		}
 		if !uiNear(n.Pad[0], metaPillPadY, 0.5) || !uiNear(n.Pad[2], metaPillPadY, 0.5) ||
@@ -1677,10 +1678,10 @@ func rulePadScale(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint
 
 // radius/scale: a corner radius is one of the shared steps: 1.5 for a rail,
 // 3.5 for a round dot, 4 for a small box, 6 for a control, 8 for a segmented
-// track, 9 for a popover and 12 for a card.
+// track, 9 for a popover, 12 for a card and 14 for a capsule pill.
 func ruleRadiusScale(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
-	allowed := []float32{1.5, 3, 3.5, 4, 6, 8, 9, 12}
+	allowed := []float32{1.5, 3, 3.5, 4, 6, 8, 9, 12, 14}
 	for _, n := range t.Nodes {
 		if !uiShown(n) || n.Radius <= 0 {
 			continue
@@ -1693,7 +1694,7 @@ func ruleRadiusScale(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[u
 			}
 		}
 		if !ok {
-			uiFail(res, t, "radius/scale", uiName(n), uiFmt(n.Radius)+" DIP", "one of 1.5, 3, 3.5, 4, 6, 8, 9, 12", &c)
+			uiFail(res, t, "radius/scale", uiName(n), uiFmt(n.Radius)+" DIP", "one of 1.5, 3, 3.5, 4, 6, 8, 9, 12, 14", &c)
 		}
 	}
 }
@@ -1879,9 +1880,9 @@ func ruleSurfaceGlass(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[
 			uiFail(res, t, "effect/surface-glass", uiName(n),
 				fmt.Sprintf("glass casts %d shadow(s)", len(n.Shadows)), "the lit glass rim, no shadow", &c)
 		}
-		if isGlass && n.BorderColour != "" && n.Key != "search-field" {
+		if isGlass && (n.BorderColour != "" || uiBordered(n)) && n.Key != "search-field" {
 			uiFail(res, t, "effect/surface-glass", uiName(n),
-				"glass paints a custom border "+n.BorderColour, "the lit glass rim alone", &c)
+				"glass paints a custom border", "the lit glass rim alone", &c)
 		}
 		if isGlass && uiGroupAncestor(t, idx, n) {
 			uiFail(res, t, "effect/surface-glass", uiName(n),
