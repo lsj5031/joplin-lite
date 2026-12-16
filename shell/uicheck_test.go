@@ -68,6 +68,9 @@ func TestUICheck(t *testing.T) {
 					tt.SetSize(size.w, size.h)
 					app.dark = theme == "dark"
 					applyPalette(app.dark)
+					if app.settingsOpen {
+						app.settings.Dark = app.dark
+					}
 					tt.Frame()
 					// Dialogs and panels fade and rise in; settle them so the
 					// tree and the image are the screen a person sees. The
@@ -315,11 +318,41 @@ var uiStates = []uiState{
 		app.mdImportOpen = true
 		tt.Frame()
 	}},
-	{name: "settings-sync", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+	{name: "settings-general", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
 		seedCaptures(t, svc)
 		app.reloadNotebooks()
 		app.reloadNotes()
 		app.openSettings()
+		tt.Advance(220 * time.Millisecond)
+	}},
+	{name: "settings-sync", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.loadSettings = func() desktopSettings {
+			return desktopSettings{Target: targetDropbox, APIToken: "synthetic-clipper-token", DropboxAppKey: "m044w3cvmxhzvop"}
+		}
+		app.openSettings()
+		app.settingsSection = settingsSectionSync
+		tt.Advance(220 * time.Millisecond)
+	}},
+	{name: "settings-security", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.openSettings()
+		app.settingsSection = settingsSectionSecurity
+		tt.Advance(220 * time.Millisecond)
+	}},
+	{name: "settings-clipper", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.loadSettings = func() desktopSettings {
+			return desktopSettings{APIToken: strings.Repeat("fa6dd823dc6fc77d", 8)}
+		}
+		app.openSettings()
+		app.settingsSection = settingsSectionClipper
 		tt.Advance(220 * time.Millisecond)
 	}},
 	{name: "sync-target-form", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
@@ -335,6 +368,7 @@ var uiStates = []uiState{
 			}
 		}
 		app.openSettings()
+		app.settingsSection = settingsSectionSync
 		tt.Advance(220 * time.Millisecond)
 	}},
 	{name: "dropbox-connected", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
@@ -349,6 +383,7 @@ var uiStates = []uiState{
 			account: "Ada Lovelace",
 		}
 		app.openSettings()
+		app.settingsSection = settingsSectionSync
 		tt.Advance(220 * time.Millisecond)
 	}},
 	{name: "search-results", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
@@ -661,6 +696,7 @@ func uiThemeTokens(t *testing.T) uiTokens {
 			tintHover, tintPressed, tintChosen, tintChosenHover, tintChosenPressed,
 			selectionFill, selectionFillHover, selectionFillPressed,
 			selectionEdge, selectionEdgeHover, selectionEdgePressed,
+			outlineControl.Mix(inkNavy, 0.15),
 		} {
 			tk.Colours = append(tk.Colours, uiHex(c))
 		}

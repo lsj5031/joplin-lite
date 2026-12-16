@@ -898,6 +898,75 @@ func TestUIBusyRuleNeedsMotion(t *testing.T) {
 	}
 }
 
+// TestUISettingsRedesignRules proves the new settings invariants: one dialog
+// inset and spine, no nested card, a flat chosen section, a fixed footer, and
+// one token action row.
+func TestUISettingsRedesignRules(t *testing.T) {
+	run := func(tree uiTree, rule func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)) []uiFinding {
+		var res uiRuleResult
+		rule(&res, tree, uiIndex(tree.Nodes), uiKids(tree.Nodes))
+		return res.Findings
+	}
+	good := uiTree{View: "settings", Width: 1280, Height: 800, Nodes: []uiNode{
+		{ID: 1, Role: "dialog", X: 100, Y: 50, W: 713, H: 484, Pad: [4]float32{16, 16, 16, 16}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
+		{ID: 2, Parent: 1, Key: "settings-title", X: 117, Y: 67, W: 681, H: 20},
+		{ID: 3, Parent: 1, Key: "settings-body", X: 117, Y: 99, W: 681, H: 360},
+		{ID: 4, Parent: 3, Key: "settings-nav", X: 117, Y: 99, W: 152, H: 360, Pad: [4]float32{10, 10, 10, 10}},
+		{ID: 5, Parent: 4, Checked: true, X: 127, Y: 109, W: 132, H: 32, Background: "#34423812", Radius: 6},
+		{ID: 6, Parent: 3, Key: "settings-fields", Scroll: true, X: 285, Y: 99, W: 496, H: 360},
+		{ID: 7, Parent: 6, Key: "settingsCards", X: 285, Y: 99, W: 480, H: 360},
+		{ID: 8, Parent: 7, Key: "settings-token", X: 285, Y: 120, W: 480, H: 32, Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, Radius: 6},
+		{ID: 9, Parent: 7, Key: "settings-token-copy", X: 285, Y: 160, W: 65, H: 33},
+		{ID: 10, Parent: 7, Key: "settings-token-regenerate", X: 358, Y: 160, W: 103, H: 33},
+		{ID: 11, Parent: 1, Key: "settings-actions", X: 117, Y: 475, W: 681, H: 33},
+	}}
+	checks := []struct {
+		name string
+		run  func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)
+	}{
+		{"space/settings-inset", ruleSettingsInset},
+		{"border/settings-flat", ruleSettingsFlat},
+		{"state/settings-sidebar-flat", ruleSettingsSidebarFlat},
+		{"layout/settings-fixed-footer", ruleSettingsFixedFooter},
+		{"layout/settings-token-row", ruleSettingsTokenRow},
+	}
+	for _, ch := range checks {
+		if got := run(good, ch.run); len(got) != 0 {
+			t.Fatalf("%s rejected the clean settings tree: %+v", ch.name, got)
+		}
+	}
+	badInset := good
+	badInset.Nodes = append([]uiNode(nil), good.Nodes...)
+	badInset.Nodes[0].Pad[1] = 12
+	if got := run(badInset, ruleSettingsInset); len(got) == 0 {
+		t.Error("space/settings-inset accepted unequal dialog padding")
+	}
+	badCard := good
+	badCard.Nodes = append([]uiNode(nil), good.Nodes...)
+	badCard.Nodes = append(badCard.Nodes, uiNode{ID: 12, Parent: 7, X: 285, Y: 210, W: 480, H: 100, Background: "#E9EEE3", Radius: 6})
+	if got := run(badCard, ruleSettingsFlat); len(got) == 0 {
+		t.Error("border/settings-flat accepted a filled card")
+	}
+	badNav := good
+	badNav.Nodes = append([]uiNode(nil), good.Nodes...)
+	badNav.Nodes[4].Border = [4]float32{1, 1, 1, 1}
+	if got := run(badNav, ruleSettingsSidebarFlat); len(got) == 0 {
+		t.Error("state/settings-sidebar-flat accepted a bordered chosen row")
+	}
+	badFooter := good
+	badFooter.Nodes = append([]uiNode(nil), good.Nodes...)
+	badFooter.Nodes[10].Parent = 6
+	if got := run(badFooter, ruleSettingsFixedFooter); len(got) == 0 {
+		t.Error("layout/settings-fixed-footer accepted actions inside the scroll")
+	}
+	badToken := good
+	badToken.Nodes = append([]uiNode(nil), good.Nodes...)
+	badToken.Nodes[9].Y = 200
+	if got := run(badToken, ruleSettingsTokenRow); len(got) == 0 {
+		t.Error("layout/settings-token-row accepted actions on different rows")
+	}
+}
+
 // TestUINewLayoutRulesFireOnDrift checks the rail choice inset, the settings
 // scroll gutter and single-boundary card, the empty-secret placeholder, and
 // the scroll-aware dialog card rule.

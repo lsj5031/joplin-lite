@@ -1019,6 +1019,7 @@ func TestNativeTargetPickerListsEveryTarget(t *testing.T) {
 			}
 			tt := ui.NewTester(app.view, 1280, 800)
 			click(t, tt, "Settings")
+			click(t, tt, "Sync")
 			openTargetPicker(t, tt)
 
 			want := allSyncTargets()
@@ -1114,6 +1115,7 @@ func TestNativeSettingsDropbox(t *testing.T) {
 
 	tt := ui.NewTester(app.view, 1280, 800)
 	click(t, tt, "Settings")
+	click(t, tt, "Sync")
 	chooseTarget(t, tt, "Dropbox")
 	if app.settings.Target != targetDropbox {
 		t.Fatalf("target after choosing Dropbox = %d", app.settings.Target)
@@ -1201,6 +1203,7 @@ func TestNativeSettingsS3(t *testing.T) {
 
 	tt := ui.NewTester(app.view, 1280, 800)
 	click(t, tt, "Settings")
+	click(t, tt, "Sync")
 	chooseTarget(t, tt, "S3")
 	for _, field := range []string{
 		"S3 endpoint", "S3 region", "S3 bucket", "S3 access key", "S3 secret key",
@@ -1235,13 +1238,29 @@ func TestNativeSettingsS3(t *testing.T) {
 		t.Fatalf("an invalid S3 profile reached the backend: %d", len(applied))
 	}
 
+	scrollTo := func(label string) {
+		for i := 0; i < 8; i++ {
+			r, ok := tt.Find(label)
+			if ok && r.H >= 12 && r.Y >= 0 && r.Y+r.H <= 760 {
+				return
+			}
+			dy := float32(120)
+			if ok && r.Y < 0 {
+				dy = -120
+			}
+			tt.Scroll(640, 400, 0, dy)
+			tt.Frame()
+		}
+	}
 	for _, value := range []struct{ label, text string }{
 		{"S3 region", "eu-central-1"},
 		{"S3 secret key", "fixture-secret"},
 	} {
+		scrollTo(value.label)
 		click(t, tt, value.label)
 		tt.Type(value.text)
 	}
+	scrollTo("Path-style addressing")
 	if _, ok := tt.Find("Path-style addressing"); !ok {
 		t.Fatalf("the S3 card has no path-style toggle: %v", tt.Texts())
 	}
@@ -1267,6 +1286,7 @@ func TestNativeTargetPickerKeyboard(t *testing.T) {
 	app.loadSettings = func() desktopSettings { return desktopSettings{Target: targetOff, APIToken: "token-1"} }
 	tt := ui.NewTester(app.view, 1280, 800)
 	click(t, tt, "Settings")
+	click(t, tt, "Sync")
 
 	openTargetPicker(t, tt)
 	tt.Key(0, ui.KeyEscape)
@@ -1387,11 +1407,15 @@ func TestNativeSettingsDialog(t *testing.T) {
 	if !app.settingsOpen {
 		t.Fatal("Settings did not open the dialog")
 	}
-	if !tt.HasText("Appearance") || !tt.HasText("Synchronization") {
-		t.Fatalf("settings form not drawn; texts = %v", tt.Texts())
+	if !tt.HasText("Appearance") {
+		t.Fatalf("General page not drawn; texts = %v", tt.Texts())
 	}
 	if app.settings.APIToken != "token-1" {
 		t.Fatalf("draft token = %q, want the loaded one", app.settings.APIToken)
+	}
+	click(t, tt, "Sync")
+	if !tt.HasText("Synchronization") {
+		t.Fatalf("Sync page not drawn; texts = %v", tt.Texts())
 	}
 
 	chooseTarget(t, tt, "File system")
@@ -1419,6 +1443,7 @@ func TestNativeSettingsDialog(t *testing.T) {
 	if err := tt.Click("Settings"); err != nil {
 		t.Fatalf("reopen Settings: %v", err)
 	}
+	click(t, tt, "Sync")
 	chooseTarget(t, tt, "Joplin Server")
 	if app.settings.Target != targetServer {
 		t.Fatalf("target after choosing Joplin Server = %d", app.settings.Target)
@@ -1441,13 +1466,17 @@ func TestNativeSettingsDialog(t *testing.T) {
 		"Joplin Server URL":       "https://sync.example.com",
 		"Server account email":    "me@example.com",
 		"Server account password": "hunter2",
-		"E2EE master password":    "master pass",
 	} {
 		if err := tt.Click(label); err != nil {
 			t.Fatalf("click %s: %v", label, err)
 		}
 		tt.Type(value)
 	}
+	click(t, tt, "Security")
+	if err := tt.Click("E2EE master password"); err != nil {
+		t.Fatalf("click master password: %v", err)
+	}
+	tt.Type("master pass")
 	if err := tt.Click("Save"); err != nil {
 		t.Fatalf("click Save: %v", err)
 	}
@@ -1483,6 +1512,7 @@ func TestNativeSettingsWebDAV(t *testing.T) {
 
 	tt := ui.NewTester(app.view, 1280, 800)
 	click(t, tt, "Settings")
+	click(t, tt, "Sync")
 	chooseTarget(t, tt, "WebDAV")
 	if app.settings.Target != targetWebDAV {
 		t.Fatalf("target after choosing WebDAV = %d", app.settings.Target)

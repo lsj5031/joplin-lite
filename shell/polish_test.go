@@ -244,6 +244,7 @@ func TestSyncBusyGoesQuiet(t *testing.T) {
 	}
 
 	app.openSettings()
+	app.settingsSection = settingsSectionSync
 	tt := ui.NewTester(app.view, 1280, 800)
 	tt.Frame()
 	tt.Advance(240 * time.Millisecond)
@@ -379,34 +380,45 @@ func TestThemeNameShowsOnce(t *testing.T) {
 	}
 }
 
-// D3: Show passwords sits at the top of Synchronization, above the fields it
-// reveals, and appears once.
-func TestShowPasswordsSitsInSynchronization(t *testing.T) {
+// D3: the Show switch sits on the label row of the secret field it reveals,
+// not at the top of the section.
+func TestShowPasswordSitsBesideItsField(t *testing.T) {
 	app, _ := openNativeTestApp(t)
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{Target: targetDropbox, APIToken: "synthetic-clipper-token", DropboxAppKey: "synthetic-app-key"}
+	}
 	app.openSettings()
+	app.settingsSection = settingsSectionSync
 	tt := ui.NewTester(app.view, 1280, 800)
 	tt.Frame()
 	tt.Advance(240 * time.Millisecond)
 	tt.Frame()
-	reveal, ok := tt.Find("Show passwords")
+	show, ok := tt.Find("Show")
 	if !ok {
-		t.Fatalf("Show passwords is missing; texts = %q", tt.Texts())
+		t.Fatalf("the Show switch is missing; texts = %q", tt.Texts())
+	}
+	secret, ok := tt.Find("App secret")
+	if !ok {
+		t.Fatalf("the app secret label is missing; texts = %q", tt.Texts())
 	}
 	target, ok := tt.Find("Sync target")
 	if !ok {
-		t.Fatalf("the sync card is missing; texts = %q", tt.Texts())
+		t.Fatalf("the sync target label is missing; texts = %q", tt.Texts())
 	}
-	if reveal.Y >= target.Y {
-		t.Fatalf("Show passwords sits at y=%s, below Sync target at y=%s", fmt.Sprint(reveal.Y), fmt.Sprint(target.Y))
+	if show.Y <= target.Y {
+		t.Fatalf("Show sits at y=%s, above Sync target at y=%s", fmt.Sprint(show.Y), fmt.Sprint(target.Y))
+	}
+	if show.Y+show.H < secret.Y || show.Y > secret.Y+secret.H {
+		t.Fatalf("Show at y=%s is not on the App secret row at y=%s", fmt.Sprint(show.Y), fmt.Sprint(secret.Y))
 	}
 	seen := 0
 	for _, text := range tt.Texts() {
-		if strings.Contains(text, "Show passwords") {
+		if strings.TrimSpace(text) == "Show" {
 			seen++
 		}
 	}
 	if seen != 1 {
-		t.Fatalf("Show passwords shows %d times", seen)
+		t.Fatalf("Show shows %d times", seen)
 	}
 }
 
@@ -444,6 +456,7 @@ func TestClipperNoteDoesNotRepeatTheTokenRule(t *testing.T) {
 	app, _ := openNativeTestApp(t)
 	app.settings.APIToken = "token-value-for-the-test"
 	app.openSettings()
+	app.settingsSection = settingsSectionClipper
 	tt := ui.NewTester(app.view, 1280, 800)
 	tt.Frame()
 	tt.Advance(240 * time.Millisecond)

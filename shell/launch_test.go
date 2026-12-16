@@ -215,13 +215,14 @@ func TestOfficialRestartAndSettingsKeepSecretsInMemory(t *testing.T) {
 	if s := be.Settings(); s.MasterPassword != "" || s.Target != 7 {
 		t.Fatal("recovered password exposed to Settings")
 	}
-	// Exercise the actual settings view, including Show passwords.
+	// Exercise the actual settings view, including the secret reveal.
 	registerFonts()
 	app, _ := openNativeTestApp(t)
 	app.be = be
 	app.openSettings()
+	app.settingsSection = settingsSectionSync
 	tt := ui.NewTester(app.view, 1280, 800)
-	click(t, tt, "Show passwords")
+	click(t, tt, "Show")
 	if app.settings.MasterPassword != "" || app.settings.Password != "" || tt.HasText(syntheticMaster) || tt.HasText("synthetic-bearer") {
 		t.Fatal("recovered secret entered UI state")
 	}

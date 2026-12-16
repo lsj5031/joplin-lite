@@ -54,6 +54,11 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		ruleNoteListInset(res, t, idx, kids)
 		ruleRailChoiceInset(res, t, idx, kids)
 		ruleSettingsScrollGutter(res, t, idx, kids)
+		ruleSettingsInset(res, t, idx, kids)
+		ruleSettingsFlat(res, t, idx, kids)
+		ruleSettingsSidebarFlat(res, t, idx, kids)
+		ruleSettingsFixedFooter(res, t, idx, kids)
+		ruleSettingsTokenRow(res, t, idx, kids)
 		ruleInputInset(res, t, idx, kids)
 		ruleEditorMetaBar(res, t, idx, kids)
 		ruleConflictStatus(res, t, idx, kids)
@@ -2097,6 +2102,176 @@ func ruleRailChoiceInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids m
 				fmt.Sprintf("tinted row pad left %s, right %s", uiFmt(n.Pad[3]), uiFmt(n.Pad[1])),
 				fmt.Sprintf("at least %s inside the tint", uiFmt(railChoiceInset)), &c)
 		}
+	}
+}
+
+// space/settings-inset: the settings dialog keeps one equal inset on all four
+// sides, and its title, body and footer share one content spine.
+func ruleSettingsInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	title, ok := uiKeyNode(t, "settings-title")
+	if !ok {
+		return
+	}
+	var dialog uiNode
+	found := false
+	for p := title.Parent; p != 0; {
+		pi, ok := idx[p]
+		if !ok {
+			break
+		}
+		anc := t.Nodes[pi]
+		if anc.Role == "dialog" {
+			dialog, found = anc, true
+			break
+		}
+		p = anc.Parent
+	}
+	if !found {
+		return
+	}
+	if !uiNear(dialog.Pad[0], dialog.Pad[1], 0.5) || !uiNear(dialog.Pad[1], dialog.Pad[2], 0.5) ||
+		!uiNear(dialog.Pad[2], dialog.Pad[3], 0.5) || dialog.Pad[0] <= 0 {
+		uiFail(res, t, "space/settings-inset", "settings dialog",
+			fmt.Sprintf("pad %v", dialog.Pad), "one equal inset on all four sides", &c)
+	}
+	innerX := dialog.X + dialog.Border[3] + dialog.Pad[3]
+	innerW := dialog.W - dialog.Border[1] - dialog.Border[3] - dialog.Pad[1] - dialog.Pad[3]
+	for _, key := range []string{"settings-title", "settings-body", "settings-actions"} {
+		n, ok := uiKeyNode(t, key)
+		if !ok {
+			uiFail(res, t, "space/settings-inset", key, "missing", "the dialog content spine", &c)
+			continue
+		}
+		if !uiNear(n.X, innerX, 0.5) || !uiNear(n.W, innerW, 0.5) {
+			uiFail(res, t, "space/settings-inset", key,
+				fmt.Sprintf("x %s w %s", uiFmt(n.X), uiFmt(n.W)),
+				fmt.Sprintf("the dialog content x %s w %s", uiFmt(innerX), uiFmt(innerW)), &c)
+		}
+	}
+}
+
+// border/settings-flat: a settings page is a flat column. No filled, rounded
+// card sits inside the dialog; fields, buttons and the appearance choices are
+// controls, not nested surfaces.
+func ruleSettingsFlat(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	scroll, ok := uiKeyNode(t, "settings-fields")
+	if !ok {
+		return
+	}
+	for _, di := range uiSubtree(t.Nodes, kids, scroll.ID) {
+		n := t.Nodes[di]
+		if !uiShown(n) || n.Background == "" || n.Radius < 6 || n.W < 200 {
+			continue
+		}
+		switch n.Role {
+		case "dialog", "radio", "button", "popupbutton", "textbox":
+			continue
+		}
+		if strings.HasPrefix(n.Key, "settings-") {
+			continue
+		}
+		uiFail(res, t, "border/settings-flat", uiName(n),
+			"filled rounded card inside the settings page", "one flat page", &c)
+	}
+}
+
+// state/settings-sidebar-flat: the chosen section row is the rail's quiet tint,
+// with no border and no card around it.
+func ruleSettingsSidebarFlat(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	nav, ok := uiKeyNode(t, "settings-nav")
+	if !ok {
+		return
+	}
+	for _, di := range uiSubtree(t.Nodes, kids, nav.ID) {
+		n := t.Nodes[di]
+		if !uiShown(n) || !n.Checked {
+			continue
+		}
+		if n.Background == "" {
+			uiFail(res, t, "state/settings-sidebar-flat", uiName(n),
+				"chosen row paints no tint", "the flat rail tint", &c)
+		}
+		if uiBordered(n) {
+			uiFail(res, t, "state/settings-sidebar-flat", uiName(n),
+				"chosen row paints a border", "the flat rail tint", &c)
+		}
+		if !uiNear(n.Radius, radiusControl, 0.01) {
+			uiFail(res, t, "state/settings-sidebar-flat", uiName(n),
+				"radius "+uiFmt(n.Radius), "the shared control radius", &c)
+		}
+	}
+}
+
+// layout/settings-fixed-footer: the title and the actions stay outside the
+// section scroll, above and below it.
+func ruleSettingsFixedFooter(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	scroll, ok := uiKeyNode(t, "settings-fields")
+	if !ok {
+		return
+	}
+	inside := func(n uiNode) bool {
+		for p := n.Parent; p != 0; {
+			if p == scroll.ID {
+				return true
+			}
+			pi, ok := idx[p]
+			if !ok {
+				return false
+			}
+			p = t.Nodes[pi].Parent
+		}
+		return false
+	}
+	title, tok := uiKeyNode(t, "settings-title")
+	actions, aok := uiKeyNode(t, "settings-actions")
+	if !tok || !aok {
+		return
+	}
+	if inside(title) || inside(actions) {
+		uiFail(res, t, "layout/settings-fixed-footer", "settings",
+			"title or actions scroll with the page", "a fixed title and footer", &c)
+	}
+	if title.Y+title.H > scroll.Y+0.5 {
+		uiFail(res, t, "layout/settings-fixed-footer", "settings-title",
+			"title overlaps the scroll", "a fixed title above it", &c)
+	}
+	if actions.Y < scroll.Y+scroll.H-0.5 {
+		uiFail(res, t, "layout/settings-fixed-footer", "settings-actions",
+			"actions overlap the scroll", "a fixed footer below it", &c)
+	}
+}
+
+// layout/settings-token-row: Copy and Regenerate share one row under the
+// token field, and both stay inside its width.
+func ruleSettingsTokenRow(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	token, ok := uiKeyNode(t, "settings-token")
+	if !ok {
+		return
+	}
+	copyBtn, cok := uiKeyNode(t, "settings-token-copy")
+	regen, rok := uiKeyNode(t, "settings-token-regenerate")
+	if !cok || !rok {
+		uiFail(res, t, "layout/settings-token-row", "settings-token",
+			"Copy or Regenerate is missing", "one aligned action row", &c)
+		return
+	}
+	if !uiNear(copyBtn.Y, regen.Y, 0.5) || !uiNear(copyBtn.H, regen.H, 0.5) {
+		uiFail(res, t, "layout/settings-token-row", "settings-token-actions",
+			fmt.Sprintf("Copy y %s h %s, Regenerate y %s h %s", uiFmt(copyBtn.Y), uiFmt(copyBtn.H), uiFmt(regen.Y), uiFmt(regen.H)),
+			"one aligned row", &c)
+	}
+	if copyBtn.Y < token.Y+token.H-0.5 {
+		uiFail(res, t, "layout/settings-token-row", "settings-token-actions",
+			"actions overlap the token field", "one row under the field", &c)
+	}
+	if copyBtn.X < token.X-0.5 || regen.X+regen.W > token.X+token.W+0.5 {
+		uiFail(res, t, "layout/settings-token-row", "settings-token-actions",
+			"actions run past the token field", "inside the field's width", &c)
 	}
 }
 

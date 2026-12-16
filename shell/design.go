@@ -1028,18 +1028,46 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 	return track.Changed()
 }
 
-// The settings dialog's cards: 480 DIP wide with 8 DIP of padding and no
-// border, and the 464 DIP their rows sit in. The card's tonal fill is its one
-// boundary; the dialog itself keeps the outline and shadow.
+// The settings dialog's content column: 480 DIP wide, with a 16 DIP gutter
+// reserved for the section page's scroll bar. The sidebar sits to its left,
+// separated by one hairline, and the title and footer span both.
 const (
 	settingsCardWidth   = float32(480)
-	settingsCardContent = settingsCardWidth - 2*space2
+	settingsCardContent = settingsCardWidth
 
-	// The settings form reserves this gutter to the right of its cards for
-	// the scroll bar, so the bar never paints over a card or a field.
+	settingsNavWidth = float32(152)
+
+	// The settings form reserves this gutter to the right of its content for
+	// the scroll bar, so the bar never paints over a field.
 	settingsScrollGutter = float32(16)
 	settingsScrollWidth  = settingsCardWidth + settingsScrollGutter
+
+	settingsDialogContentWidth = settingsNavWidth + space4 + 1 + space4 + settingsScrollWidth
 )
+
+// settingsNavTheme is the flat section sidebar: the chosen row is a quiet
+// tint, the same as the left rail, and no row paints a border or a card.
+func settingsNavTheme() *ui.Theme {
+	t := designTheme()
+	t.Surface = ui.Transparent
+	t.SurfaceHover = tintHover
+	t.SurfacePressed = tintChosen
+	t.Accent = tintChosen
+	t.AccentText = inkNavy
+	t.Border = ui.Transparent
+	return t
+}
+
+// settingsSectionLabel is the quiet heading above a group of settings fields.
+func settingsSectionLabel(c *ui.Context, text string) ui.Element {
+	return ui.Text(c, text).FontSize(sizeSmall).Bold().TextColor(inkSoft).
+		Role(ui.RoleHeading).Level(3)
+}
+
+// settingsFieldLabel is the label directly above one field.
+func settingsFieldLabel(c *ui.Context, text string) ui.Element {
+	return ui.Text(c, text).FontSize(sizeSmall).Bold().TextColor(inkNavy)
+}
 
 // settingsScrollStyle is the quiet scroll bar of the settings form: a 4 DIP
 // thumb in a 12 DIP hit area, with a transparent track. It sits in the

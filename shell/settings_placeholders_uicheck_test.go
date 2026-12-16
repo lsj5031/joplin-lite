@@ -34,21 +34,31 @@ func TestSettingsSecretPlaceholdersOnEveryTarget(t *testing.T) {
 			}
 			app.applySettings = func(s desktopSettings) error { return s.validate() }
 			app.openSettings()
+			app.settingsSection = settingsSectionSync
 			tt := ui.NewTester(app.view, 1280, 800)
 			tt.Frame()
 			tt.Advance(220 * time.Millisecond)
 			tt.Frame()
 			seen := map[string]bool{}
 			for _, n := range tt.DebugTree() {
-				if n.Key != tc.key && n.Key != "settings-e2ee" {
+				if n.Key != tc.key {
 					continue
 				}
-				want := tc.placeholder
-				if n.Key == "settings-e2ee" {
-					want = "Leave empty when E2EE is off"
+				if !n.Placeholder || n.InkText != tc.placeholder {
+					t.Fatalf("%s %s placeholder = %q (shown=%v), want %q", tc.name, n.Key, n.InkText, n.Placeholder, tc.placeholder)
 				}
-				if !n.Placeholder || n.InkText != want {
-					t.Fatalf("%s %s placeholder = %q (shown=%v), want %q", tc.name, n.Key, n.InkText, n.Placeholder, want)
+				seen[n.Key] = true
+			}
+			app.settingsSection = settingsSectionSecurity
+			tt.Frame()
+			tt.Advance(220 * time.Millisecond)
+			tt.Frame()
+			for _, n := range tt.DebugTree() {
+				if n.Key != "settings-e2ee" {
+					continue
+				}
+				if !n.Placeholder || n.InkText != "Leave empty when E2EE is off" {
+					t.Fatalf("%s settings-e2ee placeholder = %q (shown=%v)", tc.name, n.InkText, n.Placeholder)
 				}
 				seen[n.Key] = true
 			}
@@ -72,6 +82,7 @@ func TestSettingsSecretPlaceholdersOnEveryTarget(t *testing.T) {
 				return s
 			}
 			app.openSettings()
+			app.settingsSection = settingsSectionSync
 			tt2 := ui.NewTester(app.view, 1280, 800)
 			tt2.Frame()
 			tt2.Advance(220 * time.Millisecond)

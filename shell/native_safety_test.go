@@ -300,20 +300,19 @@ func TestNativeAttachmentPasteUsesSelection(t *testing.T) {
 	}
 }
 
-func TestEditingClipperTokenClearsCopyConfirmation(t *testing.T) {
+func TestClipperTokenIsReadOnlyAndCopyable(t *testing.T) {
 	app, _ := openNativeTestApp(t)
 	app.loadSettings = func() desktopSettings { return desktopSettings{APIToken: "first-token"} }
 	app.openSettings()
+	app.settingsSection = settingsSectionClipper
 	tt := ui.NewTester(app.view, 1280, 800)
 	click(t, tt, "Copy clipper token")
 	if !tt.HasText("Copied to the clipboard.") {
 		t.Fatal("copy did not show a confirmation")
 	}
-	click(t, tt, "Clipper API token")
-	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("second-token")
-	if app.settings.APIToken != "second-token" || tt.HasText("Copied to the clipboard.") {
-		t.Fatal("editing the token did not clear the previous copy confirmation")
+	if app.settings.APIToken != "first-token" {
+		t.Fatalf("the read-only token accepted input: %q", app.settings.APIToken)
 	}
 }
 
@@ -324,6 +323,7 @@ func TestNativeSettingsProtectPasswordsAndKeepActionsVisible(t *testing.T) {
 	app.loadSettings = func() desktopSettings { return stored }
 	app.applySettings = func(s desktopSettings) error { return s.validate() }
 	app.openSettings()
+	app.settingsSection = settingsSectionSync
 	tt := ui.NewTester(app.view, 1280, 800)
 	tt.Advance(300 * time.Millisecond)
 	var masked bytes.Buffer
@@ -344,19 +344,20 @@ func TestNativeSettingsProtectPasswordsAndKeepActionsVisible(t *testing.T) {
 	if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
 		capture(t, dir, "1280x800-settings-masked", tt)
 	}
-	click(t, tt, "Show passwords")
+	click(t, tt, "Show server password")
 	var revealed bytes.Buffer
 	if err := png.Encode(&revealed, tt.Image()); err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Equal(changed.Bytes(), revealed.Bytes()) {
-		t.Fatal("Show passwords did not reveal the fields")
+		t.Fatal("Show server password did not reveal the field")
 	}
 	if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
 		capture(t, dir, "1280x800-settings-revealed-synthetic", tt)
 	}
 	click(t, tt, "Cancel")
 	app.openSettings()
+	app.settingsSection = settingsSectionSync
 	tt.Frame()
 	if app.settingsReveal || app.settings.Password != stored.Password || app.settings.MasterPassword != stored.MasterPassword {
 		t.Fatal("reopening settings did not reset reveal and restore stored values")
@@ -375,15 +376,22 @@ func TestNativeSettingsProtectPasswordsAndKeepActionsVisible(t *testing.T) {
 	if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
 		capture(t, dir, "900x600-settings-error", tt)
 	}
-	// Scrolling reaches the lower fields while the footer remains available.
-	tt.Scroll(600, 350, 0, 600)
+	// The clipper page is one section away, and its actions stay visible.
+	app.settingsSection = settingsSectionClipper
 	tt.Frame()
-	r, ok := tt.Find("Clipper API token")
-	if !ok || r.H < 20 {
-		t.Fatalf("settings fields do not scroll into view: %#v", r)
+	tt.Advance(220 * time.Millisecond)
+	tt.Frame()
+	for _, label := range []string{"Copy clipper token", "Save settings", "Cancel settings"} {
+		r, ok := tt.Find(label)
+		if !ok || r.H < 20 || r.Y < 0 || r.Y+r.H > 580 {
+			t.Fatalf("%s is clipped at 900x600: %#v", label, r)
+		}
+	}
+	if r, ok := tt.AccessByRole(ui.RoleButton, "Regenerate"); !ok || r.Bounds.H < 20 || r.Bounds.Y < 0 || r.Bounds.Y+r.Bounds.H > 580 {
+		t.Fatalf("Regenerate is clipped at 900x600: %#v", r)
 	}
 	if dir := os.Getenv("NATIVE_SAFETY_CAPTURE_DIR"); dir != "" {
-		capture(t, dir, "900x600-settings-error-scrolled", tt)
+		capture(t, dir, "900x600-settings-clipper", tt)
 	}
 	click(t, tt, "Cancel")
 	if app.settingsOpen {
@@ -611,21 +619,38 @@ func TestNativeSettingsFitsLeoLaptopHeight(t *testing.T) {
 	}
 	app.applySettings = func(s desktopSettings) error { return s.validate() }
 	app.openSettings()
+	app.settingsSection = settingsSectionSync
 	tt := ui.NewTester(app.view, 1280, 745)
 	tt.Frame()
 	tt.Advance(220 * time.Millisecond)
 	tt.Frame()
 	if app.settingsScroll.MaxY > app.settingsScroll.Y+0.5 {
-		t.Fatalf("settings content overflows at 745: scroll Y=%v MaxY=%v", app.settingsScroll.Y, app.settingsScroll.MaxY)
+		t.Fatalf("sync page overflows at 745: scroll Y=%v MaxY=%v", app.settingsScroll.Y, app.settingsScroll.MaxY)
 	}
 	for _, label := range []string{
-		"Show passwords", "Dropbox app secret", "Disconnect Dropbox",
-		"Copy clipper token", "Regenerate", "Save settings", "Cancel settings",
+		"Show Dropbox app secret", "Dropbox app secret", "Disconnect Dropbox",
+		"Save settings", "Cancel settings",
 	} {
 		r, ok := tt.Find(label)
 		if !ok || r.H < 12 || r.Y < 0 || r.Y+r.H > 745 {
 			t.Fatalf("%s is clipped at 1280x745: %#v, found=%v", label, r, ok)
 		}
+	}
+	app.settingsSection = settingsSectionClipper
+	tt.Frame()
+	tt.Advance(220 * time.Millisecond)
+	tt.Frame()
+	if app.settingsScroll.MaxY > app.settingsScroll.Y+0.5 {
+		t.Fatalf("clipper page overflows at 745: scroll Y=%v MaxY=%v", app.settingsScroll.Y, app.settingsScroll.MaxY)
+	}
+	for _, label := range []string{"Copy clipper token", "Save settings", "Cancel settings"} {
+		r, ok := tt.Find(label)
+		if !ok || r.H < 12 || r.Y < 0 || r.Y+r.H > 745 {
+			t.Fatalf("%s is clipped at 1280x745: %#v, found=%v", label, r, ok)
+		}
+	}
+	if r, ok := tt.AccessByRole(ui.RoleButton, "Regenerate"); !ok || r.Bounds.H < 12 || r.Bounds.Y < 0 || r.Bounds.Y+r.Bounds.H > 745 {
+		t.Fatalf("Regenerate is clipped at 1280x745: %#v", r)
 	}
 }
 
@@ -893,22 +918,30 @@ func menuItemNamed(t *testing.T, m *mygo.Menu, label string) *mygo.MenuItem {
 
 // TestLongClipperTokenStaysEditable covers a token too long to fit: the field
 // must show it in full and take input, not turn read-only.
-func TestLongClipperTokenStaysEditable(t *testing.T) {
+// TestLongClipperTokenStaysReadOnlyAndCopyable covers a token too long to fit:
+// the row keeps the whole value for Copy, and the token stays read-only.
+func TestLongClipperTokenStaysReadOnlyAndCopyable(t *testing.T) {
 	registerFonts()
 	app, _ := openNativeTestApp(t)
 	long := strings.Repeat("k7Qm2Xz9", 24)
 	app.loadSettings = func() desktopSettings { return desktopSettings{Target: targetOff, APIToken: long} }
 	app.openSettings()
+	app.settingsSection = settingsSectionClipper
 	if app.settings.APIToken != long {
 		t.Fatal("the dialog did not load the whole token")
 	}
 	tt := ui.NewTester(app.view, 1280, 800)
-	if err := tt.Click("Clipper API token"); err != nil {
-		t.Fatalf("the token field is not reachable: %v", err)
+	if _, ok := tt.Find("Clipper API token"); !ok {
+		t.Fatal("the token field is not reachable")
 	}
+	click(t, tt, "Copy clipper token")
+	if !app.settingsCopied {
+		t.Fatal("Copy did not use the whole token")
+	}
+	tt.Click("Clipper API token")
 	tt.Type("Z")
-	if app.settings.APIToken == long || len(app.settings.APIToken) != len(long)+1 {
-		t.Fatalf("a long token refused input: %d characters left", len(app.settings.APIToken))
+	if app.settings.APIToken != long {
+		t.Fatalf("a long token refused to stay read-only: %d characters", len(app.settings.APIToken))
 	}
 }
 

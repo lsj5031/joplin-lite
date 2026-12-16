@@ -20,35 +20,15 @@ const settingsHelper = "Generated on first run. Copy it into the Joplin Web Clip
 // whole line for a long value and its buttons wrap under it together, and the
 // helper line that wraps to a second line stays inside the card, on the card's
 // padding, at the default and smallest window sizes in light and dark.
-func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
+func TestSettingsClipperPageFits(t *testing.T) {
 	cases := []struct {
 		name  string
 		token string
-		set   func(*nativeApp)
 		dark  bool
 	}{
-		{name: "off", token: settingsToken},
-		{name: "s3", token: settingsToken, set: func(a *nativeApp) {
-			a.settings.Target = targetS3
-			a.settings.S3URL = "https://s3.example.invalid"
-			a.settings.S3Region = "eu-central-1"
-			a.settings.S3Bucket = "joplin-notes"
-			a.settings.S3AccessKey = "AKIAIOSFODNN7EXAMPLE"
-			a.settings.S3SecretKey = "wJalrXUtnFEMI7MDENGbPxRfiCYEXAMPLEKEY"
-		}},
-		{name: "nextcloud", token: settingsToken, set: func(a *nativeApp) {
-			a.settings.Target = targetNextcloud
-			a.settings.WebDAVURL = "https://cloud.example.com/remote.php/dav/files/alexandra.lovelace/Joplin"
-			a.settings.WebDAVUsername = "alexandra.lovelace@example.invalid"
-		}},
-		{name: "dropbox-connected", token: settingsToken, set: func(a *nativeApp) {
-			a.settings.Target = targetDropbox
-			a.settingsDropboxConnected = true
-			a.settingsDropboxAccount = "Alexandra Lovelace"
-		}},
-		// A value no readable size fits: it scrolls in place and stays editable.
-		{name: "off-96", token: strings.Repeat("0123456789abcdef", 6)},
-		{name: "off-dark", token: settingsToken, dark: true},
+		{name: "short", token: settingsToken},
+		{name: "long", token: strings.Repeat("0123456789abcdef", 6)},
+		{name: "dark", token: settingsToken, dark: true},
 	}
 	for _, size := range [][2]int{{1280, 800}, {900, 600}} {
 		for _, tc := range cases {
@@ -59,126 +39,43 @@ func TestSettingsFieldRowWrapAndCardPadding(t *testing.T) {
 				return desktopSettings{APIToken: token}
 			}
 			app.openSettings()
-			if tc.set != nil {
-				tc.set(app)
-			}
+			app.settingsSection = settingsSectionClipper
 			if tc.dark {
 				app.dark = true
 				app.settings.Dark = true
 			}
 			tt := ui.NewTester(app.view, size[0], size[1])
 			settle(tt)
-			scrollToClipper(t, tt)
 
-			field, ok := tt.AccessByRole(ui.RoleTextField, "Clipper API token")
+			field, ok := tt.Find("Clipper API token")
 			copyBtn, okCopy := tt.AccessByRole(ui.RoleButton, "Copy clipper token")
 			regen, okRegen := tt.AccessByRole(ui.RoleButton, "Regenerate")
 			helper, okHelper := tt.Find(settingsHelper)
 			if !ok || !okCopy || !okRegen || !okHelper || helper.H == 0 {
-				t.Fatalf("%s %dx%d: the clipper card is not in view: field %v copy %v regen %v helper %v",
-					tc.name, size[0], size[1], field.Bounds, copyBtn.Bounds, regen.Bounds, helper)
+				t.Fatalf("%s %dx%d: the clipper page is not in view: field %v copy %v regen %v helper %v",
+					tc.name, size[0], size[1], field, copyBtn.Bounds, regen.Bounds, helper)
 			}
-
-			// A value that needs the whole row gets it, and both buttons wrap
-			// under it together instead of taking its room.
-			if len(tc.token) >= 40 {
-				// A value this long leaves no room for the buttons beside it,
-				// so they wrap under it instead of taking its room.
-				if copyBtn.Bounds.Y < field.Bounds.Y+field.Bounds.H-1 {
-					t.Errorf("%s %dx%d: Copy sits beside a field that needs the line: field %v, Copy %v",
-						tc.name, size[0], size[1], field.Bounds, copyBtn.Bounds)
-				}
+			if field.W != settingsCardContent {
+				t.Errorf("%s %dx%d: token field is %g DIP wide, want %g", tc.name, size[0], size[1], field.W, settingsCardContent)
 			}
-			if copyBtn.Bounds.Y != regen.Bounds.Y {
-				t.Errorf("%s %dx%d: the buttons did not wrap together: Copy %v, Regenerate %v",
-					tc.name, size[0], size[1], copyBtn.Bounds, regen.Bounds)
+			if copyBtn.Bounds.Y != regen.Bounds.Y || copyBtn.Bounds.H != regen.Bounds.H {
+				t.Errorf("%s %dx%d: Copy %v and Regenerate %v are not one row", tc.name, size[0], size[1], copyBtn.Bounds, regen.Bounds)
 			}
-
-			// The field is as wide as every other field on the page and its value
-			// fills that width, so the glyphs start and end at the field's own
-			// inset. The pixels come from a frame drawn after the scroll settled,
-			// so the rect and the picture agree.
-			settle(tt)
-			left, right, textW, okInk := fieldInk(tt, field.Bounds)
-			if !okInk {
-				t.Fatalf("%s %dx%d: no glyphs in the token field %v", tc.name, size[0], size[1], field.Bounds)
+			if copyBtn.Bounds.Y < field.Y+field.H-1 {
+				t.Errorf("%s %dx%d: actions overlap the token field: field %v, Copy %v", tc.name, size[0], size[1], field, copyBtn.Bounds)
 			}
-			// One inset at both ends: the value starts at the field's own inset
-			// and never touches the far edge, so it is neither scrolled to one
-			// end nor cut. A whole value fills the row, and then the two ends
-			// hold one point; a value cut in the middle ends on a whole number
-			// of characters, so its last one can stop a character short.
-			inner := field.Bounds.W - 2*left
-			slack := float32(1)
-			if len(tc.token) > 80 {
-				slack = 8
+			if copyBtn.Bounds.X < field.X-1 || regen.Bounds.X+regen.Bounds.W > field.X+field.W+1 {
+				t.Errorf("%s %dx%d: actions run past the token field: field %v, Copy %v, Regenerate %v",
+					tc.name, size[0], size[1], field, copyBtn.Bounds, regen.Bounds)
 			}
-			// A value that fits ends inside the field's own inset. A longer one
-			// is editable and scrolled in place: it starts at that inset and runs
-			// to the field's edge, with no ellipsis and no read-only state.
-			if len(tc.token) > 80 {
-				if textW < inner*0.9 {
-					t.Errorf("%s %dx%d: the long value is %g DIP wide in %g DIP of room, want it filling the row",
-						tc.name, size[0], size[1], textW, inner)
-				}
-			} else {
-				if right < 6 {
-					t.Errorf("%s %dx%d: the value ends %g DIP from the edge: it is scrolled or cut", tc.name, size[0], size[1], right)
-				}
-				if textW > inner {
-					t.Errorf("%s %dx%d: the value is %g DIP wide in %g DIP of room", tc.name, size[0], size[1], textW, inner)
-				}
+			if helper.Y < copyBtn.Bounds.Y+copyBtn.Bounds.H-1 {
+				t.Errorf("%s %dx%d: helper sits above the actions: helper %v, Copy %v", tc.name, size[0], size[1], helper, copyBtn.Bounds)
 			}
-			// A whole token of the length the app makes fills the row: it is
-			// not cut to an ellipsis, and its size was grown to the room.
-			if len(tc.token) == 48 {
-				if textW < inner*0.85 {
-					t.Errorf("%s %dx%d: the value is %g DIP wide in %g DIP of room, want it filling the row",
-						tc.name, size[0], size[1], textW, inner)
-				}
-				if textW >= inner-2 {
-					if d := left - right; d > slack || d < -slack {
-						t.Errorf("%s %dx%d: the value starts %g DIP in and ends %g DIP from the edge, want the same",
-							tc.name, size[0], size[1], left, right)
-					}
-				}
-			}
-			if ref, ok := tt.AccessByRole(ui.RoleTextField, "E2EE master password"); ok {
-				if d := field.Bounds.W - ref.Bounds.W; d > 0.5 || d < -0.5 {
-					t.Errorf("%s %dx%d: the token field is %g DIP wide, the master password field %g: one width for the page",
-						tc.name, size[0], size[1], field.Bounds.W, ref.Bounds.W)
-				}
-				if refLeft, _, _, okRef := fieldInk(tt, ref.Bounds); okRef {
-					if refLeft-left > 1 || left-refLeft > 1 {
-						t.Errorf("%s %dx%d: the token starts %g DIP in but the E2EE field %g DIP in: a field has its own inset",
-							tc.name, size[0], size[1], left, refLeft)
-					}
-				}
-			}
-			// The helper is shown whole, one line or two, and the card's tint
-			// runs on below the last one, so the text never crosses its edge.
 			if helper.H < settingsLine(t, tt)*0.8 {
 				t.Errorf("%s %dx%d: helper is %g DIP tall, want its whole line", tc.name, size[0], size[1], helper.H)
 			}
-			img := tt.Image()
-			x := int(helper.X) - 6
-			if x < 0 {
-				t.Fatalf("%s %dx%d: helper starts at %g, before the card's padding", tc.name, size[0], size[1], helper.X)
-			}
-			// The card's tint has to run on below the last line. A viewport that
-			// ends on that line hides the padding instead of the text, which the
-			// scroll's own edge explains, so only a visible probe counts.
-			if bottom := helper.Y + helper.H + 3; bottom < scrollBottom(tt)-1 {
-				card := img.RGBAAt(x, int(helper.Y)-4)
-				below := img.RGBAAt(x, int(bottom))
-				if card != below {
-					t.Errorf("%s %dx%d: the card ends above the helper's last line: card %v, below the line %v",
-						tc.name, size[0], size[1], card, below)
-				}
-			} else {
-				if top := helper.Y; top < 0 || helper.Y+helper.H > scrollBottom(tt)+1 {
-					t.Errorf("%s %dx%d: the helper is cut by the fold: %v", tc.name, size[0], size[1], helper)
-				}
+			if field.X < 0 || field.X+field.W > float32(size[0]) || field.Y < 0 || field.Y+field.H > float32(size[1]) {
+				t.Errorf("%s %dx%d: token field is outside the window: %v", tc.name, size[0], size[1], field)
 			}
 		}
 	}
