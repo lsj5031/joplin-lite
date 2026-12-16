@@ -10,7 +10,7 @@ NAME="Joplin-Lite-$VERSION-macos-arm64"
 ZIP="tmp/$NAME.zip"
 
 rm -f "$ZIP"
-bash shell/bundle.sh
+VERSION="$VERSION" bash shell/bundle.sh
 
 # Archive without macOS AppleDouble (._) entries; they can break signature
 # verification for people who download and unpack the bundle.

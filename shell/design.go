@@ -157,13 +157,13 @@ func applyPalette(dark bool) {
 		windowBase = ui.Hex("#101410")
 		paperRaised = ui.Hex("#20271F")
 		paperCard = ui.Hex("#262E26")
-		glassRailTone = ui.Hex("#272C27")
+		glassRailTone = ui.Hex("#20261F")
 		glassRailTint = ui.Hex("#010D01")
-		glassListTone = ui.Hex("#2E362E")
-		glassListTint = ui.Hex("#233D23")
-		glassCardTone = ui.Hex("#384538")
-		glassCardTint = ui.Hex("#528452")
-		glassRaisedTone = ui.Hex("#3A453A")
+		glassListTone = ui.Hex("#283129")
+		glassListTint = ui.Hex("#152117")
+		glassCardTone = ui.Hex("#333C33")
+		glassCardTint = ui.Hex("#3A5042")
+		glassRaisedTone = ui.Hex("#303930")
 		glassRaisedTint = ui.Hex("#5B845B")
 		glassWellTint = ui.Hex("#1B2E1B")
 		glassFieldTint = ui.Hex("#60625B")
@@ -232,17 +232,17 @@ func applyPalette(dark bool) {
 	}
 	paper = ui.Hex("#F9FAF5")
 	paperSunken = ui.Hex("#E9EEE3")
-	windowBase = ui.Hex("#DEE6D8")
+	windowBase = ui.Hex("#E7ECE4")
 	paperRaised = ui.Hex("#F9FAF5")
 	paperCard = ui.Hex("#FCFCF8")
-	glassRailTone = ui.Hex("#D6E2CF")
+	glassRailTone = ui.Hex("#DBE5D4")
 	glassRailTint = ui.Hex("#65934A")
-	glassListTone = ui.Hex("#E6EEE0")
+	glassListTone = ui.Hex("#E9F0E4")
 	glassListTint = ui.Hex("#B0C89E")
-	glassCardTone = ui.Hex("#F6F9F3")
-	glassCardTint = ui.Hex("#FCFCF8")
-	glassRaisedTone = ui.Hex("#F6F9F3")
-	glassRaisedTint = ui.Hex("#FCFCF8")
+	glassCardTone = ui.Hex("#FDFEFC")
+	glassCardTint = ui.Hex("#FDFEFF")
+	glassRaisedTone = ui.Hex("#FAFCF8")
+	glassRaisedTint = ui.Hex("#FDFDFB")
 	glassWellTint = ui.Hex("#B0C89E")
 	glassFieldTint = ui.Hex("#F9FAF5")
 	codeFunction = ui.Hex("#7A43D6")
@@ -258,12 +258,12 @@ func applyPalette(dark bool) {
 	fieldEdge = glassEdge
 	tintHover = ui.RGBA(15, 29, 20, 0.04)
 	tintPressed = ui.RGBA(15, 29, 20, 0.10)
-	tintChosen = ui.RGBA(255, 255, 255, 0.48)
-	tintChosenHover = ui.RGBA(255, 255, 255, 0.56)
-	tintChosenPressed = ui.RGBA(255, 255, 255, 0.42)
-	rowSelected = ui.RGBA(255, 255, 255, 0.74)
-	rowSelectedHover = ui.RGBA(255, 255, 255, 0.82)
-	rowSelectedPressed = ui.RGBA(255, 255, 255, 0.64)
+	tintChosen = ui.RGBA(255, 255, 255, 0.58)
+	tintChosenHover = ui.RGBA(255, 255, 255, 0.66)
+	tintChosenPressed = ui.RGBA(255, 255, 255, 0.50)
+	rowSelected = ui.RGBA(255, 255, 255, 0.82)
+	rowSelectedHover = ui.RGBA(255, 255, 255, 0.90)
+	rowSelectedPressed = ui.RGBA(255, 255, 255, 0.74)
 	chosenRingShadow = ui.RGBA(15, 29, 20, 0.06)
 	chosenDropShadow = ui.RGBA(15, 29, 20, 0.05)
 	chosenDarkShadow = ui.RGBA(3, 8, 4, 0.20)
@@ -322,7 +322,7 @@ const fontMono = "Overpass Mono"
 // the text that helps someone find a note and trust sync.
 var (
 	sizeDisplay    = float32(36)
-	sizeTitle      = float32(24)
+	sizeTitle      = float32(28)
 	sizeBrand      = float32(20)
 	sizeBody       = float32(17)
 	sizeMarkdownH4 = float32(15)
@@ -339,7 +339,7 @@ var designPreferences ui.Preferences
 // can change live without compounding the palette or typography adjustments.
 func applyDesignPreferences(c *ui.Context) {
 	designPreferences = c.Preferences()
-	sizeDisplay, sizeTitle, sizeBrand = scaledText(c, 36), scaledText(c, 24), scaledText(c, 20)
+	sizeDisplay, sizeTitle, sizeBrand = scaledText(c, 36), scaledText(c, 28), scaledText(c, 20)
 	sizeBody, sizeMarkdownH4 = scaledText(c, 17), scaledText(c, 15)
 	sizeUI, sizeSmall = scaledText(c, 13), scaledText(c, 12)
 	sizeLabel, sizeMono, sizeMonoSm = sizeSmall, sizeSmall, sizeSmall
@@ -398,6 +398,7 @@ const (
 	topBarHeight  = float32(56)
 	narrowWidth   = float32(1024)
 	rowHeight     = float32(36)
+	rowRadius     = float32(8)
 	cardGap       = float32(8)
 	radiusControl = float32(6)
 	radiusSmall   = float32(4)
@@ -434,10 +435,10 @@ const (
 	menuPanelGap   = space1
 	menuRowHeight  = float32(36)
 	menuRowPadY    = space2
-	menuRowPadX    = space3
+	menuRowPadX    = space2
 	menuRowGap     = space2
-	menuHeadPadY   = space1
-	menuHeadPadX   = space3
+	menuHeadPadY   = space2
+	menuHeadPadX   = space2
 )
 
 // Motion runs only in response to interaction and respects reduced motion.
@@ -1581,8 +1582,8 @@ func menuSeparator(c *ui.Context) ui.Element {
 	return ui.Divider(c).Key("menu-separator").Shrink(0)
 }
 
-// menuRowFrame is the one geometry of a menu row: 36 DIP high, 8 DIP vertical
-// and 12 DIP horizontal inset, 6 DIP radius, 8 DIP between parts.
+// menuRowFrame is the one geometry of a menu row: 36 DIP high, one equal
+// 8 DIP inset on all four sides, 6 DIP radius, 8 DIP between parts.
 func menuRowFrame(row ui.Element) ui.Element {
 	return row.MinHeight(menuRowHeight).AlignItems(ui.Center).
 		Padding(menuRowPadY, menuRowPadX).Radius(radiusControl).Gap(menuRowGap)

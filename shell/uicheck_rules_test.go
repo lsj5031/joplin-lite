@@ -251,19 +251,19 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 			{ID: 27, Key: "title-field", X: 548, Y: 61, W: 400, H: 32},
 
 			{ID: 30, Key: "menu-panel", Overlay: true, X: 800, Y: 0, W: 200, H: 150, Pad: [4]float32{8, 8, 8, 8}, GapX: 4, GapY: 4, Radius: 9, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Shadows: []uiShadow{shadow}},
-			{ID: 31, Parent: 30, Key: "menu-heading", X: 809, Y: 9, W: 182, H: 22, Pad: [4]float32{4, 12, 4, 12}},
-			{ID: 32, Parent: 31, Text: "Sort by", X: 821, Y: 13, W: 60, H: 14},
-			{ID: 33, Parent: 30, Key: "menu-separator", X: 809, Y: 40, W: 182, H: 1, Background: "#748569"},
-			{ID: 34, Parent: 30, Key: "sort:newest", X: 809, Y: 46, W: 182, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6, Clickable: true},
-			{ID: 35, Parent: 34, Text: "Updated", X: 821, Y: 56, W: 80, H: 15},
-			{ID: 36, Parent: 30, Key: "sort:oldest", X: 809, Y: 86, W: 182, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6, Clickable: true},
-			{ID: 37, Parent: 36, Text: "Created", X: 821, Y: 96, W: 80, H: 15},
+			{ID: 31, Parent: 30, Key: "menu-heading", X: 809, Y: 9, W: 182, H: 30, Pad: [4]float32{8, 8, 8, 8}},
+			{ID: 32, Parent: 31, Text: "Sort by", X: 817, Y: 17, W: 60, H: 14},
+			{ID: 33, Parent: 30, Key: "menu-separator", X: 809, Y: 43, W: 182, H: 1, Background: "#748569"},
+			{ID: 34, Parent: 30, Key: "sort:newest", X: 809, Y: 48, W: 182, H: 36, Pad: [4]float32{8, 8, 8, 8}, GapX: 8, Radius: 6, Clickable: true},
+			{ID: 35, Parent: 34, Text: "Updated", X: 817, Y: 58, W: 80, H: 15},
+			{ID: 36, Parent: 30, Key: "sort:oldest", X: 809, Y: 88, W: 182, H: 36, Pad: [4]float32{8, 8, 8, 8}, GapX: 8, Radius: 6, Clickable: true},
+			{ID: 37, Parent: 36, Text: "Created", X: 817, Y: 98, W: 80, H: 15},
 
 			{ID: 40, Key: "palette-list", X: 800, Y: 200, W: 480, H: 80, GapX: 4, GapY: 4},
-			{ID: 41, Parent: 40, Key: "palette:a", X: 800, Y: 200, W: 480, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6, Clickable: true},
-			{ID: 42, Parent: 40, Text: "Note A", X: 820, Y: 210, W: 80, H: 15},
-			{ID: 43, Parent: 40, Key: "palette:b", X: 800, Y: 240, W: 480, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6, Clickable: true},
-			{ID: 44, Parent: 40, Text: "Note B", X: 820, Y: 250, W: 80, H: 15},
+			{ID: 41, Parent: 40, Key: "palette:a", X: 800, Y: 200, W: 480, H: 36, Pad: [4]float32{8, 8, 8, 8}, GapX: 8, Radius: 6, Clickable: true},
+			{ID: 42, Parent: 40, Text: "Note A", X: 808, Y: 210, W: 80, H: 15},
+			{ID: 43, Parent: 40, Key: "palette:b", X: 800, Y: 240, W: 480, H: 36, Pad: [4]float32{8, 8, 8, 8}, GapX: 8, Radius: 6, Clickable: true},
+			{ID: 44, Parent: 40, Text: "Note B", X: 808, Y: 250, W: 80, H: 15},
 
 			{ID: 9, Parent: 8, Key: "footer-status-dot", X: 113, Y: 560, W: 7, H: 7},
 			{ID: 10, Parent: 8, Key: "footer-status-text", X: 128, Y: 556, W: 60, H: 15},
@@ -343,11 +343,11 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 		Nodes: []uiNode{
 			{ID: 1, Overlay: true, X: 0, Y: 0, W: 1280, H: 800},
 			{ID: 2, Parent: 1, Overlay: true, Key: "123456", X: 426, Y: 231, W: 180, H: 130, Pad: [4]float32{8, 8, 8, 8}, GapX: 4, GapY: 4, Radius: 9, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Shadows: []uiShadow{shadow}},
-			{ID: 3, Parent: 2, X: 435, Y: 240, W: 162, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6},
-			{ID: 4, Parent: 3, Text: "Edit note", X: 447, Y: 250, W: 100, H: 15},
+			{ID: 3, Parent: 2, X: 435, Y: 240, W: 162, H: 36, Pad: [4]float32{8, 8, 8, 8}, GapX: 8, Radius: 6},
+			{ID: 4, Parent: 3, Text: "Edit note", X: 443, Y: 250, W: 100, H: 15},
 			{ID: 5, Parent: 2, X: 435, Y: 280, W: 162, H: 1, Background: "#748569"},
-			{ID: 6, Parent: 2, X: 435, Y: 285, W: 162, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6},
-			{ID: 7, Parent: 6, Text: "Delete note", X: 447, Y: 295, W: 100, H: 15},
+			{ID: 6, Parent: 2, X: 435, Y: 285, W: 162, H: 36, Pad: [4]float32{8, 8, 8, 8}, GapX: 8, Radius: 6},
+			{ID: 7, Parent: 6, Text: "Delete note", X: 443, Y: 295, W: 100, H: 15},
 		},
 	}
 	if got := run(drawn, ruleMenuSpacing); len(got) != 0 {
@@ -1362,5 +1362,88 @@ func TestUIErrorInkAndHighlightRules(t *testing.T) {
 	ruleSearchHighlight(&res, tree, nil, nil)
 	if len(res.Findings) == 0 || res.Findings[0].Rule != "contrast/search-highlight" {
 		t.Fatalf("contrast/search-highlight accepted secondary ink on the tint: %+v", res.Findings)
+	}
+}
+
+// TestUISurfacePaddingRule proves the audited surface padding table passes a
+// clean frame and fails a drift on each surface it covers.
+func TestUISurfacePaddingRule(t *testing.T) {
+	good := uiTree{
+		View: "synthetic-surface-padding", Size: "1280x800", Theme: "light", Width: 1280, Height: 800,
+		Nodes: []uiNode{
+			{ID: 1, Key: "editor-pane", X: 0, Y: 0, W: 400, H: 300, Pad: [4]float32{24, 24, 24, 24}},
+			{ID: 2, Parent: 1, Key: "editor-meta-bar", X: 24, Y: 24, W: 300, H: 28},
+			{ID: 3, Parent: 1, Key: "title-field", X: 24, Y: 100, W: 300, H: 32},
+			{ID: 4, Parent: 1, Key: "preview-measure", X: 24, Y: 180, W: 300, H: 80},
+			{ID: 5, Parent: 1, Key: "body:abc", X: 24, Y: 220, W: 300, H: 60},
+			{ID: 7, Key: "note-list", Role: "list", X: 0, Y: 400, W: 300, H: 100, Pad: [4]float32{4, 12, 4, 12}},
+			{ID: 70, Parent: 7, Key: "note-a", X: 12, Y: 404, W: 276, H: 36},
+			{ID: 8, Parent: 70, Key: "note-a", X: 12, Y: 404, W: 276, H: 36, Pad: [4]float32{0, 12, 0, 12}, Radius: 8},
+			{ID: 9, Key: "rail:all", X: 0, Y: 600, W: 200, H: 32, Pad: [4]float32{0, 12, 0, 12}, Radius: 8},
+			{ID: 10, Key: "search-field", X: 0, Y: 650, W: 300, H: 34},
+			{ID: 11, Parent: 10, Key: "search-row", X: 0, Y: 650, W: 300, H: 34, Pad: [4]float32{0, 12, 0, 12}},
+			{ID: 12, Parent: 11, Key: "search", X: 24, Y: 655, W: 200, H: 23, Pad: [4]float32{4, 4, 4, 4}},
+			{ID: 13, Parent: 11, Key: "search-kbd", X: 250, Y: 657, W: 36, H: 20, Pad: [4]float32{0, 8, 0, 8}},
+			{ID: 20, Key: "settings-body", X: 0, Y: 0, W: 480, H: 172},
+			{ID: 21, Parent: 20, Key: "settings-general", X: 0, Y: 0, W: 480, H: 172, Pad: [4]float32{4, 0, 4, 0}},
+			{ID: 22, Parent: 21, Key: "settingsCards", X: 0, Y: 0, W: 480, H: 172},
+			{ID: 23, Parent: 22, Key: "settings-identity", X: 0, Y: 128, W: 480, H: 40},
+			{ID: 24, Key: "settings-nav", X: 0, Y: 0, W: 184, H: 172, Pad: [4]float32{8, 8, 8, 8}},
+			{ID: 25, Key: "settings-fields", X: 0, Y: 0, W: 492, H: 172},
+			{ID: 26, Parent: 25, Key: "settings-e2ee", X: 0, Y: 20, W: 480, H: 33, Pad: [4]float32{8, 12, 8, 12}},
+			{ID: 27, Parent: 25, Key: "settings-token-copy", X: 0, Y: 60, W: 65, H: 33, Pad: [4]float32{8, 16, 8, 16}},
+			{ID: 28, Parent: 25, Key: "settings-token-regenerate", X: 70, Y: 60, W: 100, H: 33, Pad: [4]float32{8, 16, 8, 16}},
+			{ID: 30, Key: "menu-panel", Overlay: true, X: 800, Y: 0, W: 200, H: 140, Pad: [4]float32{8, 8, 8, 8}},
+			{ID: 31, Parent: 30, Key: "menu-heading", X: 808, Y: 8, W: 184, H: 30, Pad: [4]float32{8, 8, 8, 8}},
+			{ID: 32, Parent: 30, Key: "sort:newest", X: 808, Y: 42, W: 184, H: 36, Pad: [4]float32{8, 8, 8, 8}, Clickable: true},
+			{ID: 40, Role: "dialog", Overlay: true, X: 375, Y: 190, W: 530, H: 419, Pad: [4]float32{24, 24, 24, 24}},
+			{ID: 41, Parent: 40, Key: "palette-search-box", X: 399, Y: 214, W: 482, H: 40, Pad: [4]float32{8, 8, 8, 8}},
+			{ID: 42, Parent: 41, Key: "palette-input", X: 407, Y: 222, W: 466, H: 23, Pad: [4]float32{4, 4, 4, 4}},
+			{ID: 43, Key: "palette:a", X: 399, Y: 270, W: 480, H: 36, Pad: [4]float32{8, 8, 8, 8}, Clickable: true},
+		},
+	}
+	run := func(tree uiTree) []uiFinding {
+		var res uiRuleResult
+		ruleSurfacePadding(&res, tree, uiIndex(tree.Nodes), uiKids(tree.Nodes))
+		return res.Findings
+	}
+	if got := run(good); len(got) != 0 {
+		t.Fatalf("space/surface-padding should pass the audited tree, got %+v", got)
+	}
+	cases := []struct {
+		name string
+		edit func(*uiTree)
+	}{
+		{"note card top inset", func(tr *uiTree) { tr.Nodes[0].Pad[0] = 8 }},
+		{"writing body top inset", func(tr *uiTree) { tr.Nodes[4].Pad[0] = 48 }},
+		{"reading spine", func(tr *uiTree) { tr.Nodes[3].X = 32 }},
+		{"note row inset", func(tr *uiTree) { tr.Nodes[7].Pad[0] = 4 }},
+		{"note row radius", func(tr *uiTree) { tr.Nodes[7].Radius = 6 }},
+		{"rail row inset", func(tr *uiTree) { tr.Nodes[8].Pad[1] = 10 }},
+		{"search row inset", func(tr *uiTree) { tr.Nodes[10].Pad[0] = 4 }},
+		{"search input inset", func(tr *uiTree) { tr.Nodes[11].Pad[1] = 8 }},
+		{"menu heading inset", func(tr *uiTree) { tr.Nodes[23].Pad[1] = 4 }},
+		{"menu row inset", func(tr *uiTree) { tr.Nodes[24].Pad[1] = 12 }},
+		{"palette dialog inset", func(tr *uiTree) { tr.Nodes[25].Pad[2] = 23 }},
+		{"palette search box inset", func(tr *uiTree) { tr.Nodes[26].Pad[1] = 4 }},
+		{"settings page inset", func(tr *uiTree) { tr.Nodes[14].Pad = [4]float32{0, 0, 0, 0} }},
+		{"settings field inset", func(tr *uiTree) { tr.Nodes[19].Pad[1] = 10 }},
+		{"settings identity anchor", func(tr *uiTree) { tr.Nodes[16].Y = 120 }},
+	}
+	for _, tc := range cases {
+		tr := good
+		tr.Nodes = append([]uiNode(nil), good.Nodes...)
+		tc.edit(&tr)
+		got := run(tr)
+		fired := false
+		for _, f := range got {
+			if f.Rule == "space/surface-padding" {
+				fired = true
+				break
+			}
+		}
+		if !fired {
+			t.Errorf("space/surface-padding did not fail on %s", tc.name)
+		}
 	}
 }

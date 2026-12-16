@@ -14,6 +14,10 @@ import (
 	"github.com/egoist/mygo"
 )
 
+// appVersion is stamped into the binary by shell/build.sh from the bundle
+// VERSION; the fallback matches the current bundle.
+var appVersion = "0.8.0"
+
 var (
 	cfgPath  = flag.String("config", "", "config file (otherwise remembered launch settings, then normal config defaults)")
 	dataDir  = flag.String("data-dir", "", "database directory to open instead of the configured one")

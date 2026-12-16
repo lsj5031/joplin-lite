@@ -402,6 +402,7 @@ var uiRules = []uiRule{
 	{"space/pad-scale", "E", "a padding side off the 4px scale"},
 	{"space/padding-symmetry", "E", "1px or more difference"},
 	{"space/inset-symmetry", "E", "top inset more than 4 DIP from the side inset, or leading text off the side inset"},
+	{"space/surface-padding", "E", "a main surface's padding or rhythm recipe drifted from the audited table"},
 	{"space/visible-inset", "E", "the true left and right edge gaps of visible content differ by more than 2px, or a reading column is not centered"},
 	{"space/gutter-equal", "W", "more than 2px apart"},
 	{"space/pane-inner", "E", "any pane differs from the others"},

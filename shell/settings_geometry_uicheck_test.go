@@ -3,6 +3,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -72,6 +73,57 @@ func TestSettingsSyncBodyFitsEachTarget(t *testing.T) {
 	}
 }
 
+// TestSettingsGeneralIdentityFillsTallWindow checks the General page keeps its
+// identity block anchored to the page bottom at a tall window size too, and
+// that the quiet state line follows the sync target and E2EE draft.
+func TestSettingsGeneralIdentityFillsTallWindow(t *testing.T) {
+	cases := []struct {
+		name string
+		s    desktopSettings
+		want string
+	}{
+		{"off", desktopSettings{}, "Sync off · E2EE off"},
+		{"off-e2ee", desktopSettings{MasterPassword: "secret"}, "Sync off · E2EE on"},
+		{"dropbox", desktopSettings{Target: targetDropbox, MasterPassword: "secret"}, "Sync Dropbox · E2EE on"},
+		{"keychain", desktopSettings{MasterPasswordFromKeychain: true}, "Sync off · E2EE on"},
+	}
+	for _, tc := range cases {
+		if got := settingsIdentityState(tc.s); got != tc.want {
+			t.Errorf("%s: state %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	for _, size := range [][2]int{{1280, 1100}, {1280, 800}, {900, 634}} {
+		app, _ := openNativeTestApp(t)
+		app.loadSettings = func() desktopSettings {
+			return desktopSettings{Target: targetDropbox, APIToken: settingsToken, DropboxAppKey: "m044w3cvmxhzvop"}
+		}
+		app.openSettings()
+		tt := ui.NewTester(app.view, size[0], size[1])
+		settle(tt)
+		click(t, tt, "General")
+		settle(tt)
+		var body, identity ui.DebugNode
+		var hasBody, hasIdentity bool
+		for _, n := range tt.DebugTree() {
+			switch n.Key {
+			case "settings-body":
+				body, hasBody = n, true
+			case "settings-identity":
+				identity, hasIdentity = n, true
+			}
+		}
+		if !hasBody || !hasIdentity {
+			t.Fatalf("%dx%d: settings body or identity block missing", size[0], size[1])
+		}
+		if bottom := identity.Y + identity.H; bottom > body.Y+body.H-space1+1 || bottom < body.Y+body.H-space1-1 {
+			t.Errorf("%dx%d: identity bottom %v, page content bottom %v", size[0], size[1], bottom, body.Y+body.H-space1)
+		}
+		if body.H != settingsGeneralBodyHeight {
+			t.Errorf("%dx%d: General body height %v, want %v", size[0], size[1], body.H, settingsGeneralBodyHeight)
+		}
+	}
+}
+
 // TestSettingsSidebarFixedGeometryAndNoScrollbar covers the Settings geometry
 // contract: the short section rail never paints a scrollbar or overflows, and
 // the dialog left edge, rail width, divider x and form left edge stay locked
@@ -96,9 +148,12 @@ func TestSettingsSidebarFixedGeometryAndNoScrollbar(t *testing.T) {
 				dividerX               float32
 				fieldsX                float32
 				fieldsW                float32
+				cardsX                 float32
 			}
 			var ref *geom
 			heights := map[string]float32{}
+			type identityGeom struct{ x, y, w float32 }
+			var identityAtGeneral, identityReturned identityGeom
 			for _, name := range settingsSectionNames {
 				click(t, tt, name)
 				settle(tt)
@@ -151,7 +206,7 @@ func TestSettingsSidebarFixedGeometryAndNoScrollbar(t *testing.T) {
 				if dividerX < 0 {
 					t.Fatalf("%dx%d dark=%v %s: settings divider is missing", size[0], size[1], dark, name)
 				}
-				g := geom{panel.X, panel.Y, panel.W, body.X, body.Y, body.W, nav.X, nav.Y, nav.W, dividerX, fields.X, fields.W}
+				g := geom{panel.X, panel.Y, panel.W, body.X, body.Y, body.W, nav.X, nav.Y, nav.W, dividerX, fields.X, fields.W, cards.X}
 				if ref == nil {
 					ref = &g
 					if nav.W != settingsNavWidth {
@@ -169,6 +224,39 @@ func TestSettingsSidebarFixedGeometryAndNoScrollbar(t *testing.T) {
 					t.Errorf("%dx%d dark=%v %s: footer bottom %v, dialog content bottom %v (diff %v)", size[0], size[1], dark, name, footerBottom, panelBottom, d)
 				}
 				heights[name] = body.H
+				if name == "General" {
+					if body.H != settingsGeneralBodyHeight {
+						t.Errorf("%dx%d dark=%v General: body height %v does not fill the identity page %v", size[0], size[1], dark, body.H, settingsGeneralBodyHeight)
+					}
+					var identity, version, state ui.DebugNode
+					var hasIdentity, hasVersion, hasState bool
+					for _, n := range nodes {
+						switch n.Key {
+						case "settings-identity":
+							identity, hasIdentity = n, true
+						case "settings-identity-version":
+							version, hasVersion = n, true
+						case "settings-identity-state":
+							state, hasState = n, true
+						}
+					}
+					if !hasIdentity || !hasVersion || !hasState {
+						t.Fatalf("%dx%d dark=%v General: app identity block is missing", size[0], size[1], dark)
+					}
+					if version.Text != appVersion {
+						t.Errorf("%dx%d dark=%v General: identity version %q, want %q", size[0], size[1], dark, version.Text, appVersion)
+					}
+					if !strings.Contains(state.Text, "Sync") || !strings.Contains(state.Text, "E2EE") {
+						t.Errorf("%dx%d dark=%v General: identity state %q does not name sync and E2EE", size[0], size[1], dark, state.Text)
+					}
+					if identity.W != settingsCardWidth || identity.X != cards.X {
+						t.Errorf("%dx%d dark=%v General: identity x %v w %v, form spine x %v w %v", size[0], size[1], dark, identity.X, identity.W, cards.X, cards.W)
+					}
+					if bottom := identity.Y + identity.H; bottom > body.Y+body.H-space1+1 || bottom < body.Y+body.H-space1-1 {
+						t.Errorf("%dx%d dark=%v General: identity bottom %v, page content bottom %v", size[0], size[1], dark, bottom, body.Y+body.H-space1)
+					}
+					identityAtGeneral = identityGeom{identity.X, identity.Y, identity.W}
+				}
 			}
 			if syncH := heights["Sync"]; syncH > 0 {
 				for _, name := range []string{"General", "Security", "Clipper"} {
@@ -187,6 +275,12 @@ func TestSettingsSidebarFixedGeometryAndNoScrollbar(t *testing.T) {
 				if n.Key == "settings-body" && n.H != heights["General"] {
 					t.Errorf("%dx%d dark=%v General: returning changed body height from %v to %v", size[0], size[1], dark, heights["General"], n.H)
 				}
+				if n.Key == "settings-identity" {
+					identityReturned = identityGeom{n.X, n.Y, n.W}
+				}
+			}
+			if identityReturned != identityAtGeneral {
+				t.Errorf("%dx%d dark=%v General: identity moved from %+v to %+v after switching sections", size[0], size[1], dark, identityAtGeneral, identityReturned)
 			}
 		}
 	}

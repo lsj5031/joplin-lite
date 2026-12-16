@@ -49,6 +49,7 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		rulePadScale(res, t, idx, kids)
 		rulePaddingSymmetry(res, t, idx, kids)
 		ruleInsetSymmetry(res, t, idx, kids)
+		ruleSurfacePadding(res, t, idx, kids)
 		ruleVisibleInset(res, t, idx, kids)
 		ruleGutterEqual(res, t, idx, kids)
 		rulePaneInner(res, t, idx, kids)
@@ -2599,6 +2600,226 @@ func ruleRailChoiceInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids m
 			uiFail(res, t, "space/rail-choice-inset", uiName(n),
 				fmt.Sprintf("tinted row pad left %s, right %s", uiFmt(n.Pad[3]), uiFmt(n.Pad[1])),
 				fmt.Sprintf("at least %s inside the tint", uiFmt(railChoiceInset)), &c)
+		}
+	}
+}
+
+// space/surface-padding: locks the audited padding and rhythm table of the
+// main surfaces so a future change cannot drift. It checks the note card's
+// one equal inset and reading-column spine, the writing body's zero inset,
+// note-list rows, rail rows, the search field, every settings page and field,
+// the menu panel/heading/rows, and the command palette's dialog and search.
+func ruleSurfacePadding(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	check := func(name string, n uiNode, want [4]float32) {
+		if uiNear(n.Pad[0], want[0], 0.5) && uiNear(n.Pad[1], want[1], 0.5) &&
+			uiNear(n.Pad[2], want[2], 0.5) && uiNear(n.Pad[3], want[3], 0.5) {
+			return
+		}
+		uiFail(res, t, "space/surface-padding", name,
+			fmt.Sprintf("pad [%s %s %s %s]", uiFmt(n.Pad[0]), uiFmt(n.Pad[1]), uiFmt(n.Pad[2]), uiFmt(n.Pad[3])),
+			fmt.Sprintf("pad [%s %s %s %s]", uiFmt(want[0]), uiFmt(want[1]), uiFmt(want[2]), uiFmt(want[3])), &c)
+	}
+	// The note card has one shared inset, and the meta bar, title, writing
+	// tools, writing body and preview measure sit on one reading spine.
+	if pane, ok := uiKeyNode(t, "editor-pane"); ok {
+		p := pane.Pad[0]
+		if !uiNear(p, surfaceInsetCompact, 0.5) && !uiNear(p, surfaceInsetWide, 0.5) {
+			uiFail(res, t, "space/surface-padding", "editor-pane",
+				fmt.Sprintf("pad [%s %s %s %s]", uiFmt(pane.Pad[0]), uiFmt(pane.Pad[1]), uiFmt(pane.Pad[2]), uiFmt(pane.Pad[3])),
+				fmt.Sprintf("one equal %s or %s inset on all four sides", uiFmt(surfaceInsetCompact), uiFmt(surfaceInsetWide)), &c)
+		} else {
+			check("editor-pane", pane, [4]float32{p, p, p, p})
+		}
+		var sx, sw float32
+		haveSpine := false
+		for _, key := range []string{"editor-meta-bar", "title-field", "writing-tools-measure", "preview-measure"} {
+			n, ok := uiKeyNode(t, key)
+			if !ok || !uiShown(n) {
+				continue
+			}
+			if !haveSpine {
+				sx, sw, haveSpine = n.X, n.W, true
+				continue
+			}
+			if !uiNear(n.X, sx, 0.5) || !uiNear(n.W, sw, 0.5) {
+				uiFail(res, t, "space/surface-padding", key,
+					fmt.Sprintf("x %s w %s, reading spine x %s w %s", uiFmt(n.X), uiFmt(n.W), uiFmt(sx), uiFmt(sw)),
+					"one reading-column spine", &c)
+			}
+		}
+		for _, n := range t.Nodes {
+			if !uiShown(n) || !strings.HasPrefix(n.Key, "body:") {
+				continue
+			}
+			check("writing body", n, [4]float32{0, 0, 0, 0})
+			if haveSpine && !uiNear(n.X, sx, 0.5) {
+				uiFail(res, t, "space/surface-padding", "writing body",
+					fmt.Sprintf("left %s, reading spine %s", uiFmt(n.X), uiFmt(sx)), "the reading-column spine", &c)
+			}
+		}
+		if bar, ok := uiKeyNode(t, "editor-meta-bar"); ok {
+			check("editor-meta-bar", bar, [4]float32{0, 0, 0, 0})
+		}
+	}
+	// Note-list rows and rail rows are fixed-height centered rows: their side
+	// inset is the shared choice inset and their vertical air comes from height.
+	if list, ok := uiKeyNode(t, "note-list"); ok {
+		for _, ci := range kids[list.ID] {
+			wrap := t.Nodes[ci]
+			if !uiShown(wrap) || wrap.Key == "" || !uiNear(wrap.H, rowHeight, 0.5) {
+				continue
+			}
+			var row *uiNode
+			for _, ri := range kids[wrap.ID] {
+				d := t.Nodes[ri]
+				if uiShown(d) && d.Key == wrap.Key && uiNear(d.H, rowHeight, 0.5) {
+					copy := d
+					row = &copy
+					break
+				}
+			}
+			if row == nil {
+				uiFail(res, t, "space/surface-padding", "note row", "no row content inside the list item wrapper", "a 36 DIP row with the shared inset", &c)
+				continue
+			}
+			check("note row", *row, [4]float32{0, noteListInset, 0, noteListInset})
+			if !uiNear(row.Radius, rowRadius, 0.01) {
+				uiFail(res, t, "space/surface-padding", "note row",
+					"radius "+uiFmt(row.Radius), "the shared row radius "+uiFmt(rowRadius), &c)
+			}
+		}
+	}
+	for _, n := range t.Nodes {
+		if !uiShown(n) {
+			continue
+		}
+		if !strings.HasPrefix(n.Key, "rail:") && !strings.HasPrefix(n.Key, "rail-item:") {
+			continue
+		}
+		if !uiNear(n.H, navRowHeight, 0.5) {
+			uiFail(res, t, "space/surface-padding", "rail row",
+				"height "+uiFmt(n.H), "the rail row height "+uiFmt(navRowHeight), &c)
+		}
+		check("rail row", n, [4]float32{0, railChoiceInset, 0, railChoiceInset})
+		if !uiNear(n.Radius, rowRadius, 0.01) {
+			uiFail(res, t, "space/surface-padding", "rail row",
+				"radius "+uiFmt(n.Radius), "the shared row radius "+uiFmt(rowRadius), &c)
+		}
+	}
+	// The list search field: a 34 DIP glass box with a 12 DIP side row, a 4 DIP
+	// input inset and a 20 DIP shortcut badge with an 8 DIP side inset.
+	if field, ok := uiKeyNode(t, "search-field"); ok {
+		if !uiNear(field.H, 34, 0.5) {
+			uiFail(res, t, "space/surface-padding", "search-field",
+				"height "+uiFmt(field.H), "34 DIP", &c)
+		}
+		for _, ci := range kids[field.ID] {
+			row := t.Nodes[ci]
+			if !uiShown(row) || row.H <= 0 {
+				continue
+			}
+			check("search-field row", row, [4]float32{0, noteListInset, 0, noteListInset})
+		}
+		if in, ok := uiKeyNode(t, "search"); ok {
+			check("search input", in, [4]float32{space1, space1, space1, space1})
+		}
+		if kbd, ok := uiKeyNode(t, "search-kbd"); ok {
+			check("search-kbd", kbd, [4]float32{0, space2, 0, space2})
+			if !uiNear(kbd.H, 20, 0.5) {
+				uiFail(res, t, "space/surface-padding", "search-kbd",
+					"height "+uiFmt(kbd.H), "20 DIP", &c)
+			}
+		}
+	}
+	// Every settings sheet: one equal page inset, the flat 8 DIP nav inset,
+	// 8/12 DIP fields, 8/16 DIP action buttons, and General's bottom identity.
+	for _, key := range []string{"settings-general", "settings-sync", "settings-security", "settings-clipper"} {
+		n, ok := uiKeyNode(t, key)
+		if !ok {
+			continue
+		}
+		check(key, n, [4]float32{space1, 0, space1, 0})
+		if key != "settings-general" {
+			continue
+		}
+		body, bok := uiKeyNode(t, "settings-body")
+		cards, cok := uiKeyNode(t, "settingsCards")
+		ident, iok := uiKeyNode(t, "settings-identity")
+		if !iok {
+			uiFail(res, t, "space/surface-padding", "settings-general", "app identity block missing", "the General identity anchor", &c)
+			continue
+		}
+		if !uiNear(ident.W, settingsCardWidth, 0.5) || (cok && !uiNear(ident.X, cards.X, 0.5)) {
+			uiFail(res, t, "space/surface-padding", "settings-identity",
+				fmt.Sprintf("x %s w %s, form spine x %s", uiFmt(ident.X), uiFmt(ident.W), uiFmt(cards.X)),
+				"the form spine at "+uiFmt(settingsCardWidth)+" DIP wide", &c)
+		}
+		if bok && !uiNear(ident.Y+ident.H, body.Y+body.H-space1, 0.5) {
+			uiFail(res, t, "space/surface-padding", "settings-identity",
+				fmt.Sprintf("bottom %s, page content bottom %s", uiFmt(ident.Y+ident.H), uiFmt(body.Y+body.H-space1)),
+				"the General page bottom inset", &c)
+		}
+	}
+	if nav, ok := uiKeyNode(t, "settings-nav"); ok {
+		check("settings-nav", nav, [4]float32{space2, space2, space2, space2})
+	}
+	for _, n := range t.Nodes {
+		if !uiShown(n) || !uiAncestorKey(t, idx, n, "settings-fields") || !strings.HasPrefix(n.Key, "settings-") {
+			continue
+		}
+		if n.Key == "settings-token-copy" || n.Key == "settings-token-regenerate" {
+			check(n.Key, n, [4]float32{space2, space4, space2, space4})
+			continue
+		}
+		if n.Pad[1] > 0 || n.Pad[3] > 0 {
+			check(n.Key, n, [4]float32{space2, space3, space2, space3})
+		}
+	}
+	// Menus: the panel and heading share the 8 DIP inset and the rows keep
+	// one equal inset on all four sides.
+	for _, panel := range t.Nodes {
+		if !uiShown(panel) || panel.Key != "menu-panel" {
+			continue
+		}
+		check("menu-panel", panel, [4]float32{menuPanelInset, menuPanelInset, menuPanelInset, menuPanelInset})
+		for _, di := range uiSubtree(t.Nodes, kids, panel.ID) {
+			d := t.Nodes[di]
+			if !uiShown(d) {
+				continue
+			}
+			if d.Key == "menu-heading" {
+				check("menu-heading", d, [4]float32{menuHeadPadY, menuHeadPadX, menuHeadPadY, menuHeadPadX})
+				continue
+			}
+			if d.Clickable && uiNear(d.H, menuRowHeight, 0.5) && (d.Pad[0] > 0 || d.Pad[1] > 0) {
+				check("menu row", d, [4]float32{menuRowPadY, menuRowPadX, menuRowPadY, menuRowPadX})
+			}
+		}
+	}
+	// The command palette: one 24 DIP dialog inset, an equal 8 DIP search box
+	// around the 8/8 search field, and 8/8 palette rows.
+	if input, ok := uiKeyNode(t, "palette-input"); ok {
+		check("palette-input", input, [4]float32{space1, space1, space1, space1})
+		if pi, ok := idx[input.Parent]; ok {
+			check("palette search box", t.Nodes[pi], [4]float32{space2, space2, space2, space2})
+		}
+		for p := input.Parent; p != 0; {
+			pi, ok := idx[p]
+			if !ok {
+				break
+			}
+			anc := t.Nodes[pi]
+			if anc.Role == "dialog" {
+				check("palette dialog", anc, [4]float32{space5, space5, space5, space5})
+				break
+			}
+			p = anc.Parent
+		}
+	}
+	for _, n := range t.Nodes {
+		if uiShown(n) && strings.HasPrefix(n.Key, "palette:") {
+			check("palette row", n, [4]float32{menuRowPadY, menuRowPadX, menuRowPadY, menuRowPadX})
 		}
 	}
 }

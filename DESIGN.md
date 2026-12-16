@@ -104,9 +104,21 @@ space around the document over increasing line length in wide windows.
 
 The note card uses one shared surface inset: top, right, bottom and left all use 24 DIP
 in a compact editor and 48 DIP in a wide one. The meta bar, title and body sit on that
-spine, so the gap from the toolbar to the title equals the side inset. Fixed-height list
-rows and dense controls keep their own compact insets; `space/inset-symmetry` lists
-those exceptions explicitly instead of loosening the rule.
+spine, so the gap from the toolbar to the title equals the side inset. The writing body
+carries no extra inset of its own: its text starts on the card content box below the
+Markdown strip, so writing never doubles the top inset. Fixed-height list rows and dense
+controls keep their own compact insets; `space/inset-symmetry` lists those exceptions
+explicitly instead of loosening the rule, and `space/surface-padding` locks the audited
+surface table (note card and reading spine, note and rail rows, search field, settings
+sheets, menus and command palette).
+
+Note and rail rows share one 8 DIP row radius and a 12 DIP side choice inset; their
+height supplies the vertical air. Menus and palette rows use one equal 8 DIP inset on
+panel, heading and row, with an 8 DIP palette search box around the 8/8 input. Settings
+sheets use a 24 DIP dialog inset, a 4 DIP top/bottom page inset, an 8 DIP flat nav, 8/12
+DIP fields and 8/16 DIP action buttons. General anchors an app identity block (mark,
+name, version and one quiet sync/E2EE state line) to the bottom of its page instead of
+leaving a hollow body under Appearance.
 
 Use a 4px spacing rhythm: compact gaps 4–8, control/panel padding 12–16, and larger
 document margins 24–48, adjusted for available width and text scaling. Keep type,

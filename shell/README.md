@@ -51,6 +51,9 @@ padding, type, colours and clipping, and reports every failure with the rule
 id, the screen, the size, the theme, the node, the measured value and the
 threshold. `space/inset-symmetry` checks top-vs-side inner padding and leading
 text on the side inset, with explicit allowlisted list rows and dense controls.
+`space/surface-padding` locks the measured padding table of the note card, note
+and rail rows, reading column, meta bar, search field, settings sheets, menus
+and command palette.
 `scroll/paged-no-button` and `scroll/paged-live` cover the paged note list: no
 Load more button or loading row, an early preload, a held top row and an extent
 that never shrinks on append.

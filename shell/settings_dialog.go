@@ -251,7 +251,8 @@ func (a *nativeApp) settingsGeneralPage(c *ui.Context, t *ui.Theme) {
 		choice = 1
 	}
 	changed := false
-	ui.Column(c.Key("settings-general")).Padding(space1, 0).Gap(space4).Children(func() {
+	ui.Column(c.Key("settings-general")).Height(settingsGeneralBodyHeight).Padding(space1, 0).Gap(space4).
+		Justify(ui.SpaceBetween).Children(func() {
 		settingsRow(c, "appearance", "Appearance", "", func() {
 			group := ui.RadioGroup(c, func() {
 				light := ui.Radio(c, &choice, 0, "Light").Justify(ui.Center).MinWidth(64).MinHeight(32).
@@ -275,11 +276,48 @@ func (a *nativeApp) settingsGeneralPage(c *ui.Context, t *ui.Theme) {
 			}).Row().Gap(space2).Label("Appearance")
 			changed = group.Changed() || (choice == 1) != a.settings.Dark
 		})
+		a.settingsIdentity(c)
 	})
 	if changed {
 		a.settings.Dark = choice == 1
 		a.dark = a.settings.Dark
 	}
+}
+
+// settingsIdentityState is the one quiet line in General that names the
+// app's current sync and encryption state.
+func settingsIdentityState(s desktopSettings) string {
+	syncState := "Sync off"
+	if s.Target != targetOff {
+		syncState = "Sync " + targetLabel(s.Target)
+	}
+	e2ee := "E2EE off"
+	if s.MasterPasswordFromKeychain || strings.TrimSpace(s.MasterPassword) != "" {
+		e2ee = "E2EE on"
+	}
+	return syncState + " · " + e2ee
+}
+
+// settingsIdentity is the General page's bottom anchor: the app mark, name,
+// version and one quiet state line. In a tall window it fills the space the
+// four-row navigation opens instead of leaving a hollow body under Appearance.
+func (a *nativeApp) settingsIdentity(c *ui.Context) ui.Element {
+	block := ui.Column(c.Key("settings-identity")).Width(settingsCardWidth).Gap(space2)
+	block.Children(func() {
+		ui.Divider(c)
+		ui.Row(c).Width(settingsCardWidth).Gap(space3).AlignItems(ui.Center).Children(func() {
+			markSized(c, 24)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(space1).Children(func() {
+				ui.Row(c).Gap(space2).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, "Joplin Lite").Font(fontHeading).FontSize(sizeUI).FontWeight(600).TextColor(inkNavy)
+					ui.Text(c.Key("settings-identity-version"), appVersion).Font(fontMono).FontSize(sizeMonoSm).TextColor(inkSoft)
+				})
+				ui.Text(c.Key("settings-identity-state"), settingsIdentityState(a.settings)).
+					FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
+			})
+		})
+	})
+	return block
 }
 
 // settingsField is a full-width field for a long value such as a key or a

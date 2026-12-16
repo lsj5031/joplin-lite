@@ -1105,7 +1105,7 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 	chosen := a.chosenRail() == id
 	renaming := a.inlineRenameKind == "notebook" && a.inlineRenameID == id
 	row := ui.Row(c.Key("rail-item:" + id)).Height(navRowHeight).Grow(1).MinWidth(0).
-		Radius(radiusControl).AlignItems(ui.Center).Gap(space2).
+		Radius(rowRadius).AlignItems(ui.Center).Gap(space2).
 		PaddingStart(railChoiceInset).PaddingEnd(railChoiceInset).TextColor(inkNavy)
 	hover := row.Animate("hover", boolF(row.Hovered()), motionHover.Duration)
 	dropping := false
@@ -1238,7 +1238,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 		(isTag && a.inlineRenameKind == "tag" && a.inlineRenameID == tagID)
 
 	row := ui.Row(c.Key("rail:" + key)).Height(navRowHeight).MinHeight(navRowHeight).
-		Radius(radiusControl).AlignItems(ui.Center).Gap(space2).Shrink(0).
+		Radius(rowRadius).AlignItems(ui.Center).Gap(space2).Shrink(0).
 		PaddingStart(railChoiceInset + float32(min(depth, 6))*12).PaddingEnd(railChoiceInset).
 		Role(ui.RoleTreeItem).Level(depth + 1).Selected(chosen).TextColor(inkNavy)
 	hover := row.Animate("hover", boolF(row.Hovered()), motionHover.Duration)
@@ -1949,7 +1949,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		}
 	})
 	hovered := row.Hovered()
-	row.Radius(radiusControl)
+	row.Radius(rowRadius)
 	var loadFlash float32
 	if a.lastLoadedCount > 0 && i >= a.loadedFrom {
 		stagger := time.Duration(min(i-a.loadedFrom, 10)) * 20 * time.Millisecond
@@ -2244,7 +2244,7 @@ func (a *nativeApp) writingBody(c *ui.Context) {
 		Font(fontSans).
 		FontSize(sizeBody).
 		LineHeight(1.6).
-		Padding(a.contentPadding(), 0, 0, 0).
+		Padding(0).
 		// Inherit the card so the writing column and the card are one surface.
 		Background(ui.Transparent).
 		Border(0, ui.Transparent).
@@ -3012,7 +3012,7 @@ func (a *nativeApp) commandPalette(c *ui.Context, t *ui.Theme) {
 		var input ui.Element
 		var reveal bool
 		ui.Column(c).Width(480).Gap(space2).Children(func() {
-			searchBox := ui.Row(c).AlignItems(ui.Center).Gap(space2).Padding(space1, space2).
+			searchBox := ui.Row(c).AlignItems(ui.Center).Gap(space2).Padding(space2).
 				Background(faceSurface()).Radius(radiusControl).FocusRingWithin(true)
 			searchBox = faceShadow(searchBox)
 			searchBox.Children(func() {

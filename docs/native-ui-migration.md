@@ -435,3 +435,48 @@ loading row. `scroll/paged-live` drives the real list through an append and
 checks the early preload, the absence of a button or loading row, the held top
 row and a scroll extent that only grows. The full sweep is 0 errors, 0 warnings
 and 0 informational findings over 210 trees with no unmeasured rules.
+
+## Padding audit, General identity and judgement pass (2026-12-16)
+
+The writing body lost its doubled 48 DIP top inset: the note card already
+owns the shared inset, so the writing body is now 0 padding and its text
+starts below the Markdown strip on the card content box. Menus moved from
+8/12 DIP rows and 4/12 headings to one equal 8 DIP inset on panel, heading
+and row; the palette search box is 8 DIP all round around the 8/8 input;
+note-list and rail rows share an 8 DIP radius.
+
+General now fills its 172 DIP body with the existing Appearance row at the
+top and a quiet app identity block at the bottom (mark, name, version and
+one `Sync … · E2EE …` line). The version is `main.appVersion`, stamped by
+`shell/build.sh` from the bundle `VERSION`; the rail, divider, form spine
+and identity block stay fixed across section switches and window heights.
+
+Measured table kept by `space/surface-padding`:
+
+| surface | top/bottom | left/right | note |
+|---|---|---|---|
+| note card (`editor-pane`) | 24 / 48 | 24 / 48 | all four equal; 48 wide, 24 compact |
+| meta bar | 0 | 0 | pills 4 / 12, 28 high |
+| writing body | 0 | 0 | starts below the 28 DIP tools strip |
+| note-list row | 0 | 12 | 36 high, 8 radius, centered content (9 air each side) |
+| rail row | 0 | 12 | 32 high, 8 radius, centered content (7 air each side) |
+| search field | 0 (34 box) | 12 row | input 4 all; shortcut badge 0 / 8, 20 high |
+| settings dialog | 24 | 24 | equal four sides |
+| settings page | 4 | 0 | same on General, Sync, Security, Clipper |
+| settings nav | 8 | 8 | equal four sides |
+| settings field / token | 8 | 12 | target picker and ReadOnly fields share it |
+| settings action button | 8 | 16 | Copy and Regenerate |
+| menu panel / heading / row | 8 | 8 | equal four sides; row 36 high |
+| command palette dialog | 24 | 24 | equal four sides |
+| palette search box / input | 8 / 4 | 8 / 4 | effective 12 DIP inset all round |
+| palette row | 8 | 8 | equal four sides |
+
+The judgement pass raised the note title to 28 DIP (title ink 18 to 21
+pixels high), lifted the light window base and tints so the rendered editor
+card moves `#F4F7F0` to `#F7FAF6`, list `#E4ECDD` to `#E7EEE2` and rail
+`#D4E1CB` to `#D7E3D0` while keeping the sage hue, darkened the dark panes
+(card `#3A483A` to `#353D37`, list `#313931` to `#2E332E`), strengthened
+quiet and strong row selection, and used the shared 8 DIP row radius. The new
+`space/surface-padding` rule and the extended Settings geometry test keep
+these values from drifting; the full sweep runs 234 trees with 0 errors, 0
+warnings and 0 informational findings.

@@ -15,7 +15,7 @@ case "$BIN" in
 esac
 ICNS="$PWD/assets/icons/app-icon.icns"
 
-bash shell/build.sh
+VERSION="$VERSION" bash shell/build.sh
 
 if [ ! -f "$ICNS" ]; then
   echo "missing $ICNS" >&2
