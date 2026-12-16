@@ -413,3 +413,25 @@ removed. Remaining work is the signed macOS bundle run and the
 real-target loops (extension pairing, Dropbox — the Joplin Server and S3
 targets have their own Docker round trips), plus restating the memory gate per
 platform as the re-measurement above recommends.
+
+## Padding and paged-list checks (2026-12-16)
+
+The note card now uses one shared surface inset (`surfaceInsetCompact` /
+`surfaceInsetWide` in `shell/design.go`): the card's top, right, bottom and
+left padding are the same 24 DIP in a compact editor and 48 DIP in a wide one.
+The meta bar, title and body sit on that spine, so the toolbar-to-title gap
+equals the side inset. The writing and preview bodies keep the 700 DIP measure
+inside that inset.
+
+`space/inset-symmetry` makes the check deterministic: a padded container fails
+when its top inset is more than 4 DIP from its side inset, or when its leading
+text is off the side inset. Fixed-height note-list and rail rows, dense
+controls, chrome rows, the settings action row and rendered Markdown blocks
+are explicit allowlisted exceptions with reasons in
+`shell/uicheck_rules_ae.go`.
+
+`scroll/paged-no-button` checks every paged tree for a Load more button or
+loading row. `scroll/paged-live` drives the real list through an append and
+checks the early preload, the absence of a button or loading row, the held top
+row and a scroll extent that only grows. The full sweep is 0 errors, 0 warnings
+and 0 informational findings over 210 trees with no unmeasured rules.

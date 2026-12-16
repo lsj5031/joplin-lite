@@ -49,7 +49,11 @@ tree, not over guesses from pixels. It lays out every screen the harness can
 reach at three sizes and two themes, reads each frame as a tree of boxes,
 padding, type, colours and clipping, and reports every failure with the rule
 id, the screen, the size, the theme, the node, the measured value and the
-threshold.
+threshold. `space/inset-symmetry` checks top-vs-side inner padding and leading
+text on the side inset, with explicit allowlisted list rows and dense controls.
+`scroll/paged-no-button` and `scroll/paged-live` cover the paged note list: no
+Load more button or loading row, an early preload, a held top row and an extent
+that never shrinks on append.
 
 ```sh
 bash shell/uicheck.sh            # report, one image per state, sheets, diffs

@@ -48,6 +48,7 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		ruleGridScale(res, t, idx, kids)
 		rulePadScale(res, t, idx, kids)
 		rulePaddingSymmetry(res, t, idx, kids)
+		ruleInsetSymmetry(res, t, idx, kids)
 		ruleGutterEqual(res, t, idx, kids)
 		rulePaneInner(res, t, idx, kids)
 		ruleNoteListInset(res, t, idx, kids)
@@ -257,6 +258,138 @@ func rulePaddingSymmetry(res *uiRuleResult, t uiTree, idx map[uint64]int, kids m
 		if d := float32(math.Abs(float64(n.Pad[1] - n.Pad[3]))); d >= 1 {
 			uiFail(res, t, "space/padding-symmetry", uiName(n),
 				"pad left "+uiFmt(n.Pad[3])+", right "+uiFmt(n.Pad[1]), "1px", &c)
+		}
+	}
+}
+
+// uiInsetTolerance is one spacing step. A surface may differ by this much
+// between its top and side inset; a larger difference is a drift.
+const uiInsetTolerance = space1
+
+// uiInsetExempt is one deliberate exception to space/inset-symmetry. The
+// reason is kept beside the match so the report and the next reader can see
+// why the case is allowed instead of loosening the rule for every node.
+type uiInsetExempt struct {
+	name, reason string
+	match        func(t uiTree, idx map[uint64]int, n uiNode) bool
+}
+
+// uiInsetExempts are the deliberate exceptions: fixed-height list rows,
+// dense controls, chrome rows and rendered Markdown blocks. Each keeps a
+// reason; the rule itself stays at one 4 DIP tolerance for everything else.
+var uiInsetExempts = []uiInsetExempt{
+	{"note-list chrome", "the note-list header, footer, bulk bar and virtual list hug fixed-height controls: 4 DIP vertical air, 12 DIP horizontal inset", func(t uiTree, idx map[uint64]int, n uiNode) bool {
+		switch n.Key {
+		case "notes-header", "notes-footer", "bulk-bar", "note-list":
+			return true
+		}
+		return false
+	}},
+	{"note-list rows", "list rows are a fixed 36 DIP high: the row height supplies the vertical air, and the 12 DIP side inset shares the list gutter", func(t uiTree, idx map[uint64]int, n uiNode) bool {
+		return uiAncestorKey(t, idx, n, "note-list") && n.H <= rowHeight+0.5 &&
+			n.Pad[0] == 0 && n.Pad[2] == 0 && n.Pad[3] == noteListInset && n.Pad[1] == noteListInset
+	}},
+	{"rail rows", "rail rows are a fixed 32 DIP high around a chosen pill: 12 DIP horizontal inset and no vertical padding", func(t uiTree, idx map[uint64]int, n uiNode) bool {
+		return uiAncestorKey(t, idx, n, "rail-scroll") && n.H <= 36 &&
+			n.Pad[0] == 0 && n.Pad[2] == 0 && n.Pad[3] == 12 && n.Pad[1] == 12
+	}},
+	{"rail chrome", "the rail titlebar and section header match the 44 DIP chrome row and carry only horizontal inset", func(t uiTree, idx map[uint64]int, n uiNode) bool {
+		return n.Key == "rail-titlebar" || n.Key == "rail-header"
+	}},
+	{"top bar chrome", "the titlebar and narrow search row match the window chrome height and carry only horizontal inset", func(t uiTree, idx map[uint64]int, n uiNode) bool {
+		switch n.Key {
+		case "topbar-header", "narrow-topbar", "narrow-search":
+			return true
+		}
+		return false
+	}},
+	{"search controls", "the search field row and its shortcut badge center their content in fixed 34 DIP and 20 DIP heights", func(t uiTree, idx map[uint64]int, n uiNode) bool {
+		return n.Key == "search-kbd" || uiAncestorKey(t, idx, n, "search-field")
+	}},
+	{"single-line controls and banners", "buttons, pills, segmented options and banners use a compact 4 or 8 DIP vertical inset with a wider 12 or 16 DIP horizontal inset so one line fits the control height", func(t uiTree, idx map[uint64]int, n uiNode) bool {
+		return n.Radius <= radiusControl && n.H <= 40 && n.Pad[0] == n.Pad[2] && n.Pad[0] > 0 &&
+			n.Pad[1] == n.Pad[3] && n.Pad[1] > n.Pad[0]
+	}},
+	{"settings actions", "the right-aligned dialog actions match the cards' right edge and reserve the scrollbar gutter; the buttons carry their own height", func(t uiTree, idx map[uint64]int, n uiNode) bool {
+		return n.Key == "settings-actions"
+	}},
+	{"markdown preview blocks", "rendered Markdown blockquotes and code-block headers keep the renderer's 16 DIP typographic inset and tight vertical pad; they are content typography, not app cards", func(t uiTree, idx map[uint64]int, n uiNode) bool {
+		return uiAncestorKey(t, idx, n, "preview-box") && (n.Pad[3] >= 16 || n.Pad[1] >= 16)
+	}},
+}
+
+// uiAncestorKey reports whether key is on a node's ancestor chain.
+func uiAncestorKey(t uiTree, idx map[uint64]int, n uiNode, key string) bool {
+	for p, ok := idx[n.Parent]; ok; {
+		a := t.Nodes[p]
+		if a.ID == n.ID {
+			return false
+		}
+		if a.Key == key {
+			return true
+		}
+		next, ok := idx[a.Parent]
+		if !ok || next == p {
+			return false
+		}
+		p = next
+	}
+	return false
+}
+
+// uiInsetExemptFor returns the exception that covers n, if any.
+func uiInsetExemptFor(t uiTree, idx map[uint64]int, n uiNode) (uiInsetExempt, bool) {
+	for _, e := range uiInsetExempts {
+		if e.match(t, idx, n) {
+			return e, true
+		}
+	}
+	return uiInsetExempt{}, false
+}
+
+// space/inset-symmetry: a padded container's top inset matches its side
+// inset, and the leading text starts on that side inset. Fixed-height rows,
+// dense controls, chrome rows and rendered Markdown blocks are explicit
+// exceptions above; the rule itself keeps one 4 DIP tolerance.
+func ruleInsetSymmetry(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) || len(kids[n.ID]) == 0 {
+			continue
+		}
+		if n.Pad[3] <= 0 && n.Pad[1] <= 0 {
+			continue
+		}
+		if _, exempt := uiInsetExemptFor(t, idx, n); exempt {
+			continue
+		}
+		if !uiNear(n.Pad[0], n.Pad[3], uiInsetTolerance) || !uiNear(n.Pad[0], n.Pad[1], uiInsetTolerance) {
+			uiFail(res, t, "space/inset-symmetry", uiName(n),
+				fmt.Sprintf("pad top %s, left %s, right %s", uiFmt(n.Pad[0]), uiFmt(n.Pad[3]), uiFmt(n.Pad[1])),
+				fmt.Sprintf("top within %s DIP of the sides", uiFmt(uiInsetTolerance)), &c)
+		}
+		// The leading text of a padded container starts on its side inset.
+		// A centered label is aligned to the middle, not to the left edge.
+		var first *uiNode
+		for _, ci := range kids[n.ID] {
+			child := t.Nodes[ci]
+			if !uiShown(child) {
+				continue
+			}
+			if first == nil || child.X < first.X {
+				copy := child
+				first = &copy
+			}
+		}
+		if first == nil || !uiText(*first) || (first.TextAlign != "" && first.TextAlign != "start" && first.TextAlign != "left") {
+			continue
+		}
+		left := n.X + n.Border[3] + n.Pad[3]
+		right := n.X + n.W - n.Border[1] - n.Pad[1]
+		if !uiNear(first.X, left, 1) && !uiNear(first.X-left, right-(first.X+first.W), 2) {
+			uiFail(res, t, "space/inset-symmetry", uiName(*first),
+				fmt.Sprintf("text left %s, container content left %s", uiFmt(first.X), uiFmt(left)),
+				"the container's side inset", &c)
 		}
 	}
 }
@@ -1440,6 +1573,12 @@ func ruleDialogCard(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[ui
 	var c uiCapCount
 	for _, n := range t.Nodes {
 		if !uiShown(n) || n.Radius < 6 || n.Background == "" || n.W < 200 {
+			continue
+		}
+		// The preview's code and table blocks keep the 700 DIP document
+		// measure inside the wider editor card; that gutter is the measure,
+		// not a dialog card off its column.
+		if uiAncestorKey(t, idx, n, "preview-box") {
 			continue
 		}
 		var scroll *uiNode

@@ -2901,7 +2901,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, a.settingsErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
 		}
 		busy := a.syncBusy()
-		ui.Row(c).Width(settingsScrollWidth).Padding(0, settingsScrollGutter).
+		ui.Row(c.Key("settings-actions")).Width(settingsScrollWidth).Padding(0, settingsScrollGutter).
 			Gap(space3).Justify(ui.End).Shrink(0).Children(func() {
 			if actionButton(c, "Cancel").Label("Cancel settings").MinWidth(72).Clicked() {
 				a.cancelDropbox()

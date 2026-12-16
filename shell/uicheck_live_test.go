@@ -723,6 +723,52 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 		_ = db.Close()
 	}
 
+	// scroll/paged-live: the paged note list preloads about two screens early,
+	// appends without a button or loading row, keeps the top row anchored and
+	// never shrinks the extent.
+	{
+		app, db := openNativeTestApp(t)
+		svc := service.New(db)
+		work, _, _ := seedCaptures(t, svc)
+		for i := 0; i < 150; i++ {
+			addTestNote(t, svc, work.ID, fmt.Sprintf("Scroll note %03d", i), "body")
+		}
+		app.reloadNotebooks()
+		app.reloadNotes()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		tt := ui.NewTesterWith(app.view, 1280, 800, ui.TesterOptions{Now: uiProbeNow()})
+		tt.Frame()
+		tt.Advance(240 * time.Millisecond)
+		tt.Frame()
+		viewH := app.listScroll.ViewH
+		near := app.list.NearEnd
+		early := viewH > 0 && near == loadMoreNearRows(viewH) && float32(near)*rowHeight/viewH >= 1.9
+		noButton := !tt.HasText("Load more") && !tt.HasText("Loading")
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Load more notes"); ok {
+			noButton = false
+		}
+		app.list.ScrollTo(max(0, len(app.notes)-near-2), ui.Start)
+		tt.Frame()
+		firstBefore, lastBefore := app.list.Visible()
+		yBefore, maxBefore := app.listScroll.Y, app.listScroll.MaxY
+		probe := firstBefore + max(0, (lastBefore-firstBefore)/2)
+		probeTitle := noteRowTitle(app.notes[probe])
+		box, ok := tt.Find(probeTitle)
+		if !ok {
+			t.Fatalf("scroll probe row %q not in view", probeTitle)
+		}
+		tt.Scroll(box.X+box.W/2, box.Y+box.H/2, 0, -1)
+		tt.Frame()
+		firstAfter, _ := app.list.Visible()
+		anchor := firstAfter == firstBefore && abs32(app.listScroll.Y-yBefore) <= 1.5
+		extent := app.listScroll.MaxY >= maxBefore-0.01 && app.listScroll.MaxY > maxBefore
+		noButton = noButton && !tt.HasText("Load more") && !tt.HasText("Loading")
+		out = append(out, uiProbe{View: "note-list-paged-live", Size: "1280x800", Theme: "light",
+			Scroll: &uiScrollProbe{Early: early, NoButton: noButton, Anchor: anchor, Extent: extent}})
+		_ = db.Close()
+	}
+
 	// state/persist: the theme is changed, the vault closed and opened again.
 	{
 		path := filepath.Join(t.TempDir(), "vault")

@@ -28,9 +28,9 @@ const contentMeasure = float32(700)
 
 func (a *nativeApp) contentPadding() float32 {
 	if a.narrow || (a.panes.editor > 0 && a.panes.editor < 600) {
-		return 24
+		return surfaceInsetCompact
 	}
-	return 48
+	return surfaceInsetWide
 }
 
 const minEditorWidth = float32(360)
@@ -386,7 +386,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 		// Use the compact action row on narrow lists and at enlarged text sizes.
 		compact := designPreferences.TextScale > 1.2 || a.panes.list < listWidth
 		ui.Column(c).Padding(0).Gap(space1).Children(func() {
-			ui.Row(c).Height(headerH).Padding(0, space3, 0, leftPad).Gap(space1).
+			ui.Row(c.Key("topbar-header")).Height(headerH).Padding(0, space3, 0, leftPad).Gap(space1).
 				AlignItems(ui.Center).DragWindow().Children(func() {
 				if !a.railOpen && bar.Left == 0 {
 					brandLockup(c)
@@ -419,7 +419,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 		barH = bar.Height
 	}
 	ui.Column(c).Padding(0).Gap(space1).Children(func() {
-		ui.Row(c).Height(barH).Shrink(0).AlignItems(ui.Center).Gap(space3).
+		ui.Row(c.Key("narrow-topbar")).Height(barH).Shrink(0).AlignItems(ui.Center).Gap(space3).
 			Padding(0, space3, 0, leftPad).DragWindow().
 			Background(navyDeep).Children(func() {
 			if a.narrow {
@@ -440,7 +440,7 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 		})
 		// The search field sits on its own row and spans the note-list card,
 		// so its edges match the card in the narrow layout too.
-		ui.Row(c).Padding(0, cardGap).Height(36).Children(func() {
+		ui.Row(c.Key("narrow-search")).Padding(0, cardGap).Height(36).Children(func() {
 			a.searchField(c, t)
 		})
 	})
@@ -808,7 +808,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 		// both. It stays on macOS, where it carries the window mark and drag
 		// area instead.
 		if !a.narrow && !windowsChrome {
-			ui.Row(c).Height(headerH).Padding(0, space3, 0, leftPad).AlignItems(ui.Center).DragWindow().Children(func() {
+			ui.Row(c.Key("rail-titlebar")).Height(headerH).Padding(0, space3, 0, leftPad).AlignItems(ui.Center).DragWindow().Children(func() {
 				if bar.Left == 0 {
 					brandLockup(c)
 				}
@@ -818,7 +818,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 				}
 			})
 		}
-		hdr := ui.Row(c).Padding(space1, space3, space1, space3).Gap(space1).AlignItems(ui.Center)
+		hdr := ui.Row(c.Key("rail-header")).Padding(space1, space3, space1, space3).Gap(space1).AlignItems(ui.Center)
 		hdr.Children(func() {
 			label(c, "Notebooks")
 			ui.Text(c, fmt.Sprintf("%d", len(a.notebooks))).Font(fontMono).FontFeatures("tnum").
@@ -2127,6 +2127,7 @@ func (a *nativeApp) editorPane(c *ui.Context, t *ui.Theme) {
 	// as its neighbours, lifted further, because it holds the writing.
 	pane := ui.Column(c.Key("editor-pane")).Grow(1).MinWidth(0)
 	editorCard(pane)
+	pane.Padding(a.contentPadding())
 	if a.narrow {
 		pane.Transition(paneFade(c))
 	}
@@ -2171,8 +2172,7 @@ func paneBody(c *ui.Context, key string) ui.Element {
 // writingTools is the quiet Markdown strip above the writing surface: the
 // syntax a notes app uses most, inserted at the caret by the editor itself.
 func (a *nativeApp) writingTools(c *ui.Context) {
-	pad := a.contentPadding()
-	ui.Row(c.Key("writing-tools")).Shrink(0).Padding(0, pad, 0, pad).Gap(space1).
+	ui.Row(c.Key("writing-tools")).Shrink(0).Padding(0).Gap(space1).
 		AlignItems(ui.Center).Children(func() {
 		for _, tool := range []struct {
 			icon          *ui.SVG
@@ -2200,13 +2200,13 @@ func (a *nativeApp) writingBody(c *ui.Context) {
 		Font(fontSans).
 		FontSize(sizeBody).
 		LineHeight(1.6).
-		Padding(18, a.contentPadding(), 32, a.contentPadding()).
+		Padding(a.contentPadding(), 0, 0, 0).
 		// Inherit the card so the writing column and the card are one surface.
 		Background(ui.Transparent).
 		Border(0, ui.Transparent).
 		FocusRingOffset(-3).
 		FillWidth().
-		MaxWidth(contentMeasure + 2*a.contentPadding()).
+		MaxWidth(contentMeasure).
 		Grow(1).
 		// A document should read as one unbroken sheet: the scroll thumb that
 		// hovered the writing column drew a hairline seam inside the card.
@@ -2266,7 +2266,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 		// The empty sheet's centered prompt already names the state, so only
 		// the narrow back path remains here.
 		if a.narrow {
-			ui.Row(c).Padding(space2, pad).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Padding(0).AlignItems(ui.Center).Children(func() {
 				if iconButton(c, "narrow-back-notes", iconChevronLeft, "Back to notes", "Back to the note list").Clicked() {
 					a.flush()
 					a.narrowEditor = false
@@ -2278,7 +2278,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	}
 
 	var move, tags ui.Element
-	row := ui.Row(c.Key("editor-meta-bar")).Padding(space2, pad).Gap(space2).AlignItems(ui.Center).Justify(ui.SpaceBetween)
+	row := ui.Row(c.Key("editor-meta-bar")).Padding(0).Gap(space2).AlignItems(ui.Center).Justify(ui.SpaceBetween)
 	if a.panes.editor < scaledText(c, 360) {
 		row.Column().AlignItems(ui.Stretch)
 	}
@@ -2382,7 +2382,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	// The title sits on the same 48px spine as the row above and the body below.
 	// It is clipped to that spine: a long title scrolls under the caret while
 	// the note is being renamed, and never paints past the reading measure.
-	ui.Row(c).Padding(space2, pad).AlignItems(ui.Center).FillWidth().MinWidth(0).Children(func() {
+	ui.Row(c).Padding(pad, 0).AlignItems(ui.Center).FillWidth().MinWidth(0).Children(func() {
 		// A fixed box holds the field, so a title longer than the pane is cut at
 		// the reading margin instead of painting across the window.
 		ui.Box(c.Key("title-field")).Grow(1).MinWidth(0).Clip().FocusRingWithin(true).Children(func() {
@@ -2408,7 +2408,7 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	})
 
 	if a.note.IsConflict != 0 {
-		ui.Row(c).Padding(4, pad, 4, pad).Wrap().Gap(space2).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Padding(4, 0).Wrap().Gap(space2).AlignItems(ui.Center).Children(func() {
 			// The status is a plain label on the title spine, not an outlined
 			// control beside the two action buttons. It keeps their height so
 			// the row stays level.

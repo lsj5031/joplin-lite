@@ -22,7 +22,7 @@ func TestUIRulesFireOnABrokenTree(t *testing.T) {
 		Nodes: []uiNode{
 			// A card surface with asymmetric padding off the 4px grid.
 			{ID: 1, Key: "card", Role: "group", Background: "#F9FAFA",
-				X: 10, Y: 10, W: 400, H: 200, Pad: [4]float32{6, 8, 9, 8}},
+				X: 10, Y: 10, W: 400, H: 200, Pad: [4]float32{0, 8, 9, 8}},
 			// Two texts on that surface sharing a box: text over text.
 			{ID: 2, Parent: 1, Role: "text", Text: "one", X: 20, Y: 20, W: 200, H: 20,
 				Colour: "#344238", FontSize: 13, LineHeight: 16, Siblings: 2},
@@ -59,6 +59,7 @@ func TestUIRulesFireOnABrokenTree(t *testing.T) {
 		"grid/4px":               false,
 		"space/pad-scale":        false,
 		"space/padding-symmetry": false,
+		"space/inset-symmetry":   false,
 		"layout/overlap":         false,
 		"target/macos-min":       false,
 		"target/cursor":          false,
@@ -84,6 +85,105 @@ func TestUIRulesFireOnABrokenTree(t *testing.T) {
 	for rule, fired := range want {
 		if !fired {
 			t.Errorf("%s did not fire on the broken tree", rule)
+		}
+	}
+}
+
+// TestUIInsetSymmetryRule proves the top-vs-side rule passes a symmetric
+// surface and fails a top drift or a leading text off the side inset. It also
+// proves the deliberate list-row, dense-control and Markdown exceptions stay
+// allowlisted, and that every exception carries a reason.
+func TestUIInsetSymmetryRule(t *testing.T) {
+	good := uiTree{
+		View: "synthetic-inset", Size: "1280x800", Theme: "light", Width: 1280, Height: 800,
+		Nodes: []uiNode{
+			{ID: 1, Key: "surface", Role: "group", X: 0, Y: 0, W: 400, H: 200, Pad: [4]float32{24, 24, 24, 24}},
+			{ID: 2, Parent: 1, Role: "text", Text: "Title", X: 24, Y: 24, W: 100, H: 20},
+			{ID: 3, Key: "note-list", Role: "list", X: 0, Y: 300, W: 300, H: 100, Pad: [4]float32{4, 12, 4, 12}},
+			{ID: 4, Parent: 3, Key: "note-a", X: 12, Y: 304, W: 276, H: 36, Pad: [4]float32{0, 12, 0, 12}, Radius: 6},
+			{ID: 5, Parent: 4, Role: "text", Text: "Note A", X: 24, Y: 314, W: 100, H: 15},
+			{ID: 6, Key: "dense", Role: "button", X: 0, Y: 500, W: 100, H: 33, Pad: [4]float32{8, 16, 8, 16}, Radius: 6},
+			{ID: 7, Parent: 6, Role: "text", Text: "Dense", X: 16, Y: 509, W: 60, H: 15},
+			{ID: 8, Key: "preview-box", Role: "group", X: 0, Y: 600, W: 400, H: 100},
+			{ID: 9, Parent: 8, Key: "preview-code-header", X: 0, Y: 600, W: 400, H: 40, Pad: [4]float32{4, 16, 4, 16}},
+			{ID: 10, Parent: 9, Role: "text", Text: "Code", X: 16, Y: 610, W: 60, H: 15},
+		},
+	}
+	run := func(tree uiTree) []uiFinding {
+		var res uiRuleResult
+		ruleInsetSymmetry(&res, tree, uiIndex(tree.Nodes), uiKids(tree.Nodes))
+		return res.Findings
+	}
+	if got := run(good); len(got) != 0 {
+		t.Fatalf("space/inset-symmetry should pass the symmetric tree, got %+v", got)
+	}
+	badTop := good
+	badTop.Nodes = append([]uiNode(nil), good.Nodes...)
+	badTop.Nodes[0].Pad[0] = 8
+	if got := run(badTop); len(got) == 0 {
+		t.Errorf("space/inset-symmetry did not fail on a top inset 16 DIP below the side inset")
+	}
+	badText := good
+	badText.Nodes = append([]uiNode(nil), good.Nodes...)
+	badText.Nodes[1].X = 32
+	if got := run(badText); len(got) == 0 {
+		t.Errorf("space/inset-symmetry did not fail on leading text 8 DIP off the side inset")
+	}
+	for _, e := range uiInsetExempts {
+		if strings.TrimSpace(e.reason) == "" {
+			t.Errorf("exception %q has no reason", e.name)
+		}
+	}
+}
+
+// TestUIPagedRules proves the paged note list has no button or loading row in
+// a tree, and that the live append probe fails each of its four conditions.
+func TestUIPagedRules(t *testing.T) {
+	good := uiTree{
+		View: "note-list-paged", Size: "1280x800", Theme: "light", Width: 1280, Height: 800,
+		Nodes: []uiNode{
+			{ID: 1, Key: "note-list", Role: "list", X: 0, Y: 0, W: 300, H: 600},
+			{ID: 2, Parent: 1, Key: "note-a", X: 0, Y: 0, W: 300, H: 36},
+			{ID: 3, Parent: 2, Role: "text", Text: "Paged note 001", X: 12, Y: 10, W: 200, H: 15},
+		},
+	}
+	var res uiRuleResult
+	rulePagedNoButton(&res, []uiTree{good})
+	if len(res.Findings) != 0 {
+		t.Fatalf("scroll/paged-no-button should pass a plain paged list, got %+v", res.Findings)
+	}
+	bad := good
+	bad.Nodes = append([]uiNode(nil), good.Nodes...)
+	bad.Nodes = append(bad.Nodes, uiNode{ID: 4, Parent: 1, Key: "load-more", Role: "button", Label: "Load more notes", X: 0, Y: 600, W: 300, H: 36})
+	res = uiRuleResult{}
+	rulePagedNoButton(&res, []uiTree{bad})
+	if len(res.Findings) == 0 {
+		t.Errorf("scroll/paged-no-button did not fail on a Load more button")
+	}
+	probe := uiProbe{View: "note-list-paged-live", Size: "1280x800", Theme: "light",
+		Scroll: &uiScrollProbe{Early: true, NoButton: true, Anchor: true, Extent: true}}
+	res = uiRuleResult{}
+	rulePagedLive(&res, []uiProbe{probe})
+	if len(res.Findings) != 0 {
+		t.Fatalf("scroll/paged-live should pass a clean append, got %+v", res.Findings)
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(*uiScrollProbe)
+	}{
+		{"early", func(p *uiScrollProbe) { p.Early = false }},
+		{"button", func(p *uiScrollProbe) { p.NoButton = false }},
+		{"anchor", func(p *uiScrollProbe) { p.Anchor = false }},
+		{"extent", func(p *uiScrollProbe) { p.Extent = false }},
+	} {
+		p := probe
+		sp := *probe.Scroll
+		tc.edit(&sp)
+		p.Scroll = &sp
+		res = uiRuleResult{}
+		rulePagedLive(&res, []uiProbe{p})
+		if len(res.Findings) == 0 {
+			t.Errorf("scroll/paged-live did not fail on %s drift", tc.name)
 		}
 	}
 }

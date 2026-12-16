@@ -38,10 +38,10 @@ func (a *nativeApp) previewContent(c *ui.Context) {
 					a.previewMarkdown(c, a.previewChunks[row], a.previewChunkStarts[row], top)
 				})
 			})
-		}).Fill().Gap(0).Padding(space5, a.contentPadding()).Label("Note preview").Role(ui.RoleGroup)
+		}).Fill().Gap(0).Padding(0).Label("Note preview").Role(ui.RoleGroup)
 		return
 	}
-	ui.Scroll(c).Fill().TrackScroll(&a.previewScroll).Padding(space5, a.contentPadding()).Children(func() {
+	ui.Scroll(c).Fill().TrackScroll(&a.previewScroll).Padding(0).Children(func() {
 		ui.Row(c).FillWidth().Children(func() {
 			ui.Column(c).Grow(1).MaxWidth(contentMeasure).Gap(space4).Children(func() {
 				if body == "" {

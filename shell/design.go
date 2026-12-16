@@ -264,6 +264,15 @@ const (
 	space5 = float32(24) // a section gap, and the window margin
 )
 
+// The shared inner padding of a card/document surface. Top, right, bottom
+// and left use this same value, so the title and body sit the same distance
+// from the card's top and sides. A narrow editor takes the compact step; a
+// wide one takes the full document margin.
+const (
+	surfaceInsetCompact = space5
+	surfaceInsetWide    = float32(48)
+)
+
 // Two panes by default; notebook management opens on demand.
 const (
 	railWidth     = float32(260)
@@ -519,7 +528,7 @@ func (a *nativeApp) toastViewport(c *ui.Context) {
 		viewport.AlignItems(ui.Center).Gap(space2)
 		for i, ts := range toasts {
 			p := ui.ToastBase(c, ts)
-			box := p.Root.Row().AlignItems(ui.Center).Gap(space3).Padding(space2, space4).
+			box := p.Root.Row().AlignItems(ui.Center).Gap(space3).Padding(space2).
 				Radius(radiusControl).MaxWidth(width - 2*space5).Background(fill).TextColor(text)
 			if i == len(toasts)-1 {
 				// Clear the note-list footer and its sync controls.

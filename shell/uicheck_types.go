@@ -333,6 +333,17 @@ type uiProbe struct {
 	Outside           *uiOutsideProbe
 	Menu              *uiMenuProbe
 	Hit               *uiHitProbe
+	Scroll            *uiScrollProbe
+}
+
+// uiScrollProbe is the paged note list driven through one append: the preload
+// window, the absence of a button or loading row, the top-row anchor and the
+// scroll extent before and after the page arrives.
+type uiScrollProbe struct {
+	Early    bool
+	NoButton bool
+	Anchor   bool
+	Extent   bool
 }
 
 // uiRule is one rule of uicheck-rules.md: its id, its severity and the
@@ -359,6 +370,7 @@ var uiRules = []uiRule{
 	{"grid/scale", "W", "a gap or padding outside the scale"},
 	{"space/pad-scale", "E", "a padding side off the 4px scale"},
 	{"space/padding-symmetry", "E", "1px or more difference"},
+	{"space/inset-symmetry", "E", "top inset more than 4 DIP from the side inset, or leading text off the side inset"},
 	{"space/gutter-equal", "W", "more than 2px apart"},
 	{"space/pane-inner", "E", "any pane differs from the others"},
 	{"space/section-rhythm", "W", "two different values in one view"},
@@ -375,6 +387,8 @@ var uiRules = []uiRule{
 	{"align/trailing", "E", "1px or more spread"},
 	{"align/heading-body", "W", "any difference"},
 	{"align/note-list-inset", "E", "search field, header controls, list rows/pills, footer dot or text off the shared inset; shortcut badge outside the field"},
+	{"scroll/paged-no-button", "E", "a Load more button or loading row in the paged note list"},
+	{"scroll/paged-live", "E", "the next page does not preload about two screens early, a button or loading row appears, the top row moves on append, or the extent shrinks"},
 	{"space/rail-choice-inset", "E", "a rail chosen or hovered tint closer than 12 DIP to its edge or icon"},
 	{"layout/settings-scroll-gutter", "E", "the settings scroll bar overlaps a card or the card column drifts from the scroll start"},
 	{"border/nested-surface", "E", "a filled settings card inside the bordered dialog paints a second border"},

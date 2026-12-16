@@ -102,6 +102,12 @@ Native writing and preview content share a 700 DIP maximum measure, shrinking wi
 pane and responsive side padding. A maximum is a ceiling, not a required width. Favor
 space around the document over increasing line length in wide windows.
 
+The note card uses one shared surface inset: top, right, bottom and left all use 24 DIP
+in a compact editor and 48 DIP in a wide one. The meta bar, title and body sit on that
+spine, so the gap from the toolbar to the title equals the side inset. Fixed-height list
+rows and dense controls keep their own compact insets; `space/inset-symmetry` lists
+those exceptions explicitly instead of loosening the rule.
+
 Use a 4px spacing rhythm: compact gaps 4–8, control/panel padding 12–16, and larger
 document margins 24–48, adjusted for available width and text scaling. Keep type,
 spacing and material decisions in `shell/design.go`.

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -70,6 +71,35 @@ func TestWorkspaceKeyboardSplittersAndRail(t *testing.T) {
 	}
 }
 
+// TestWorkspaceNoteViewTopInsetMatchesSide checks the note card's one shared
+// inset: the gap from the meta bar to the title equals the side inset, and the
+// writing text starts on the title's left edge.
+func TestWorkspaceNoteViewTopInsetMatchesSide(t *testing.T) {
+	app, db := openNativeTestApp(t)
+	n := addTestNote(t, service.New(db), "", "Inset fixture", "A body with one line.\n")
+	app.showNote(n.ID)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	title, ok := tt.Find("Note title")
+	if !ok {
+		t.Fatal("note title not in the frame")
+	}
+	pill, ok := tt.AccessByRole(ui.RoleButton, "Move note")
+	if !ok {
+		t.Fatal("notebook pill not in the frame")
+	}
+	pad := app.contentPadding()
+	if gap := title.Y - (pill.Bounds.Y + pill.Bounds.H); math.Abs(float64(gap-pad)) > 1 {
+		t.Fatalf("title top gap %v, side inset %v", gap, pad)
+	}
+	app.editing = true
+	tt.Frame()
+	body, ok := tt.Find("Note body")
+	if !ok || math.Abs(float64(body.X-title.X)) > 1 {
+		t.Fatalf("writing text left %v, title left %v", body.X, title.X)
+	}
+}
+
 func TestWorkspaceWritingMeasureAtMinimumAndWideWidths(t *testing.T) {
 	for _, width := range []int{900, 1800} {
 		for _, dark := range []bool{false, true} {
@@ -84,15 +114,14 @@ func TestWorkspaceWritingMeasureAtMinimumAndWideWidths(t *testing.T) {
 				if !ok || body.W < 300 || body.X < 0 || body.X+body.W > float32(width) {
 					t.Fatalf("body outside usable window: %+v", body)
 				}
-				pad := float32(48)
-				if width == 900 {
-					pad = 24
+				// The card supplies the side inset; the text area itself has no
+				// horizontal padding, so its box is the writing measure.
+				measure := body.W
+				if measure > 700.5 {
+					t.Fatalf("writing measure exceeds 700 DIP: %v", measure)
 				}
-				if body.W-2*pad > 700.5 {
-					t.Fatalf("writing measure exceeds 700 DIP: %v", body.W-2*pad)
-				}
-				if width == 1800 && body.W-2*pad < 699.5 {
-					t.Fatalf("wide writing measure did not reach cap: %v", body.W-2*pad)
+				if width == 1800 && measure < 699.5 {
+					t.Fatalf("wide writing measure did not reach cap: %v", measure)
 				}
 				if dir := os.Getenv("WORKSPACE_CAPTURE_DIR"); dir != "" {
 					capture(t, dir, fmt.Sprintf("writing-%d-dark-%v", width, dark), tt)
@@ -225,7 +254,7 @@ func TestWorkspaceEditorFloorAfterResizeAndDrag(t *testing.T) {
 	tt.SetSize(1024, 600)
 	tt.SetPreferences(ui.Preferences{TextScale: 2})
 	body, ok := tt.Find("Note body")
-	if !ok || body.W-2*app.contentPadding() < 310 {
+	if !ok || body.W < 310 {
 		t.Fatalf("text measure after resize: body=%+v padding=%v", body, app.contentPadding())
 	}
 	click(t, tt, "Note actions")

@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // The rules of the state, motion and feedback groups that need more than one
@@ -113,6 +114,56 @@ func ruleThemeParity(res *uiRuleResult, tokens uiTokens) {
 // layout/scrollbar: a scroll area paints a bar only when its content is
 // larger than its box. The probe hovers each scroll container; the static
 // trees add any bar that is already painted.
+// scroll/paged-no-button: the paged note list never shows a Load more button
+// or a loading row. The live probe below checks the append itself; this rule
+// keeps the static paged state honest in every sweep, including --fast.
+func rulePagedNoButton(res *uiRuleResult, trees []uiTree) {
+	for _, t := range trees {
+		idx := uiIndex(t.Nodes)
+		for _, n := range t.Nodes {
+			if !uiShown(n) {
+				continue
+			}
+			if !uiAncestorKey(t, idx, n, "note-list") && n.Key != "note-list" {
+				continue
+			}
+			text := strings.ToLower(n.Text + " " + n.Label)
+			if strings.Contains(text, "load more") || strings.Contains(text, "loading") {
+				uiAdd(res, t, "scroll/paged-no-button", uiName(n),
+					fmt.Sprintf("%q in the note list", strings.TrimSpace(n.Text+" "+n.Label)),
+					"no button or loading row")
+			}
+		}
+	}
+}
+
+// scroll/paged-live: the live append probe preloads about two screens early,
+// shows no button or loading row, keeps the top row anchored and never shrinks
+// the scroll extent.
+func rulePagedLive(res *uiRuleResult, probes []uiProbe) {
+	for _, p := range probes {
+		if p.Scroll == nil {
+			continue
+		}
+		if !p.Scroll.Early {
+			uiAdd(res, uiProbeTree(p), "scroll/paged-live", "note-list",
+				"preload starts later than two screens", "about two screens before the end")
+		}
+		if !p.Scroll.NoButton {
+			uiAdd(res, uiProbeTree(p), "scroll/paged-live", "note-list",
+				"a Load more button or loading row appeared", "no button or loading row")
+		}
+		if !p.Scroll.Anchor {
+			uiAdd(res, uiProbeTree(p), "scroll/paged-live", "note-list",
+				"the top row moved when the page appended", "the top row stays anchored")
+		}
+		if !p.Scroll.Extent {
+			uiAdd(res, uiProbeTree(p), "scroll/paged-live", "note-list",
+				"the scroll extent shrank or did not grow on append", "the extent only grows")
+		}
+	}
+}
+
 func ruleScrollbar(res *uiRuleResult, trees []uiTree, probes []uiProbe) {
 	for _, p := range probes {
 		for _, b := range p.Bars {
@@ -697,6 +748,7 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 	ruleShadowClip(res, trees)
 	ruleHoverScale(res, tokens)
 	ruleChosenFlat(res, trees, tokens)
+	rulePagedNoButton(res, trees)
 	ruleScrollbar(res, trees, probes)
 	if len(probes) == 0 {
 		for _, r := range []string{
@@ -705,6 +757,7 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 			"state/dialog-modal", "state/dialog-stack", "state/confirm-destructive",
 			"state/confirm-outside", "state/menu-item", "state/menu-anchor",
 			"state/menu-dialog", "state/busy-fighters", "target/hit-area",
+			"scroll/paged-live",
 		} {
 			uiUnmeasured(res, r, "needs the live pass: run bash shell/uicheck.sh without --fast")
 		}
@@ -727,4 +780,5 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 	ruleMenuAnchor(res, probes)
 	ruleMenuDialog(res, probes)
 	ruleHitArea(res, probes)
+	rulePagedLive(res, probes)
 }
