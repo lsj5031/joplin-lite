@@ -145,8 +145,8 @@ r("Workspace UI", "Tag filter", "As a user I scope the list to a tag.",
   "Selecting a tag lists only tagged notes and titles the list 'Tag: <name>'.", "ui")
 r("Workspace UI", "Tag counts", "As a user I see tag note counts when they are trustworthy.",
   "Counts match the loaded full library; they are hidden on a paginated partial load.", "ui")
-r("Workspace UI", "Load more", "As a user I can page past the first 50 notes.",
-  "Load more appends the next keyset page with no duplicate rows and hides at the end.", "ui")
+r("Workspace UI", "Infinite scroll", "As a user I can page past the first 50 notes by scrolling.",
+  "Scrolling near the end appends the next keyset page with no duplicate rows; a short first page fills the viewport and the end shows no button.", "ui")
 r("Workspace UI", "Keyboard navigation", "As a user I move through the list without the mouse.",
   "Up/Down/Home/End move focus (not selection), clamped at the ends; Tab leaves the list; Enter opens the focused note.", "ui")
 r("Workspace UI", "Selection fetch", "As a user opening a note loads its full body.",

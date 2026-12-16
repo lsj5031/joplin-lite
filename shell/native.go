@@ -39,6 +39,9 @@ const (
 	// keeps the list's memory flat as the vault grows; Phase 0 loaded 500
 	// rows at once to compare shells on the same snapshot.
 	nativePageSize = 100
+	// nativeLoadMoreNear is how many rows before the end of the loaded list
+	// trigger the next page while the user scrolls toward it.
+	nativeLoadMoreNear = 10
 	// nativeNotebookLimit is effectively "all notebooks": there are usually
 	// far fewer than this.
 	nativeNotebookLimit = 500
@@ -135,7 +138,10 @@ type nativeApp struct {
 	listScroll   ui.ScrollState
 	railScroll   ui.ScrollState
 	listMeasured bool
-	railMeasured bool
+	// listCheckPending requests one frame after a reload, so the list's
+	// overflow is known before a short first page is filled.
+	listCheckPending bool
+	railMeasured     bool
 	// settingsScroll and shortcutsScroll tell the modal scroll panes
 	// whether their content continues below the bottom edge.
 	settingsScroll    ui.ScrollState
@@ -321,8 +327,6 @@ type nativeApp struct {
 	loadedFrom        int
 	lastLoadedCount   int
 	loadedAt          time.Time
-	hasPendingScroll  bool
-	pendingScrollRow  int
 	inlineRenameFocus bool
 
 	// Spotlight-style command & quick-open palette state.
@@ -942,7 +946,7 @@ func (a *nativeApp) reloadNoteRows() bool {
 	a.hasMore, a.cursor = page.HasMore, page.NextCursor
 	a.loadedFrom = 0
 	a.lastLoadedCount = 0
-	a.hasPendingScroll = false
+	a.listCheckPending = a.hasMore && a.cursor != ""
 	if a.selectedNotebook == conflictsRail && a.query == "" {
 		a.conflictCount = len(a.notes)
 	}
@@ -977,35 +981,39 @@ func (a *nativeApp) pruneSelection() {
 	}
 }
 
-// loadMore appends the next keyset page, scrolls to the first newly loaded
-// note, selects it, and triggers entrance feedback for the new batch.
-func (a *nativeApp) loadMore(now time.Time) {
+// loadMore appends the next keyset page without moving the selection or the
+// scroll position, and triggers entrance feedback for the new batch. It
+// reports whether the page request succeeded, so a retry loop can stop on an
+// error instead of spinning.
+func (a *nativeApp) loadMore(now time.Time) bool {
 	if !a.hasMore || a.cursor == "" {
-		return
+		return false
 	}
 	start := time.Now()
 	page, err := a.svc.ListNoteSummaries(a.noteFilter(a.cursor))
 	if err != nil {
 		a.saveErr = err.Error()
-		return
+		return false
 	}
 	firstNew := len(a.notes)
-	a.notes = append(a.notes, page.Notes...)
-	a.hasMore, a.cursor = page.HasMore, page.NextCursor
 	if len(page.Notes) > 0 {
+		a.notes = append(a.notes, page.Notes...)
 		a.loadedFrom = firstNew
 		a.lastLoadedCount = len(page.Notes)
 		a.loadedAt = now
-		a.selectedNote = firstNew
-		a.selection.Clear()
-		a.pendingScrollRow = firstNew
-		a.hasPendingScroll = true
-		a.loadNote()
+	}
+	// An empty page or a missing cursor is the end, even if the server still
+	// claims another page: paging must not loop on it.
+	if len(page.Notes) == 0 || !page.HasMore || page.NextCursor == "" {
+		a.hasMore, a.cursor = false, ""
+	} else {
+		a.hasMore, a.cursor = true, page.NextCursor
 	}
 	a.metrics.observeAttrs(spanLoadMore, start,
 		slog.Int("loaded", len(page.Notes)),
 		slog.Int("total_rows", len(a.notes)),
 	)
+	return true
 }
 
 // loadNote flushes pending edits before switching, then loads the selected

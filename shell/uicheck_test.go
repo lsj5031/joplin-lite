@@ -237,6 +237,19 @@ var uiStates = []uiState{
 		app.reloadNotes()
 		tt.Frame()
 	}},
+	{name: "note-list-paged", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, _ := seedCaptures(t, svc)
+		// More notes than one keyset page: the list shows its first page
+		// and loads the next one by scrolling, with no Load more button.
+		for i := 0; i < 100; i++ {
+			addTestNote(t, svc, work.ID, fmt.Sprintf("Paged note %03d", i), "Body.\n")
+		}
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		tt.Frame()
+	}},
 	{name: "editor-code-image-table", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
 		work, _, long := seedCaptures(t, svc)
 		app.reloadNotebooks()

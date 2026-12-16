@@ -2869,7 +2869,110 @@ func TestNativeContextMenusInlineRenameAndPalette(t *testing.T) {
 	_ = beta
 }
 
-func TestNativeLoadMoreScrollsToNewlyLoadedNotes(t *testing.T) {
+// TestNativeInfiniteScrollLoadsNextPage checks the note list in both layouts:
+// scrolling near the end appends the next keyset page without a Load more
+// button, keeps the selected note and the scroll anchor, and leaves no button
+// or busy text at the end of the list.
+func TestNativeInfiniteScrollLoadsNextPage(t *testing.T) {
+	_, db := openNativeTestApp(t)
+	svc := service.New(db)
+	nb := &models.Folder{Title: "Journal"}
+	if err := svc.CreateNotebook(nb); err != nil {
+		t.Fatalf("CreateNotebook: %v", err)
+	}
+	for i := 0; i < 105; i++ {
+		addTestNote(t, svc, nb.ID, fmt.Sprintf("Entry %03d", i), "body")
+	}
+
+	for _, tc := range []struct {
+		name string
+		w, h int
+	}{{"wide", 1280, 800}, {"narrow", 900, 600}} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := newNativeApp(db)
+			tt := ui.NewTester(app.view, tc.w, tc.h)
+			tt.Frame()
+
+			if !app.hasMore || len(app.notes) != 100 {
+				t.Fatalf("expected initial page of 100 notes with hasMore=true, got len=%d hasMore=%v", len(app.notes), app.hasMore)
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Load more notes"); ok || tt.HasText("Load more") {
+				t.Fatalf("the paged list still shows a Load more button, texts=%v", tt.Texts())
+			}
+
+			// Choose a note near the top, then move near the end of the first
+			// page without a user scroll, so the append can be compared with
+			// the place the list held before it.
+			app.selectedNote = 10
+			app.loadNote()
+			app.list.ScrollTo(88, ui.Start)
+			tt.Frame()
+			selected := app.selectedID
+			if app.note == nil || app.note.ID != selected {
+				t.Fatalf("selected note did not load: %q, note=%v", selected, app.note)
+			}
+			firstBefore, lastBefore := app.list.Visible()
+			if lastBefore < 89 || firstBefore == 0 {
+				t.Fatalf("expected the list near the end before scrolling, visible=[%d, %d]", firstBefore, lastBefore)
+			}
+			yBefore := app.listScroll.Y
+
+			// A one-DIP user scroll while near the end triggers EndReached.
+			// Point at a row in the middle of the visible window, not one
+			// clipped at the edge. Scroll up: a wide list clamped at its end
+			// cannot move further down, while a short one still can.
+			probeRow := firstBefore + max(0, (lastBefore-firstBefore)/2)
+			rowTitle := noteRowTitle(app.notes[probeRow])
+			rowBox, ok := tt.Find(rowTitle)
+			if !ok {
+				t.Fatalf("visible row %q not in view", rowTitle)
+			}
+			tt.Scroll(rowBox.X+rowBox.W/2, rowBox.Y+rowBox.H/2, 0, -1)
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			tt.Frame()
+
+			if len(app.notes) != 105 || app.hasMore || app.cursor != "" {
+				t.Fatalf("expected 105 notes and the end of the list, got len=%d hasMore=%v cursor=%q", len(app.notes), app.hasMore, app.cursor)
+			}
+			if app.selectedNote != 10 || app.selectedID != selected || app.note == nil || app.note.ID != selected {
+				t.Fatalf("infinite scroll moved the selection: selectedNote=%d selectedID=%q note=%v, want row 10 %q", app.selectedNote, app.selectedID, app.note, selected)
+			}
+			firstAfter, _ := app.list.Visible()
+			if firstAfter != firstBefore {
+				t.Fatalf("infinite scroll moved the scroll anchor: first visible row %d -> %d", firstBefore, firstAfter)
+			}
+			if d := app.listScroll.Y - yBefore; d < -2 || d > 2 {
+				t.Fatalf("infinite scroll jumped the scroll position: %v -> %v", yBefore, app.listScroll.Y)
+			}
+			seen := map[string]bool{}
+			for _, n := range app.notes {
+				if seen[n.ID] {
+					t.Fatalf("note %s appeared twice after appending the next page", n.Title)
+				}
+				seen[n.ID] = true
+			}
+			if app.loadedFrom != 100 || app.lastLoadedCount != 5 {
+				t.Fatalf("expected loadedFrom=100 lastLoadedCount=5, got %d, %d", app.loadedFrom, app.lastLoadedCount)
+			}
+			for _, forbidden := range []string{"Load more", "Loading"} {
+				if tt.HasText(forbidden) {
+					t.Fatalf("the end of the list shows %q, texts=%v", forbidden, tt.Texts())
+				}
+			}
+			tt.Advance(time.Second)
+			tt.Frame()
+			if len(app.notes) != 105 || app.hasMore {
+				t.Fatalf("frames at the end changed the list: len=%d hasMore=%v", len(app.notes), app.hasMore)
+			}
+		})
+	}
+}
+
+// TestNativeInfiniteScrollFillsShortFirstPage checks that a first page that
+// does not fill the viewport loads the next page without a scroll, and that
+// the list settles at its end with no button or busy text.
+func TestNativeInfiniteScrollFillsShortFirstPage(t *testing.T) {
 	_, db := openNativeTestApp(t)
 	svc := service.New(db)
 	nb := &models.Folder{Title: "Journal"}
@@ -2881,31 +2984,49 @@ func TestNativeLoadMoreScrollsToNewlyLoadedNotes(t *testing.T) {
 	}
 
 	app := newNativeApp(db)
+	tt := ui.NewTester(app.view, 1280, 9000)
+	tt.Frame()
+	if len(app.notes) != 105 || app.hasMore {
+		t.Fatalf("expected the short first page to fill from the next page, got len=%d hasMore=%v cursor=%q", len(app.notes), app.hasMore, app.cursor)
+	}
+	if app.listScroll.MaxY > 0 {
+		t.Fatalf("expected the tall list to fit its rows, got MaxY=%v", app.listScroll.MaxY)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Load more notes"); ok || tt.HasText("Load more") {
+		t.Fatalf("the filled list shows a Load more button, texts=%v", tt.Texts())
+	}
+}
+
+// TestNativeLoadMoreFeedbackKeepsRowEntrance covers the new rows' entrance
+// and flash: appending a page still marks the newly loaded rows for feedback
+// without changing the selected note.
+func TestNativeLoadMoreFeedbackKeepsRowEntrance(t *testing.T) {
+	_, db := openNativeTestApp(t)
+	svc := service.New(db)
+	nb := &models.Folder{Title: "Journal"}
+	if err := svc.CreateNotebook(nb); err != nil {
+		t.Fatalf("CreateNotebook: %v", err)
+	}
+	for i := 0; i < 105; i++ {
+		addTestNote(t, svc, nb.ID, fmt.Sprintf("Entry %03d", i), "body")
+	}
+	app := newNativeApp(db)
 	tt := ui.NewTester(app.view, 1280, 800)
 	tt.Frame()
-
-	if !app.hasMore || len(app.notes) != 100 {
-		t.Fatalf("expected initial page of 100 notes with hasMore=true, got len=%d hasMore=%v", len(app.notes), app.hasMore)
+	now := tt.Now()
+	if !app.loadMore(now) {
+		t.Fatal("loadMore failed")
 	}
-
-	click(t, tt, "Load more")
+	if app.loadedFrom != 100 || app.lastLoadedCount != 5 || !app.loadedAt.Equal(now) {
+		t.Fatalf("feedback state = from %d count %d at %v, want 100, 5, %v", app.loadedFrom, app.lastLoadedCount, app.loadedAt, now)
+	}
+	if app.selectedNote != 0 {
+		t.Fatalf("loadMore changed selectedNote to %d, want 0", app.selectedNote)
+	}
+	// Scroll to the newly loaded rows and sample an unselected one during
+	// its entrance: the flash paints a violet tint over the rest row.
+	app.list.ScrollTo(101, ui.Start)
 	tt.Frame()
-
-	if len(app.notes) != 105 || app.hasMore {
-		t.Fatalf("expected 105 notes and hasMore=false after Load more, got len=%d hasMore=%v", len(app.notes), app.hasMore)
-	}
-	if app.selectedNote != 100 || app.loadedFrom != 100 || app.lastLoadedCount != 5 {
-		t.Fatalf("expected selectedNote=100 loadedFrom=100 lastLoadedCount=5, got selected=%d loadedFrom=%d count=%d", app.selectedNote, app.loadedFrom, app.lastLoadedCount)
-	}
-	first, last := app.list.Visible()
-	if first > 100 || last <= 100 {
-		t.Fatalf("expected newly loaded note at index 100 to be scrolled into view, got visible=[%d, %d)", first, last)
-	}
-	if !tt.HasText("+5 loaded · all 105 shown") {
-		t.Fatalf("expected load more feedback badge, texts=%v", tt.Texts())
-	}
-	// Sample the blank interior of a newly loaded, unselected row. The
-	// footer and selected row animate separately and cannot prove it flashed.
 	tt.Advance(120 * time.Millisecond)
 	item, ok := tt.AccessByRole(ui.RoleListItem, noteRowTitle(app.notes[101]))
 	if !ok {

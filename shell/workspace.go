@@ -1675,11 +1675,27 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 			return drag
 		}
 	}
-	var postListAction func()
-	if a.hasPendingScroll {
-		a.list.ScrollTo(a.pendingScrollRow, ui.Start)
-		a.hasPendingScroll = false
+	// Infinite scroll: load the next page when the user scrolls near the end,
+	// and keep filling when the loaded rows do not fill the viewport yet.
+	// The reload frame only asks for the following frame: the list's overflow
+	// is known after layout, not while the view is built.
+	if a.hasMore && a.cursor != "" {
+		a.list.NearEnd = nativeLoadMoreNear
+		a.list.EndReached = func(int) {
+			a.loadMore(c.Now())
+		}
+		if a.listCheckPending {
+			a.listCheckPending = false
+			c.Invalidate()
+		} else if a.listScroll.MaxY <= 0 {
+			if a.loadMore(c.Now()) && a.hasMore && a.cursor != "" {
+				c.Invalidate()
+			}
+		}
+	} else {
+		a.list.EndReached = nil
 	}
+	var postListAction func()
 	// The list chooses rows with the theme's accent, so it is built under the
 	// row theme: a violet tint, not a solid fill (DESIGN.md's chosen row).
 	list := underTheme(c, listTheme, func() ui.Element {
@@ -1707,30 +1723,6 @@ func (a *nativeApp) noteRows(c *ui.Context, t *ui.Theme) {
 			a.focusBody = false
 		}
 	}
-	if a.hasMore || a.lastLoadedCount > 0 {
-		bar := ui.Row(c).Padding(space2, noteListInset).Gap(space2).AlignItems(ui.Center).Shrink(0)
-		if a.lastLoadedCount > 0 {
-			pulse := 1 - loadProgress(c, a.loadedAt, 550*time.Millisecond)
-			bar.Background(violet.Alpha(0.10 * pulse)).Radius(radiusControl)
-		}
-		bar.Children(func() {
-			if a.hasMore {
-				more := actionButton(c, "Load more").Label("Load more notes").Padding(space1, space3)
-				if more.Clicked() {
-					a.loadMore(c.Now())
-				}
-			}
-			if a.lastLoadedCount > 0 {
-				msg := fmt.Sprintf("+%d loaded", a.lastLoadedCount)
-				if !a.hasMore {
-					msg = fmt.Sprintf("+%d loaded · all %d shown", a.lastLoadedCount, len(a.notes))
-				}
-				badge := ui.Text(c, msg).Font(fontMono).FontFeatures("tnum").FontSize(sizeMonoSm).TextColor(inkSoft)
-				appear := loadProgress(c, a.loadedAt, 220*time.Millisecond)
-				badge.Opacity(0.2+0.8*appear).Translate(0, (1-appear)*4)
-			}
-		})
-	}
 }
 
 // updatedSort reports whether the list order groups the notes of one day: only
@@ -1740,7 +1732,7 @@ func (a *nativeApp) updatedSort() bool {
 }
 
 // Virtual rows can be built long after a page arrives. Use the load time for
-// every row and the footer so scrolling back never replays their entrance.
+// every row so scrolling back never replays its entrance.
 func loadProgress(c *ui.Context, start time.Time, duration time.Duration) float32 {
 	elapsed := c.Now().Sub(start)
 	if elapsed >= duration || c.Preferences().ReduceMotion {
