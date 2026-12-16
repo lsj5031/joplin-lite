@@ -4,13 +4,13 @@
 
 Joplin Lite is a small desktop app for your Joplin notes. It shows your notebooks, notes, tags and attachments in one window, and it keeps them in sync with the sync target you already use: a WebDAV or Nextcloud folder, Dropbox, S3, a Joplin Server, or a folder on this computer.
 
-**[Download v0.9.0](https://github.com/lsj5031/joplin-lite/releases/latest)** — Windows (portable) and macOS (Apple silicon).
+**[Download v0.9.0](https://github.com/lsj5031/joplin-lite/releases/latest)** for Windows (portable) and macOS (Apple silicon).
 
-**[Homepage](https://lsj5031.github.io/joplin-lite/)** — screenshots, the first-run steps and the honest list of what the app does not do.
+**[Homepage](https://lsj5031.github.io/joplin-lite/)** has screenshots, the first-run steps and the honest list of what the app does not do.
 
-[![The Joplin Lite window with the Write and save note open](site/img/demo-poster.webp)](site/demo.mp4)
+[![The Joplin Lite window with the Sunday plans note open](site/img/demo-poster.webp)](site/demo.mp4)
 
-*Fifty-nine seconds: open a note, write a new one, search for a note, open the settings from the command palette, and return to the list. No sound.*
+*Fifty-nine seconds: browse the sample notes, switch between editor and preview, search for a word, open note history and the settings, and return to the note. No sound.*
 
 ## What you need
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Joplin Lite — a small desktop app for your Joplin notes</title>
+<title>Joplin Lite: a small desktop app for your Joplin notes</title>
 <meta name="description" content="Joplin Lite is a small desktop app for your Joplin notes, written in Go, that syncs with the target you already use.">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -34,21 +34,24 @@
     <track kind="captions" src="promo.vtt" srclang="en" label="English">
     <p>This browser cannot play the promo film. <a href="promo.mp4">Download it instead</a>.</p>
   </video>
-  <figcaption>The 40-second promo film: write Markdown and preview the page, find a note with ⌘K, restore an earlier version from note history, choose sync with end-to-end encryption, and switch between light and dark. No sound.</figcaption>
+  <figcaption>The 40-second promo film: edit Markdown and preview the page, find a note with ⌘K, restore an earlier version from note history, choose sync with end-to-end encryption, and switch between light and dark. No sound.</figcaption>
 </figure>
 
 <figure>
-  <img src="img/workspace.webp" width="1600" height="943" decoding="async" alt="The Joplin Lite window: a notebooks and tags sidebar on the left, the All notes list of six sample notes in the middle, and the Welcome note open on the right.">
-  <figcaption>Three panes: notebooks and tags, the note list, and the note itself.</figcaption>
+  <div class="pair">
+    <img src="img/workspace.webp" width="1600" height="943" decoding="async" alt="Light theme: the Joplin Lite window with the notebook rail and All notes list on the left, and the Welcome note open on the right.">
+    <img src="img/workspace-dark.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Dark theme: the same Joplin Lite window with the notebook rail, All notes list and Welcome note.">
+  </div>
+  <figcaption>Three panes in light and dark: notebooks and tags, the note list, and the note itself.</figcaption>
 </figure>
 
 <figure class="demo">
-  <video controls muted playsinline preload="none" poster="img/demo-poster.webp" width="1280" height="800" aria-label="Screen recording of Joplin Lite in use: a note opened and written in, a preview, a search, the settings in light and dark, and back to the written note. 59 seconds, no sound.">
+  <video controls muted playsinline preload="none" poster="img/demo-poster.webp" width="1280" height="800" aria-label="Screen recording of Joplin Lite in use: sample notes browsed, a note opened, the editor and preview toggled, a search with highlight, an earlier version in note history, the settings pages, and back to the note. 59 seconds, no sound.">
     <source src="demo.mp4" type="video/mp4">
     <source src="demo.webm" type="video/webm">
     <p>This browser cannot play the clip. <a href="demo.mp4">Download it instead</a>.</p>
   </video>
-  <figcaption>A 59-second screen recording of the app in use: one note opened and written in, a search, the settings, and back to the list. No sound.</figcaption>
+  <figcaption>A 59-second screen recording of the app in use: browse the sample notes, switch between editor and preview, search for a word, open note history and the settings, then return to the note. No sound.</figcaption>
 </figure>
 
 <section id="start">
@@ -68,8 +71,11 @@
 </section>
 
 <figure>
-  <img src="img/getting-started.webp" width="1600" height="943" loading="lazy" decoding="async" alt="The Getting started notebook selected in the sidebar, with its six notes — Sync and safety, Organise, Find things, Attachments, Write and save and Welcome — in the note list.">
-  <figcaption>The Getting started notebook: six notes that teach the app's own shortcuts.</figcaption>
+  <div class="pair">
+    <img src="img/getting-started.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Light theme: the Getting started notebook selected in the rail, with its six notes, Welcome, Write and save, Find things, Organise, Attachments and Sync and safety, in the note list.">
+    <img src="img/getting-started-dark.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Dark theme: the Getting started notebook selected in the rail and its six notes in the note list.">
+  </div>
+  <figcaption>The Getting started notebook in light and dark: six notes that teach the app's own shortcuts.</figcaption>
 </figure>
 
 <section id="does">
@@ -101,9 +107,45 @@
 </section>
 
 <figure>
-  <img src="img/note-history.webp" width="1600" height="943" loading="lazy" decoding="async" alt="The Note history dialog over the workspace, listing earlier versions of the note on the left and showing the chosen version read-only on the right, with a Restore this version button.">
-  <figcaption>Note history keeps earlier versions on this device, and any one can be restored.</figcaption>
+  <div class="pair">
+    <img src="img/note-history.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Light theme: the Note history dialog over the workspace, listing earlier versions of the note on the left and showing the chosen version read-only on the right, with a Restore this version button.">
+    <img src="img/note-history-dark.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Dark theme: the Note history dialog with an earlier version selected and a Restore this version button.">
+  </div>
+  <figcaption>Note history in light and dark keeps earlier versions on this device, and any one can be restored.</figcaption>
 </figure>
+
+<section id="screens">
+  <h2>Editor, search, command palette and settings</h2>
+  <p>The same screens in light and dark. Every image is a real capture of the app.</p>
+  <figure class="shot">
+    <div class="pair">
+      <img src="img/editor.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Light theme: the Sunday plans note open in the Markdown editor, with the notebook rail and note list on the left.">
+      <img src="img/editor-dark.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Dark theme: the Sunday plans note open in the Markdown editor, with the rail and list on the left.">
+    </div>
+    <figcaption>The editor in light and dark. Press ⌘E to switch to the preview.</figcaption>
+  </figure>
+  <figure class="shot">
+    <div class="pair">
+      <img src="img/search.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Light theme: a search for sync with the matched word highlighted in the note list and matching text in each snippet.">
+      <img src="img/search-dark.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Dark theme: a search for sync with the matched word highlighted in the note list.">
+    </div>
+    <figcaption>Search in light and dark: matched words are highlighted and results sit at the top of the list.</figcaption>
+  </figure>
+  <figure class="shot">
+    <div class="pair">
+      <img src="img/command-palette.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Light theme: the command palette open over the workspace with the query settings and matching rows.">
+      <img src="img/command-palette-dark.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Dark theme: the command palette open over the workspace with the query settings and matching rows.">
+    </div>
+    <figcaption>The command palette in light and dark. Press ⌘P and type to find a command or a note.</figcaption>
+  </figure>
+  <figure class="shot">
+    <div class="pair">
+      <img src="img/settings.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Light theme: the Settings window on the General page, showing Appearance, the Joplin Lite 0.9.0 app version, and one line for sync and encryption state.">
+      <img src="img/settings-dark.webp" width="1600" height="943" loading="lazy" decoding="async" alt="Dark theme: the Settings window on the General page, showing Appearance, the Joplin Lite 0.9.0 app version, and one line for sync and encryption state.">
+    </div>
+    <figcaption>Settings in light and dark, with General, Sync, Security and Clipper in one sidebar.</figcaption>
+  </figure>
+</section>
 
 <section id="shortcuts">
   <h2>Keyboard shortcuts</h2>
@@ -136,9 +178,9 @@
 </section>
 
 <script>
-// Both buttons point at releases/latest, so the small labels ask GitHub which
-// release that is now. If the request fails, the page keeps the version it was
-// written with. The ask waits for the load event, so it does not compete with
+// The download links point at the v0.9.0 assets. The small labels ask GitHub
+// which release is latest now. If the request fails, the page keeps the version
+// it was written with. The ask waits for the load event, so it does not compete with
 // the images on a slow connection, and the label has a reserved width, so the
 // answer does not move the page.
 (function () {

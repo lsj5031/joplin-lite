@@ -32,15 +32,10 @@ const STAGE_LINE: &str = "#364130";
 const STAGE_LINE_STRONG: &str = "#67765C";
 const STAGE_ACCENT: &str = "#C1D2AD";
 
-const APP_WINDOW: &str = "#DEE6D8";
 const APP_PAPER: &str = "#F9FAF5";
 const APP_SUNKEN: &str = "#E9EEE3";
-const APP_CARD: &str = "#FCFCF8";
 const APP_INK: &str = "#344238";
-const APP_SOFT: &str = "#566450";
-const APP_HAIRLINE: &str = "#DCE3D6";
 const APP_ROUTE: &str = "#566C4A";
-const APP_MOSS: &str = "#276B43";
 
 // ---- Typography ----
 const SANS: &str = "Overpass";
@@ -222,22 +217,6 @@ fn screenshot_card<'a>(
     )
 }
 
-fn app_chip<'a>(
-    x: f32,
-    y: f32,
-    label: &'a str,
-    active: bool,
-) -> Svgr<'a> {
-    let fill = if active { "#D5DDD0" } else { APP_SUNKEN };
-    let ink = if active { APP_INK } else { APP_SOFT };
-    fframes::svgr!(
-        <g>
-            <rect x={x} y={y} width="174" height="40" rx="6" fill={fill} />
-            <text x={x + 14.0} y={y + 27.0} font-family={SANS} font-weight="500" font-size="24" fill={ink}>{label}</text>
-        </g>
-    )
-}
-
 // ---------------------------------------------------------------------------
 // 1. Opening — name and one line.
 // ---------------------------------------------------------------------------
@@ -291,24 +270,74 @@ impl Scene for Opening<'_> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// 2. Writing — type Markdown, then press ⌘E to preview the finished page.
-// ---------------------------------------------------------------------------
-const SOURCE_LINES: [&str; 8] = [
-    "## Along the waterfront",
-    "",
-    "Take the long way home.",
-    "",
-    "- Bring the field notebook",
-    "- Stop for coffee",
-    "",
-    "> Make room for the things you notice.",
-];
+/// Two real captures crossfading inside one card, so shadow, border and zoom
+/// stay still while the app view switches. A paper fill under both images
+/// keeps the card opaque while the crossfade runs.
+#[allow(clippy::too_many_arguments)]
+fn screenshot_card_two<'a>(
+    href_a: Arc<PreloadedImageData>,
+    href_b: Arc<PreloadedImageData>,
+    id: &'a str,
+    zoom: f32,
+    focus_x: f32,
+    focus_y: f32,
+    a_opacity: f32,
+    b_opacity: f32,
+    children: Vec<Svgr<'a>>,
+) -> Svgr<'a> {
+    let cx = APP_X + APP_W * focus_x;
+    let cy = APP_Y + APP_H * focus_y;
+    let tx = cx * (1.0 - zoom);
+    let ty = cy * (1.0 - zoom);
+    let clip_id = format!("clip-{id}");
+    let shadow_id = format!("shadow-{id}");
+    fframes::svgr!(
+        <g>
+            <defs>
+                <clipPath id={clip_id.clone()}>
+                    <rect x={APP_X} y={APP_Y} width={APP_W} height={APP_H} rx={APP_R} />
+                </clipPath>
+                <filter id={shadow_id.clone()} x="-20%" y="-20%" width="140%" height="150%">
+                    <feGaussianBlur stdDeviation="24" />
+                </filter>
+            </defs>
+            <rect x={APP_X + 4.0} y={APP_Y + 22.0} width={APP_W - 8.0} height={APP_H} rx="24" fill="#050A07" opacity="0.55" filter={format!("url(#{shadow_id})")} />
+            <g clip-path={format!("url(#{clip_id})")}>
+                <g transform={format!("translate({tx} {ty}) scale({zoom})")}>
+                    <rect x={APP_X} y={APP_Y} width={APP_W} height={APP_H} fill={APP_PAPER} />
+                    <image href={href_a} x={APP_X} y={APP_Y} width={APP_W} height={APP_H} preserveAspectRatio="none" opacity={a_opacity} />
+                    <image href={href_b} x={APP_X} y={APP_Y} width={APP_W} height={APP_H} preserveAspectRatio="none" opacity={b_opacity} />
+                    {children}
+                </g>
+            </g>
+            <rect x={APP_X} y={APP_Y} width={APP_W} height={APP_H} rx={APP_R} fill="none" stroke={STAGE_LINE_STRONG} stroke-width="1.5" opacity="0.8" />
+        </g>
+    )
+}
 
+/// Map a point in the 1600x943 capture into the 1008x594 screenshot card.
+fn shot_x(x: f32) -> f32 {
+    APP_X + x * APP_W / 1600.0
+}
+fn shot_y(y: f32) -> f32 {
+    APP_Y + y * APP_H / 943.0
+}
+fn shot_w(w: f32) -> f32 {
+    w * APP_W / 1600.0
+}
+fn shot_h(h: f32) -> f32 {
+    h * APP_H / 943.0
+}
+
+// ---------------------------------------------------------------------------
+// 2. Writing — real editor and preview captures; ⌘E switches the view.
+// ---------------------------------------------------------------------------
 #[derive(Debug)]
-struct Writing;
+struct Writing<'a> {
+    media: &'a PromoMedia,
+}
 
-impl Scene for Writing {
+impl Scene for Writing<'_> {
     fn duration(&self) -> Duration<'_> {
         Duration::Seconds(WRITE_LEN)
     }
@@ -322,7 +351,6 @@ impl Scene for Writing {
     }
 
     fn render_frame<'a>(&'a self, mut frame: Frame, ctx: &FFramesContext<'a, '_>) -> Svgr<'a> {
-        let local = frame.seconds();
         let len = WRITE_LEN + OVERLAP;
         let alpha = scene_alpha(&frame, len, false, false);
 
@@ -331,169 +359,38 @@ impl Scene for Writing {
         let sub = ["Notes save as you type.", "Press ⌘E to preview the page."];
         let sub_size = fit_lines(&mut frame, ctx, &sub, 32, TEXT_W, 400);
 
-        // Typing schedule, in scene-local seconds.
-        let type_start = 0.9;
-        let type_dur = 3.7;
-        let key_t = type_start + type_dur + 0.45;
+        // The editor is already on screen; ⌘E switches to the preview.
+        let key_t = 3.15;
         let preview_t = key_t + 0.14;
-        // Source fades out first, then the typeset page fades in, so the two
-        // text blocks are never visible on top of each other.
         let pv_out = val(&frame, preview_t, 0.0, 1.0, &SWITCH);
-        let pv = val(&frame, preview_t + 0.2, 0.0, 1.0, &FADE);
-        let cap_in = val(&frame, 0.1, 0.0, 1.0, &ENTER);
         let press = val(&frame, key_t, 0.0, 1.0, &SPRING) * (1.0 - val(&frame, key_t + 0.35, 0.0, 1.0, &FADE));
+        let z = 1.015 + 0.045 * val(&frame, 0.4, 0.0, 1.0, &DRIFT);
 
-        let total_chars: usize = SOURCE_LINES.iter().map(|l| l.chars().count()).sum::<usize>()
-            + SOURCE_LINES.len() - 1;
-        let p = ((local - type_start) / type_dur).clamp(0.0, 1.0);
-        let typed = (p * total_chars as f32).floor() as usize;
-
-        // Walk the source lines and find the caret line / column.
-        let mut remaining = typed;
-        let mut caret_line = 0usize;
-        let mut caret_col = 0usize;
-        for (i, line) in SOURCE_LINES.iter().enumerate() {
-            let n = line.chars().count();
-            if remaining <= n {
-                caret_line = i;
-                caret_col = remaining;
-                break;
-            }
-            remaining -= n;
-            if remaining == 0 {
-                caret_line = i;
-                caret_col = n;
-                break;
-            }
-            remaining -= 1;
-            caret_line = i + 1;
-            caret_col = 0;
-        }
-        if caret_line >= SOURCE_LINES.len() {
-            caret_line = SOURCE_LINES.len() - 1;
-            caret_col = SOURCE_LINES[caret_line].chars().count();
-        }
-
-        let line_x = APP_X + 38.0;
-        let first_baseline = APP_Y + 232.0;
-        let line_step = 43.0;
-        let body_size = 30usize;
-        let code_font = FontQuery { family: SANS, size: body_size, weight: 400, ..Default::default() };
-
-        // Editor lines up to the caret line.
-        let mut editor_lines: Vec<Svgr<'a>> = Vec::new();
-        for (i, line) in SOURCE_LINES.iter().enumerate() {
-            if i > caret_line {
-                break;
-            }
-            let n = line.chars().count();
-            let visible = if i < caret_line { n } else { caret_col.min(n) };
-            let y = first_baseline + i as f32 * line_step;
-
-            let marker_chars = if line.starts_with("## ") {
-                2
-            } else if line.starts_with("- ") || line.starts_with("> ") {
-                1
-            } else {
-                0
-            };
-            let marker_visible = visible.min(marker_chars);
-            let marker: String = line.chars().take(marker_visible).collect();
-            let rest: String = line.chars().skip(marker_chars).take(visible.saturating_sub(marker_chars)).collect();
-            let line_svg = fframes::svgr!(
-                <text x={line_x} y={y} font-family={SANS} font-weight="400" font-size={body_size} fill={APP_INK}>
-                    <tspan fill={APP_MOSS}>{marker}</tspan>{rest}
-                </text>
-            );
-            editor_lines.push(line_svg);
-        }
-
-        // Caret position measured from the same visible prefix.
-        let caret_line_text = SOURCE_LINES.get(caret_line).copied().unwrap_or("");
-        let prefix: String = caret_line_text.chars().take(caret_col).collect();
-        // text_width borrows for the scene lifetime; the prefix is a short,
-        // bounded string (one per typing frame) so leaking it is harmless.
-        let prefix_static: &'a str = Box::leak(prefix.into_boxed_str());
-        let prefix_w = frame.text_width(ctx, code_font, prefix_static).unwrap_or(0) as f32;
-        let caret_x = line_x + prefix_w + 2.0;
-        let caret_y = first_baseline + caret_line as f32 * line_step;
-        let typing_now = local >= type_start && local <= type_start + type_dur;
-        let blink = if typing_now {
-            1.0
-        } else {
-            0.35 + 0.65 * ((local * 5.6).sin() * 0.5 + 0.5)
-        };
-        // Once the last character is typed, retire the caret so it never sits
-        // on the final punctuation before the preview switches in.
-        let caret = if local >= type_start + type_dur {
-            fframes::svgr!(<g />)
-        } else {
-            fframes::svgr!(
-                <rect x={caret_x} y={caret_y - 27.0} width="2.4" height="34" rx="1.2" fill={APP_ROUTE} opacity={blink} />
-            )
-        };
-
-        // Preview block (typeset).
-        let preview_x = APP_X + 38.0;
-        let preview_svg = fframes::svgr!(
-            <g opacity={pv}>
-                <text x={preview_x} y={APP_Y + 224.0} font-family={SANS} font-weight="600" font-size="42" letter-spacing="-0.5" fill={APP_INK}>"Along the waterfront"</text>
-                <text x={preview_x} y={APP_Y + 290.0} font-family={SANS} font-weight="400" font-size="30" fill={APP_INK}>"Take the long way home."</text>
-                <circle cx={preview_x + 7.0} cy={APP_Y + 341.0} r="4.5" fill={APP_INK} />
-                <text x={preview_x + 26.0} y={APP_Y + 352.0} font-family={SANS} font-weight="400" font-size="30" fill={APP_INK}>"Bring the field notebook"</text>
-                <circle cx={preview_x + 7.0} cy={APP_Y + 393.0} r="4.5" fill={APP_INK} />
-                <text x={preview_x + 26.0} y={APP_Y + 404.0} font-family={SANS} font-weight="400" font-size="30" fill={APP_INK}>"Stop for coffee"</text>
-                <rect x={preview_x} y={APP_Y + 444.0} width="4" height="54" rx="2" fill={APP_ROUTE} opacity="0.7" />
-                <text x={preview_x + 24.0} y={APP_Y + 478.0} font-family={SANS} font-weight="400" font-size="30" fill={APP_INK}>"Make room for the things you notice."</text>
-            </g>
+        let card = screenshot_card_two(
+            self.media.editor_png.href(),
+            self.media.preview_png.href(),
+            "write",
+            z,
+            0.42,
+            0.48,
+            1.0 - pv_out,
+            pv_out,
+            vec![],
         );
-        let editor_group = fframes::svgr!(
-            <g opacity={1.0 - pv_out}>
-                {editor_lines}
-                {caret}
-            </g>
-        );
-
-        // The note-app window, drawn from the app's light Field Notes tokens.
-        let wl_x = APP_X + 25.0;
-        let wl_y = APP_Y + 27.0;
-        let window_chrome = fframes::svgr!(
-            <g>
-                <rect x={APP_X} y={APP_Y} width={APP_W} height={APP_H} rx={APP_R} fill={APP_WINDOW} />
-                <circle cx={wl_x} cy={wl_y} r="6.5" fill="#FF5F57" />
-                <circle cx={wl_x + 21.0} cy={wl_y} r="6.5" fill="#FEBC2E" />
-                <circle cx={wl_x + 42.0} cy={wl_y} r="6.5" fill="#28C840" />
-                <rect x={APP_X + 12.0} y={APP_Y + 46.0} width={APP_W - 24.0} height={APP_H - 58.0} rx="12" fill={APP_CARD} stroke={APP_HAIRLINE} stroke-width="1.5" />
-                {app_chip(APP_X + 32.0, APP_Y + 64.0, "Getting started", false)}
-                <text x={APP_X + 228.0} y={APP_Y + 92.0} font-family={SANS} font-weight="500" font-size="24" fill={APP_SOFT}>"#"</text>
-                <text x={APP_X + 258.0} y={APP_Y + 92.0} font-family={MONO} font-weight="500" font-size="22" fill={APP_SOFT}>"13:16"</text>
-                <rect x={APP_X + 790.0} y={APP_Y + 64.0} width="128" height="40" rx="6" fill={if press > 0.2 { "#D5DDD0" } else { APP_SUNKEN }} />
-                <text x={APP_X + 854.0} y={APP_Y + 92.0} text-anchor="middle" font-family={SANS} font-weight="500" font-size="24" fill={if press > 0.2 { APP_INK } else { APP_SOFT }} opacity={1.0 - pv_out}>"Preview"</text>
-                <text x={APP_X + 854.0} y={APP_Y + 92.0} text-anchor="middle" font-family={SANS} font-weight="500" font-size="24" fill={if press > 0.2 { APP_INK } else { APP_SOFT }} opacity={pv}>"Edit"</text>
-                <rect x={APP_X + 930.0} y={APP_Y + 64.0} width="44" height="40" rx="6" fill={APP_SUNKEN} />
-                <text x={APP_X + 952.0} y={APP_Y + 92.0} text-anchor="middle" font-family={SANS} font-weight="600" font-size="24" fill={APP_SOFT}>"…"</text>
-                <text x={APP_X + 38.0} y={APP_Y + 164.0} font-family={SANS} font-weight="600" font-size="46" letter-spacing="-0.5" fill={APP_INK}>"Sunday plans"</text>
-                {editor_group}
-                {preview_svg}
-            </g>
-        );
-
-        let card = card_without_image(APP_X, APP_Y, APP_W, APP_H, APP_R, "write", window_chrome);
 
         let (kick, rule) = kicker_and_rule(&frame, "01 · WRITE", 0.12);
-        let (t1a, t1y) = rise(&frame, 0.22, 18.0, &ENTER);
+        let (ta, ty) = rise(&frame, 0.22, 18.0, &ENTER);
         let (t2a, t2y) = rise(&frame, 0.31, 18.0, &ENTER);
         let (sa, sy) = rise(&frame, 0.44, 14.0, &ENTER);
         let cap_alpha = val(&frame, 0.55, 0.0, 1.0, &ENTER);
-        let cap_press = val(&frame, key_t, 0.0, 1.0, &SPRING) * (1.0 - val(&frame, key_t + 0.4, 0.0, 1.0, &FADE));
-        let cap = keycap("⌘E", cap_alpha, cap_press);
+        let cap = keycap("⌘E", cap_alpha, press);
 
         fframes::svgr!(
             <g opacity={alpha}>
                 {card}
                 {kick}
                 {rule}
-                <g opacity={t1a * cap_in + (1.0 - cap_in) * t1a} transform={Transform::translate(0, t1y)}>
+                <g opacity={ta} transform={Transform::translate(0, ty)}>
                     <text x={MARGIN_X} y="510" font-family={SANS} font-weight="600" font-size={head_size} letter-spacing="-2.5" fill={APP_PAPER}>{h1[0]}</text>
                 </g>
                 <g opacity={t2a} transform={Transform::translate(0, t2y)}>
@@ -507,36 +404,6 @@ impl Scene for Writing {
             </g>
         )
     }
-}
-
-fn card_without_image<'a>(
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    r: f32,
-    id: &'a str,
-    content: Svgr<'a>,
-) -> Svgr<'a> {
-    let clip_id = format!("clip-{id}");
-    let shadow_id = format!("shadow-{id}");
-    fframes::svgr!(
-        <g>
-            <defs>
-                <clipPath id={clip_id.clone()}>
-                    <rect x={x} y={y} width={w} height={h} rx={r} />
-                </clipPath>
-                <filter id={shadow_id.clone()} x="-20%" y="-20%" width="140%" height="150%">
-                    <feGaussianBlur stdDeviation="24" />
-                </filter>
-            </defs>
-            <rect x={x + 4.0} y={y + 22.0} width={w - 8.0} height={h} rx="24" fill="#050A07" opacity="0.55" filter={format!("url(#{shadow_id})")} />
-            <g clip-path={format!("url(#{clip_id})")}>
-                {content}
-            </g>
-            <rect x={x} y={y} width={w} height={h} rx={r} fill="none" stroke={STAGE_LINE_STRONG} stroke-width="1.5" opacity="0.8" />
-        </g>
-    )
 }
 
 // ---------------------------------------------------------------------------
@@ -651,16 +518,16 @@ impl Scene for History<'_> {
         let z = 1.015 + 0.045 * val(&frame, 0.5, 0.0, 1.0, &DRIFT);
         let row_p = val(&frame, 1.05, 0.0, 1.0, &ENTER);
         let restore_p = val(&frame, 2.0, 0.0, 1.0, &ENTER);
-        // Outlines measured against the rendered history card: the selected
-        // version row and the Restore this version button, with padding.
-        let row_x = APP_X + 273.0;
-        let row_y = APP_Y + 192.0;
-        let row_w = 224.0;
-        let row_h = 61.0;
-        let btn_x = APP_X + 534.0 / 900.0 * APP_W;
-        let btn_y = APP_Y + 379.0 / 530.0 * APP_H;
-        let btn_w = 121.0 / 900.0 * APP_W;
-        let btn_h = 32.0 / 530.0 * APP_H;
+        // Outlines measured on the 1600x943 capture: the selected version row
+        // and the Restore this version button, with padding.
+        let row_x = shot_x(430.0);
+        let row_y = shot_y(305.0);
+        let row_w = shot_w(336.0);
+        let row_h = shot_h(91.0);
+        let btn_x = shot_x(949.0);
+        let btn_y = shot_y(681.0);
+        let btn_w = shot_w(204.0);
+        let btn_h = shot_h(49.0);
         let rings = fframes::svgr!(
             <g>
                 <rect x={row_x} y={row_y} width={row_w} height={row_h} rx="7" fill="none" stroke={APP_ROUTE} stroke-width="2.5" opacity={row_p * 0.85} />
@@ -757,23 +624,29 @@ impl Scene for Sync<'_> {
         let sub_size = fit_lines(&mut frame, ctx, &sub, 32, TEXT_W, 400);
 
         let z = 1.015 + 0.045 * val(&frame, 0.45, 0.0, 1.0, &DRIFT);
-        let ring_p = val(&frame, 1.1, 0.0, 1.0, &ENTER);
-        // Master password (E2EE) block: label, field and helper text, padded.
-        let ex = APP_X + 309.0;
-        let ey = APP_Y + 296.0;
-        let ew = 403.0;
-        let eh = 91.0;
-        let ring = fframes::svgr!(
-            <rect x={ex} y={ey} width={ew} height={eh} rx="8" fill="none" stroke={APP_ROUTE} stroke-width="2.5" opacity={ring_p * 0.85} />
+        let ring_p = val(&frame, 1.05, 0.0, 1.0, &ENTER);
+        let sec_t = 3.35;
+        let sec = val(&frame, sec_t, 0.0, 1.0, &SWITCH);
+        let sec_ring_p = val(&frame, sec_t + 0.35, 0.0, 1.0, &ENTER);
+        // Target picker popup on the Sync page, then the master password block
+        // on the Security page, both padded and in capture pixels.
+        let rings = fframes::svgr!(
+            <g>
+                <rect x={shot_x(932.0)} y={shot_y(307.0)} width={shot_w(310.0)} height={shot_h(374.0)} rx="10" fill="none" stroke={APP_ROUTE} stroke-width="2.5" opacity={ring_p * (1.0 - sec) * 0.85} />
+                <rect x={shot_x(631.0)} y={shot_y(325.0)} width={shot_w(613.0)} height={shot_h(128.0)} rx="8" fill="none" stroke={APP_ROUTE} stroke-width="2.5" opacity={sec_ring_p * 0.85} />
+            </g>
         );
 
-        let card = screenshot_card(
+        let card = screenshot_card_two(
             self.media.settings_sync_png.href(),
+            self.media.settings_security_png.href(),
             "sync",
             z,
             0.42,
             0.45,
-            vec![ring],
+            1.0 - sec,
+            sec,
+            vec![rings],
         );
 
         let (kick, rule) = kicker_and_rule(&frame, "04 · SYNC", 0.14);
@@ -843,7 +716,7 @@ impl Scene for Appearance<'_> {
 
         let headline = "Light or dark.";
         let head_size = fit_size(&mut frame, ctx, headline, 92, TEXT_W, 600);
-        let sub = ["Warm paper by day.", "Deep forest at night."];
+        let sub = ["Warm paper by day.", "Soft charcoal at night."];
         let sub_size = fit_lines(&mut frame, ctx, &sub, 32, TEXT_W, 400);
 
         let wipe_start = 0.95;
@@ -993,7 +866,7 @@ impl Scene for Closing {
 pub struct PromoVideo<'a> {
     media: &'a PromoMedia,
     opening: Opening<'a>,
-    writing: Writing,
+    writing: Writing<'a>,
     finding: Finding<'a>,
     history: History<'a>,
     sync: Sync<'a>,
@@ -1006,7 +879,7 @@ impl<'a> PromoVideo<'a> {
         Self {
             media,
             opening: Opening { media },
-            writing: Writing,
+            writing: Writing { media },
             finding: Finding { media },
             history: History { media },
             sync: Sync { media },

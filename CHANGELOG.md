@@ -2,19 +2,19 @@
 
 ## 0.9.0
 
-**A new look in both themes.** Rows are flat, the header and menus use glass pills, and the dark theme is a neutral charcoal that is easier on the eyes. The note list, editor and sidebar share one spacing scale, and the glass panes have a calm, even tone.
+**A calmer new look in light and dark.** Notebook rows and notes sit flat without boxes around them. The header and menus use soft, rounded controls. The dark theme is now a neutral charcoal that is easier on the eyes. The note list, editor and sidebar use the same spacing.
 
-**Settings has four clear pages.** General, Sync, Security and Clipper sit in a fixed sidebar. Each page shows only what it needs, so the sync form and its buttons stay on screen at every window size. The footer keeps only the status and the Save and Cancel buttons.
+**Settings is easier to use.** Settings now has four pages in one sidebar: General, Sync, Security and Clipper. Each page shows only what it needs. The sync form and its buttons fit on screen at every window size. Save and Cancel stay at the bottom.
 
-**Encryption state is clear.** The Security page says when encryption is off, when it is on, and when the master password comes from Joplin's keychain. The General page shows the app version and one line for the current sync and encryption state.
+**Encryption status is clear.** The Security page says when encryption is off, when it is on, and when the master password comes from Joplin's keychain. The General page shows the app version and one short line for the current sync and encryption state.
 
-**The note list loads as you scroll.** More notes appear two screens before the end. The Load more button is gone, and the list keeps its place while new rows arrive.
+**Long note lists load as you scroll.** More notes appear before you reach the end. The Load more button is gone. The list keeps its place while new notes arrive.
 
-**Search is easier to read.** Matched words are highlighted in the note list, results sit at the top of the list, and a snippet that ends in an ellipsis shows the full matched passage when you hover over it.
+**Search is easier to read.** Matched words are highlighted in the note list. Search results appear at the top of the list. When a result ends in "...", hover over it to read the full matched text.
 
-**Note history and first-run help.** Every save, move, delete and sync keeps the version it replaced, up to 50 per note. **Restore this version** writes an old version back, and the version it replaced is kept too. A new install shows the welcome card with three ways in and the Quick Tour for the sample notebook. Both stay on this computer; note history is not part of sync.
+**Note history and first-run help.** Every save, move, delete and sync keeps the version it replaced, up to 50 per note. **Restore this version** writes an old version back and keeps the version it replaced, so you can undo a restore. A new install shows a welcome card with three ways to start and a short Quick Tour for the sample notebook. Both stay on this computer; note history is not part of sync.
 
-**Smaller fixes.** Menus share one spacing and type scale, dialogs keep a single shadow and edge, the conflict status is a plain label, the note timestamp is plain metadata instead of a button, and keyboard focus rings stay visible on the Settings buttons and the command palette.
+**Smaller fixes.** Menus share one spacing and text size. Dialogs have one shadow and edge. The conflict status is plain text instead of a badge. The note time is plain text instead of a button. Keyboard focus rings stay visible on Settings buttons and in the command palette.
 
 ## 0.8.0
 

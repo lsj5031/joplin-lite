@@ -150,6 +150,13 @@ figcaption {
   color: var(--soft);
 }
 
+/* Light and dark captures of the same screen, side by side. */
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
 /* The demo clip: the poster stands in until a person presses play. */
 .demo video {
   display: block;
@@ -238,6 +245,7 @@ footer p { margin: 0 0 6px; }
   main { padding: 48px 18px 40px; }
   h1 { font-size: 27px; }
   .columns { grid-template-columns: 1fr; gap: 24px; }
+  .pair { grid-template-columns: 1fr; }
   table { font-size: 14px; }
   th, td { padding: 7px 6px; }
   .button { min-width: 200px; text-align: center; }

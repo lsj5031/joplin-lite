@@ -4,16 +4,11 @@ WEBVTT
 Joplin Lite.
 A fast, local-first Markdown notebook that syncs across devices. No account needed.
 
-00:04.600 --> 00:09.400
-Writing a note in Markdown:
-"## Along the waterfront"
-"Take the long way home."
-"- Bring the field notebook"
-"- Stop for coffee"
-"> Make room for the things you notice."
-
-00:09.400 --> 00:12.300
+00:04.600 --> 00:07.500
+Markdown in. A page out.
 Notes save as you type. Press ⌘E to preview the page.
+
+00:07.500 --> 00:12.300
 The note becomes a typeset page with a heading, list and quote.
 
 00:12.300 --> 00:17.700
@@ -24,13 +19,15 @@ Press ⌘K, type "sync", and the list filters as you go.
 Bring back an earlier version.
 Note history keeps earlier versions on this device. Restore any one: Earlier, Restored.
 
-00:23.300 --> 00:30.500
+00:23.300 --> 00:27.000
 Sync where you choose: WebDAV, Nextcloud, Dropbox, S3, Joplin Server or a folder.
+
+00:27.000 --> 00:30.500
 End-to-end encryption. Master password stays here.
 
 00:30.500 --> 00:34.300
 Light or dark.
-Warm paper by day. Deep forest at night.
+Warm paper by day. Soft charcoal at night.
 
 00:34.300 --> 00:39.800
 Joplin Lite. A fast, local-first Markdown notebook.

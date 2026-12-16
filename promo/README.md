@@ -1,4 +1,4 @@
-# Joplin Lite — promo film
+# Joplin Lite promo film
 
 A 39.8 s, 1920x1080, 30 fps, silent motion-graphics promo for Joplin Lite, built with
 [fframes](https://github.com/dmtrKovalenko/fframes) 1.4.4 and rendered with the Skia (Metal)
@@ -9,12 +9,12 @@ app sit inside a calm dark stage, with the product's own light Field Notes token
 
 | # | scene | starts | what happens |
 | --- | --- | --- | --- |
-| 1 | Opening | 0.0 s | `Joplin Lite`, one-line description, real workspace capture. Frame 0 is composed and holds. |
-| 2 | Writing | 4.47 s | Raw Markdown types into a token-accurate note (`Sunday plans`); `⌘E` switches from source to the typeset preview. |
+| 1 | Opening | 0.0 s | `Joplin Lite`, one-line description, real workspace capture with the notebook rail and note list. Frame 0 is composed and holds. |
+| 2 | Writing | 4.47 s | Real `Sunday plans` editor capture; `⌘E` switches inside the card to the real typeset preview. |
 | 3 | Finding | 12.27 s | Real search capture (`sync`), `⌘K` keycap, ring on the first result, gentle push in. |
-| 4 | History | 17.67 s | Real Note history capture; rings on the chosen version and `Restore this version`; `Earlier → Restored` chips. |
-| 5 | Sync | 23.27 s | Real settings capture (`File system` target, master password card); ring on the E2EE block; `End-to-end encryption / Master password stays here.` |
-| 6 | Appearance | 30.47 s | Real light and dark Settings captures, joined by a soft wipe; `Light` / `Dark` chips. |
+| 4 | History | 17.67 s | Real Note history capture with an earlier version selected; rings on the chosen version and `Restore this version`; `Earlier → Restored` chips. |
+| 5 | Sync | 23.27 s | Real Sync capture with the target picker open and a ring on the list, then a crossfade to the Security capture with a ring on the master password block; `End-to-end encryption / Master password stays here.` |
+| 6 | Appearance | 30.47 s | Real light and dark General Settings captures, joined by a soft wipe; `Light` / `Dark` chips. |
 | 7 | Closing | 34.27 s | `Joplin Lite`, tagline and `https://github.com/lsj5031/joplin-lite`, held clean to the end. |
 
 Scenes crossfade over 0.35 s; total 1194 frames (39.80 s). Silent (`AudioMap::none()`).
@@ -23,26 +23,28 @@ Scenes crossfade over 0.35 s; total 1194 frames (39.80 s). Silent (`AudioMap::no
 
 - Stage (homepage `site/style.css`): `#101410` base, `#151B14` sunken, `#20271F` card,
   `#E8ECDF` ink, `#AFBAA5` soft, `#364130` line, `#67765C` line strong, `#C1D2AD` accent.
-- App cards (Field Notes light tokens from `shell/design.go`): `#DEE6D8` window,
-  `#F9FAF5` paper, `#FCFCF8` paper card, `#E9EEE3` sunken, `#344238` ink, `#566450` soft,
-  `#DCE3D6` hairline, `#566C4A` route blue, `#276B43` moss.
+- App chips, keycap and rings use the current Field Notes light tokens from `shell/design.go`:
+  `#F9FAF5` paper, `#E9EEE3` sunken, `#344238` ink, `#566C4A` route blue.
 - Type: `Overpass` and `Overpass Mono`, copied from `shell/fonts/`.
 
 ## Media
 
-All images are real captures of the current build, 1600x943 PNG:
+All images are real captures of the current v0.9.0 build, 1600x943 PNG:
 
 | file | source |
 | --- | --- |
-| `media/workspace.png` | converted from `site/img/workspace.webp` |
-| `media/note-history.png` | converted from `site/img/note-history.webp` |
-| `media/search.png` | fresh capture of the current app: query `sync`, 3 results |
-| `media/settings-sync.png` | fresh capture: Sync target `File system`, Master password (E2EE) card |
-| `media/settings-light.png` | fresh capture: Settings, Light appearance |
-| `media/settings-dark.png` | fresh capture: Settings, Dark appearance |
+| `media/workspace.png` | workspace capture with the rail and six sample notes, same source as `site/img/workspace.webp` |
+| `media/note-history.png` | Note history capture with an earlier version selected, same source as `site/img/note-history.webp` |
+| `media/search.png` | fresh capture: query `sync`, 3 results with highlight, light theme |
+| `media/editor.png` | fresh capture: `Sunday plans` open in the Markdown editor, light theme |
+| `media/preview.png` | fresh capture: the same note in the typeset preview, light theme |
+| `media/settings-sync.png` | fresh capture: Sync page with the target picker open, light theme |
+| `media/settings-security.png` | fresh capture: Security page with the master password field, light theme |
+| `media/settings-light.png` | fresh capture: General Settings, light theme |
+| `media/settings-dark.png` | fresh capture: General Settings, dark theme |
 
-The note in the Writing beat is drawn from code with the app's light tokens because the app
-toggles editor/preview with `⌘E` rather than showing a split live preview.
+Every app view in the film is a real screenshot. The Writing and Sync beats crossfade two
+captures inside one card (`screenshot_card_two`); no UI is drawn from code.
 
 ## Build and render
 
@@ -73,11 +75,11 @@ ffmpeg -y -i out/joplin-lite-promo.mp4 -c:v libvpx-vp9 -crf 30 -b:v 0 -row-mt 1 
 
 ## Review files
 
-- `out/joplin-lite-promo.mp4` — H.264 MP4
-- `out/joplin-lite-promo.webm` — VP9 WebM
-- `out/stills/01-opening.png` … `out/stills/08-closing.png` — settled stills for each beat
-  (Writing has both raw and preview stills)
-- `out/contact-sheet.jpg` — labelled contact sheet of the stills
+- `out/joplin-lite-promo.mp4`: H.264 MP4
+- `out/joplin-lite-promo.webm`: VP9 WebM
+- `out/stills/01-opening.png` to `out/stills/08-closing.png`: settled stills for each beat
+  (Writing has editor and preview stills; Sync has the target picker and Security stills)
+- `out/contact-sheet.jpg`: labelled contact sheet of the stills
 
 ## Notes
 
