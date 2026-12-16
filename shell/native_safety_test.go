@@ -682,10 +682,11 @@ func TestNativeSettingsSyncFormsCompactAt900(t *testing.T) {
 	}
 }
 
-// TestNativeSettingsFitsLeoLaptopHeight checks the Dropbox form with a long
-// clipper token at the real window height (~745 px content): the form fits
-// without scrolling, so the bar never paints over a card, and the footer and
-// clipper actions stay visible.
+// TestNativeSettingsFitsLeoLaptopHeight checks the compact settings forms at
+// the real window height (~745 px content): the sync form with a long clipper
+// token, the Web Clipper page and the Security page fit without scrolling on
+// every platform, so the bar never paints over a card and the footer and page
+// actions stay visible.
 func TestNativeSettingsFitsLeoLaptopHeight(t *testing.T) {
 	registerFonts()
 	app, _ := openNativeTestApp(t)
@@ -733,6 +734,23 @@ func TestNativeSettingsFitsLeoLaptopHeight(t *testing.T) {
 	}
 	if r, ok := tt.AccessByRole(ui.RoleButton, "Regenerate"); !ok || r.Bounds.H < 12 || r.Bounds.Y < 0 || r.Bounds.Y+r.Bounds.H > 745 {
 		t.Fatalf("Regenerate is clipped at 1280x745: %#v", r)
+	}
+	app.settingsSection = settingsSectionSecurity
+	tt.Frame()
+	tt.Advance(220 * time.Millisecond)
+	tt.Frame()
+	if app.settingsScroll.MaxY > app.settingsScroll.Y+0.5 {
+		t.Fatalf("security page overflows at 745: scroll Y=%v MaxY=%v", app.settingsScroll.Y, app.settingsScroll.MaxY)
+	}
+	for _, label := range []string{
+		"Show master password", "E2EE master password",
+		"E2EE is off. Add a master password to encrypt synced notes.",
+		"Save settings", "Cancel settings",
+	} {
+		r, ok := tt.Find(label)
+		if !ok || r.H < 12 || r.Y < 0 || r.Y+r.H > 745 {
+			t.Fatalf("%s is clipped at 1280x745: %#v, found=%v", label, r, ok)
+		}
 	}
 }
 

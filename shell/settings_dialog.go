@@ -37,13 +37,25 @@ func settingsRow(c *ui.Context, key, label, desc string, control func()) ui.Elem
 }
 
 func settingsRowKey(c *ui.Context, rowKey, label, desc string, control func()) ui.Element {
+	return settingsRowKeyLines(c, rowKey, label, desc, 0, 0, control)
+}
+
+// settingsRowKeyLines is settingsRowKey with optional fixed text heights for
+// compact settings rows; zero keeps the theme's own text metrics.
+func settingsRowKeyLines(c *ui.Context, rowKey, label, desc string, labelHeight, helperHeight float32, control func()) ui.Element {
 	row := ui.Row(c.Key(rowKey)).Width(settingsCardWidth).Gap(space4).AlignItems(ui.Center)
 	row.Children(func() {
 		left := ui.Column(c).Grow(1).MinWidth(0).Gap(space1)
 		left.Children(func() {
-			ui.Text(c, label).FontSize(sizeUI).FontWeight(600).TextColor(inkNavy)
+			lbl := ui.Text(c, label).FontSize(sizeUI).FontWeight(600).TextColor(inkNavy)
+			if labelHeight > 0 {
+				lbl = lbl.Height(labelHeight)
+			}
 			if desc != "" {
 				d := ui.Text(c, desc).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
+				if helperHeight > 0 {
+					d = d.Height(helperHeight)
+				}
 				if d.Truncated() {
 					d.Tooltip(desc)
 				}
@@ -53,6 +65,12 @@ func settingsRowKey(c *ui.Context, rowKey, label, desc string, control func()) u
 		right.Children(control)
 	})
 	return row
+}
+
+// settingsFormRow is settingsRow with fixed text heights that keep compact
+// settings rows the same height in every text stack.
+func settingsFormRow(c *ui.Context, rowKey, label, desc string, control func()) ui.Element {
+	return settingsRowKeyLines(c, rowKey, label, desc, settingsFormLabelHeight, settingsFormHelperHeight, control)
 }
 
 // settingsInlineRow is a compact settings row: the label and its one-line
@@ -324,18 +342,32 @@ func (a *nativeApp) settingsIdentity(c *ui.Context) ui.Element {
 // URL: the label and its one-line description sit above the control, and the
 // control spans the full form spine.
 func (a *nativeApp) settingsField(c *ui.Context, label, desc string, field func()) ui.Element {
-	return a.settingsFieldWidth(c, settingsCardContent, label, desc, field)
+	return a.settingsFieldWidthLine(c, settingsCardContent, label, desc, 0, field)
+}
+
+// settingsFormField is settingsField with the compact form helper height, so
+// each settings form keeps its fixed height budget on every platform.
+func (a *nativeApp) settingsFormField(c *ui.Context, label, desc string, field func()) ui.Element {
+	return a.settingsFieldWidthLine(c, settingsCardContent, label, desc, settingsFormHelperHeight, field)
 }
 
 // settingsFieldWidth is settingsField at a caller's width: a full form row or
 // one half of a paired row.
 func (a *nativeApp) settingsFieldWidth(c *ui.Context, width float32, label, desc string, field func()) ui.Element {
+	return a.settingsFieldWidthLine(c, width, label, desc, 0, field)
+}
+
+func (a *nativeApp) settingsFormFieldWidth(c *ui.Context, width float32, label, desc string, field func()) ui.Element {
+	return a.settingsFieldWidthLine(c, width, label, desc, settingsFormHelperHeight, field)
+}
+
+func (a *nativeApp) settingsFieldWidthLine(c *ui.Context, width float32, label, desc string, helperHeight float32, field func()) ui.Element {
 	col := ui.Column(c).Width(width).Gap(space2).Children(func() {
 		head := ui.Column(c).Width(width).Gap(space1).Children(func() {
 			ui.Row(c).Width(width).MinHeight(settingsLabelRowHeight).AlignItems(ui.Center).Children(func() {
 				settingsFieldLabel(c, label)
 			})
-			settingsFieldDesc(c, desc, width)
+			settingsFieldDescLine(c, desc, width, helperHeight)
 		})
 		_ = head
 		field()
@@ -343,13 +375,16 @@ func (a *nativeApp) settingsFieldWidth(c *ui.Context, width float32, label, desc
 	return col
 }
 
-// settingsFieldDesc is the quiet helper line under a field label. A line that
-// has to cut short carries the full sentence on hover.
-func settingsFieldDesc(c *ui.Context, desc string, width float32) {
+// settingsFieldDescLine is the quiet helper line under a field label. A line
+// that has to cut short carries the full sentence on hover.
+func settingsFieldDescLine(c *ui.Context, desc string, width, helperHeight float32) {
 	if desc == "" {
 		return
 	}
 	d := ui.Text(c, desc).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
+	if helperHeight > 0 {
+		d = d.Height(helperHeight)
+	}
 	if width > 0 {
 		d.Width(width)
 	}
@@ -361,7 +396,11 @@ func settingsFieldDesc(c *ui.Context, desc string, width float32) {
 // settingsSecretField is a full-width secret field whose label row carries
 // its Show switch on the right, beside the label and description.
 func (a *nativeApp) settingsSecretField(c *ui.Context, label, desc, showLabel string, field func()) ui.Element {
-	return a.settingsSecretFieldWidth(c, settingsCardContent, label, desc, showLabel, field)
+	return a.settingsSecretFieldWidthLine(c, settingsCardContent, label, desc, showLabel, 0, field)
+}
+
+func (a *nativeApp) settingsFormSecretField(c *ui.Context, label, desc, showLabel string, field func()) ui.Element {
+	return a.settingsSecretFieldWidthLine(c, settingsCardContent, label, desc, showLabel, settingsFormHelperHeight, field)
 }
 
 // settingsSecretFieldWidth keeps the Show switch on a secret field at either
@@ -369,6 +408,14 @@ func (a *nativeApp) settingsSecretField(c *ui.Context, label, desc, showLabel st
 // helper sentence gets the full half-row below them, so it is not squeezed
 // into what is left beside the switch.
 func (a *nativeApp) settingsSecretFieldWidth(c *ui.Context, width float32, label, desc, showLabel string, field func()) ui.Element {
+	return a.settingsSecretFieldWidthLine(c, width, label, desc, showLabel, 0, field)
+}
+
+func (a *nativeApp) settingsFormSecretFieldWidth(c *ui.Context, width float32, label, desc, showLabel string, field func()) ui.Element {
+	return a.settingsSecretFieldWidthLine(c, width, label, desc, showLabel, settingsFormHelperHeight, field)
+}
+
+func (a *nativeApp) settingsSecretFieldWidthLine(c *ui.Context, width float32, label, desc, showLabel string, helperHeight float32, field func()) ui.Element {
 	col := ui.Column(c).Width(width).Gap(space2).Children(func() {
 		if width < settingsCardWidth {
 			head := ui.Column(c).Width(width).Gap(space1).Children(func() {
@@ -377,7 +424,7 @@ func (a *nativeApp) settingsSecretFieldWidth(c *ui.Context, width float32, label
 					ui.Spacer(c)
 					a.settingsRevealSwitch(c, showLabel)
 				})
-				settingsFieldDesc(c, desc, width)
+				settingsFieldDescLine(c, desc, width, helperHeight)
 			})
 			_ = head
 		} else {
@@ -387,7 +434,7 @@ func (a *nativeApp) settingsSecretFieldWidth(c *ui.Context, width float32, label
 					ui.Row(c).Width(width).MinHeight(settingsLabelRowHeight).AlignItems(ui.Center).Children(func() {
 						settingsFieldLabel(c, label)
 					})
-					settingsFieldDesc(c, desc, 0)
+					settingsFieldDescLine(c, desc, 0, helperHeight)
 				})
 				a.settingsRevealSwitch(c, showLabel)
 			})
@@ -416,29 +463,29 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 	// and larger text.
 	ui.Column(c.Key("settings-sync")).Padding(space1, 0).Gap(space2).Children(func() {
 		settingsSectionLabel(c, "Synchronization")
-		settingsRow(c, "target", "Sync target", "Where your notes sync.", func() {
+		settingsFormRow(c, "target", "Sync target", "Where your notes sync.", func() {
 			a.syncTargetPicker(c).Bind(&a.settingsFocus)
 		})
 
 		switch a.settings.Target {
 		case targetFolder:
-			a.settingsField(c, "Sync folder", "Folder the File system target uses.", func() {
-				faceInput(c, "settings-folder", &a.settings.LocalDir).
+			a.settingsFormField(c, "Sync folder", "Folder the File system target uses.", func() {
+				faceFormInput(c, "settings-folder", &a.settings.LocalDir).
 					Placeholder("Folder Joplin's File system target uses").
 					Label("Sync folder path").Width(settingsCardContent)
 			})
 		case targetServer:
-			a.settingsField(c, "Server URL", "Base address of your Joplin Server.", func() {
-				faceInput(c, "settings-url", &a.settings.ServerURL).
+			a.settingsFormField(c, "Server URL", "Base address of your Joplin Server.", func() {
+				faceFormInput(c, "settings-url", &a.settings.ServerURL).
 					Placeholder("https://sync.example.com").
 					Label("Joplin Server URL").Width(settingsCardContent)
 			})
-			a.settingsField(c, "Email", "Email for your server account.", func() {
-				faceInput(c, "settings-user", &a.settings.Username).
+			a.settingsFormField(c, "Email", "Email for your server account.", func() {
+				faceFormInput(c, "settings-user", &a.settings.Username).
 					Label("Server account email").Width(settingsCardContent)
 			})
-			a.settingsSecretField(c, "Password", "Leave empty to keep the saved password.", "Show server password", func() {
-				password := faceInput(c, "settings-pass", &a.settings.Password).
+			a.settingsFormSecretField(c, "Password", "Leave empty to keep the saved password.", "Show server password", func() {
+				password := faceFormInput(c, "settings-pass", &a.settings.Password).
 					Placeholder("Leave empty to keep the saved password").
 					Label("Server account password").Width(settingsCardContent)
 				if !a.settingsReveal {
@@ -447,17 +494,17 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 			})
 		case targetWebDAV:
 			name := targetLabel(a.settings.Target)
-			a.settingsField(c, "Folder URL", "WebDAV folder address for your notes.", func() {
-				davURL := faceInput(c, "settings-webdav-url", &a.settings.WebDAVURL).
+			a.settingsFormField(c, "Folder URL", "WebDAV folder address for your notes.", func() {
+				davURL := faceFormInput(c, "settings-webdav-url", &a.settings.WebDAVURL).
 					Label(name + " folder URL").Width(settingsCardContent)
 				davURL.Placeholder("https://dav.example.com/Joplin")
 			})
-			a.settingsField(c, "Username", "Account name for this server.", func() {
-				faceInput(c, "settings-webdav-user", &a.settings.WebDAVUsername).
+			a.settingsFormField(c, "Username", "Account name for this server.", func() {
+				faceFormInput(c, "settings-webdav-user", &a.settings.WebDAVUsername).
 					Label(name + " username").Width(settingsCardContent)
 			})
-			a.settingsSecretField(c, "Password", "Leave empty to keep the saved password.", "Show "+name+" password", func() {
-				password := faceInput(c, "settings-webdav-pass", &a.settings.WebDAVPassword).
+			a.settingsFormSecretField(c, "Password", "Leave empty to keep the saved password.", "Show "+name+" password", func() {
+				password := faceFormInput(c, "settings-webdav-pass", &a.settings.WebDAVPassword).
 					Placeholder("Leave empty to keep the saved password").
 					Label(name + " password").Width(settingsCardContent)
 				if !a.settingsReveal {
@@ -468,32 +515,32 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 			// Nextcloud keeps its password hint on the full-width field: the
 			// wrapped app-password sentence needs the whole spine to read.
 			name := targetLabel(a.settings.Target)
-			a.settingsField(c, "Folder URL", "WebDAV folder address for your notes.", func() {
-				davURL := faceInput(c, "settings-webdav-url", &a.settings.WebDAVURL).
+			a.settingsFormField(c, "Folder URL", "WebDAV folder address for your notes.", func() {
+				davURL := faceFormInput(c, "settings-webdav-url", &a.settings.WebDAVURL).
 					Label(name + " folder URL").Width(settingsCardContent)
 				davURL.Placeholder("https://cloud.example.com/remote.php/dav/files/you/Joplin")
 			})
-			a.settingsField(c, "Username", "Account name for this server.", func() {
-				faceInput(c, "settings-webdav-user", &a.settings.WebDAVUsername).
+			a.settingsFormField(c, "Username", "Account name for this server.", func() {
+				faceFormInput(c, "settings-webdav-user", &a.settings.WebDAVUsername).
 					Label(name + " username").Width(settingsCardContent)
 			})
-			a.settingsSecretField(c, "Password", "Leave empty to keep the saved password.", "Show "+name+" password", func() {
-				password := faceInput(c, "settings-webdav-pass", &a.settings.WebDAVPassword).
+			a.settingsFormSecretField(c, "Password", "Leave empty to keep the saved password.", "Show "+name+" password", func() {
+				password := faceFormInput(c, "settings-webdav-pass", &a.settings.WebDAVPassword).
 					Placeholder("Leave empty to keep the saved password").
 					Label(name + " password").Width(settingsCardContent)
 				if !a.settingsReveal {
 					password.Password()
 				}
 				ui.Text(c, "An app password from Nextcloud ▸ Settings ▸ Security is the one to use here.").
-					FontSize(sizeSmall).TextColor(inkSoft).Width(settingsCardContent)
+					FontSize(sizeSmall).TextColor(inkSoft).Height(settingsFormHelperHeight).Width(settingsCardContent)
 			})
 		case targetDropbox:
-			a.settingsField(c, "App key", "App key from your Dropbox app console.", func() {
-				faceInput(c, "settings-dropbox-key", &a.settings.DropboxAppKey).
+			a.settingsFormField(c, "App key", "App key from your Dropbox app console.", func() {
+				faceFormInput(c, "settings-dropbox-key", &a.settings.DropboxAppKey).
 					Label("Dropbox app key").Width(settingsCardContent)
 			})
-			a.settingsSecretField(c, "App secret", "Leave empty to keep the saved secret.", "Show Dropbox app secret", func() {
-				secret := faceInput(c, "settings-dropbox-secret", &a.settings.DropboxAppSecret).
+			a.settingsFormSecretField(c, "App secret", "Leave empty to keep the saved secret.", "Show Dropbox app secret", func() {
+				secret := faceFormInput(c, "settings-dropbox-secret", &a.settings.DropboxAppSecret).
 					Placeholder("Leave empty to keep the saved secret").
 					Label("Dropbox app secret").Width(settingsCardContent)
 				if !a.settingsReveal {
@@ -504,29 +551,29 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 				ui.Text(c, a.settingsDropboxErr).FontSize(sizeSmall).TextColor(errorInk).Width(settingsCardContent)
 			}
 		case targetS3:
-			a.settingsField(c, "Endpoint", "Optional endpoint URL; AWS uses its own.", func() {
-				faceInput(c, "settings-s3-url", &a.settings.S3URL).
+			a.settingsFormField(c, "Endpoint", "Optional endpoint URL; AWS uses its own.", func() {
+				faceFormInput(c, "settings-s3-url", &a.settings.S3URL).
 					Placeholder("https://s3.example.com").
 					Label("S3 endpoint").Width(settingsCardContent)
 			})
 			settingsFieldPair(c, "settings-pair-s3-location").Children(func() {
-				a.settingsFieldWidth(c, settingsFieldPairWidth, "Region", "Region where your bucket lives.", func() {
-					faceInput(c, "settings-s3-region", &a.settings.S3Region).
+				a.settingsFormFieldWidth(c, settingsFieldPairWidth, "Region", "Region where your bucket lives.", func() {
+					faceFormInput(c, "settings-s3-region", &a.settings.S3Region).
 						Placeholder("us-east-1").
 						Label("S3 region").Width(settingsFieldPairWidth)
 				})
-				a.settingsFieldWidth(c, settingsFieldPairWidth, "Bucket", "Bucket that stores the notes.", func() {
-					faceInput(c, "settings-s3-bucket", &a.settings.S3Bucket).
+				a.settingsFormFieldWidth(c, settingsFieldPairWidth, "Bucket", "Bucket that stores the notes.", func() {
+					faceFormInput(c, "settings-s3-bucket", &a.settings.S3Bucket).
 						Label("S3 bucket").Width(settingsFieldPairWidth)
 				})
 			})
 			settingsFieldPair(c, "settings-pair-s3-keys").Children(func() {
-				a.settingsFieldWidth(c, settingsFieldPairWidth, "Access key", "Access key ID for the bucket.", func() {
-					faceInput(c, "settings-s3-key", &a.settings.S3AccessKey).
+				a.settingsFormFieldWidth(c, settingsFieldPairWidth, "Access key", "Access key ID for the bucket.", func() {
+					faceFormInput(c, "settings-s3-key", &a.settings.S3AccessKey).
 						Label("S3 access key").Width(settingsFieldPairWidth)
 				})
-				a.settingsSecretFieldWidth(c, settingsFieldPairWidth, "Secret key", "Leave empty to keep the saved secret.", "Show S3 secret key", func() {
-					secret := faceInput(c, "settings-s3-secret", &a.settings.S3SecretKey).
+				a.settingsFormSecretFieldWidth(c, settingsFieldPairWidth, "Secret key", "Leave empty to keep the saved secret.", "Show S3 secret key", func() {
+					secret := faceFormInput(c, "settings-s3-secret", &a.settings.S3SecretKey).
 						Placeholder("Leave empty to keep the saved secret").
 						Label("S3 secret key").Width(settingsFieldPairWidth)
 					if !a.settingsReveal {
@@ -589,15 +636,17 @@ func (a *nativeApp) dropboxConnectionStatus(c *ui.Context) {
 func (a *nativeApp) settingsSecurityPage(c *ui.Context, t *ui.Theme) {
 	ui.Column(c.Key("settings-security")).Padding(space1, 0).Gap(space4).Children(func() {
 		settingsSectionLabel(c, "Encryption")
+		// The fixed card width wraps this sentence to two 15.3 DIP lines on
+		// macOS; pin the two-line box so Overpass does not make it taller.
 		ui.Text(c, "Decrypts synced notes on this device. Stored locally in this vault and never sent anywhere.").
-			FontSize(sizeUI).TextColor(inkSoft).Width(settingsCardContent)
+			FontSize(sizeUI).TextColor(inkSoft).Height(2 * settingsFormLabelHeight).Width(settingsCardContent)
 		if a.settings.MasterPasswordFromKeychain {
 			// The official profile keeps the master password in Joplin's
 			// Keychain. Show that state without loading or revealing the
 			// secret into the dialog draft.
 			keychainValue := "Stored in Joplin's Keychain"
 			a.settingsField(c, "Master password", "", func() {
-				master := faceInput(c, "settings-e2ee", &keychainValue).
+				master := faceFormInput(c, "settings-e2ee", &keychainValue).
 					Label("E2EE master password").Width(settingsCardContent).ReadOnly(true)
 				master.Bind(&a.settingsFocus)
 			})
@@ -605,7 +654,7 @@ func (a *nativeApp) settingsSecurityPage(c *ui.Context, t *ui.Theme) {
 				FontSize(sizeSmall).TextColor(inkSoft).Width(settingsCardContent)
 		} else {
 			a.settingsSecretField(c, "Master password", "", "Show master password", func() {
-				master := faceInput(c, "settings-e2ee", &a.settings.MasterPassword).
+				master := faceFormInput(c, "settings-e2ee", &a.settings.MasterPassword).
 					Placeholder("Leave empty when E2EE is off").
 					Label("E2EE master password").Width(settingsCardContent)
 				if !a.settingsReveal {
@@ -630,7 +679,7 @@ func (a *nativeApp) settingsSecurityPage(c *ui.Context, t *ui.Theme) {
 		}
 		ui.Row(c.Key("settings-e2ee-state")).Width(settingsCardContent).Gap(space1).AlignItems(ui.Center).Children(func() {
 			iconOnCap(c, icon, 13, sizeSmall, ink)
-			ui.Text(c, state).FontSize(sizeSmall).TextColor(ink)
+			ui.Text(c, state).FontSize(sizeSmall).TextColor(ink).Height(settingsFormHelperHeight)
 		})
 	})
 }
@@ -642,7 +691,7 @@ func (a *nativeApp) settingsClipperPage(c *ui.Context, t *ui.Theme) {
 		settingsSectionLabel(c, "Web Clipper")
 
 		token := strings.TrimSpace(a.settings.APIToken)
-		a.settingsField(c, "Token", "The token the Web Clipper sends with each request.", func() {
+		a.settingsFormField(c, "Token", "The token the Web Clipper sends with each request.", func() {
 			field := ui.Row(c.Key("settings-token")).Width(settingsCardContent).Height(32).
 				Padding(space2, space3).Border(1, ui.Transparent).Radius(radiusControl).
 				Background(faceSurface()).AlignItems(ui.Center).Label("Clipper API token")
@@ -664,14 +713,16 @@ func (a *nativeApp) settingsClipperPage(c *ui.Context, t *ui.Theme) {
 
 		ui.Row(c.Key("settings-token-actions")).Gap(space2).Children(func() {
 			copyToken := actionButton(c, "Copy").Key("settings-token-copy").
-				Label("Copy clipper token").Tooltip("Copy the token to the clipboard")
+				Label("Copy clipper token").Tooltip("Copy the token to the clipboard").
+				Height(settingsFormInputHeight)
 			copyToken.Disabled(token == "")
 			if copyToken.Clicked() && token != "" {
 				c.Services().WriteClipboard(token)
 				a.settingsCopied = true
 			}
 			regen := actionButton(c, "Regenerate").Key("settings-token-regenerate").
-				Tooltip("Replace the token with a fresh one; saving stops the old token")
+				Tooltip("Replace the token with a fresh one; saving stops the old token").
+				Height(settingsFormInputHeight)
 			if regen.Clicked() {
 				if fresh, err := randomToken(); err == nil {
 					a.settings.APIToken = fresh
@@ -694,7 +745,7 @@ func (a *nativeApp) settingsClipperPage(c *ui.Context, t *ui.Theme) {
 		if a.settingsCopied {
 			note = "Copied to the clipboard."
 		}
-		ui.Text(c, note).FontSize(sizeSmall).TextColor(inkSoft).Width(settingsCardContent)
+		ui.Text(c, note).FontSize(sizeSmall).TextColor(inkSoft).Height(settingsFormHelperHeight).Width(settingsCardContent)
 	})
 }
 

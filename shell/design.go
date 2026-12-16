@@ -652,6 +652,12 @@ func faceInput(c *ui.Context, key string, value *string) ui.Element {
 	return faceShadow(el)
 }
 
+// faceFormInput is faceInput with the compact settings form's fixed height,
+// so the field keeps the macOS-measured height when the font metrics differ.
+func faceFormInput(c *ui.Context, key string, value *string) ui.Element {
+	return faceInput(c, key, value).Height(settingsFormInputHeight)
+}
+
 // primaryAction is the sage-accented primary button. MyGO colors primary buttons
 // from the accent, so the action theme goes on for the construction only.
 func primaryAction(c *ui.Context, label string) ui.Element {
@@ -1342,6 +1348,18 @@ const (
 	// One fixed header line height keeps plain and secret fields aligned.
 	settingsLabelRowHeight = float32(20)
 
+	// The compact settings forms pin their text boxes to the macOS-measured
+	// grid so the same rows fit each form's fixed height budget on every
+	// platform. Avenir Next measures 13 DIP text at 15.3 DIP, 12 DIP helper
+	// text at 14.1 DIP, a 15 DIP section heading at 17.7 DIP, and a padded
+	// 13 DIP input at 33.3 DIP. Linux falls back to Overpass, whose line
+	// boxes round up to 17 and 15 DIP and add 6 to 11 DIP to the tallest
+	// forms. Explicit heights keep the macOS layout and fit Linux too.
+	settingsFormLabelHeight    = float32(15.3)
+	settingsFormHelperHeight   = float32(14.1)
+	settingsFormInputHeight    = float32(33.3)
+	settingsSectionLabelHeight = float32(17.7)
+
 	settingsNavWidth = float32(184)
 
 	// The scroll viewport is wider than the form card by one gutter so the
@@ -1386,7 +1404,7 @@ func settingsNavTheme() *ui.Theme {
 // the field labels, so the page reads as sections rather than a flat form.
 func settingsSectionLabel(c *ui.Context, text string) ui.Element {
 	return ui.Text(c, text).FontSize(sizeMarkdownH4).FontWeight(600).TextColor(inkNavy).
-		Role(ui.RoleHeading).Level(3)
+		Height(settingsSectionLabelHeight).Role(ui.RoleHeading).Level(3)
 }
 
 // settingsFieldLabel is the label directly above one field.
