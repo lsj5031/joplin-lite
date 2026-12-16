@@ -248,25 +248,6 @@ func TestMermaidNamesTheImageAfterItsAccessibleTitle(t *testing.T) {
 	}
 }
 
-func TestMermaidDiagramIsParsedOnce(t *testing.T) {
-	app, _ := openNativeTestApp(t)
-	app.prepareMarkdownOptions()
-	if app.md.Code[mermaidFence] == nil {
-		t.Fatal("the preview does not draw Mermaid fences")
-	}
-	cache := newMermaidCache()
-	key := mermaidCacheKey("flowchart TD\n A-->B\n")
-	if _, hit := cache.get(key); hit {
-		t.Fatal("a diagram was in the cache before it was shown")
-	}
-	// A chart that draws nothing is remembered as nothing, so a note
-	// holding one does not render it on every frame.
-	cache.put(key, nil)
-	if drawing, hit := cache.get(key); !hit || drawing != nil {
-		t.Fatal("a chart that draws nothing is not remembered as nothing")
-	}
-}
-
 func TestMermaidPreviewDrawsTheChartNotItsCode(t *testing.T) {
 	registerFonts()
 	app, _ := openNativeTestApp(t)

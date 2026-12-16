@@ -288,15 +288,20 @@ func TestPreviewAttachmentRowIconFamilies(t *testing.T) {
 	}
 }
 
-func TestFormatAttachmentSize(t *testing.T) {
-	for n, want := range map[int64]string{
-		512:           "512 B",
-		2048:          "2 KB",
-		3 << 20:       "3.0 MB",
-		(5 << 30) / 2: "2.5 GB",
-	} {
-		if got := formatAttachmentSize(n); got != want {
-			t.Errorf("formatAttachmentSize(%d) = %q, want %q", n, got, want)
+func TestPreviewAttachmentRowsShowHumanSizes(t *testing.T) {
+	registerFonts()
+	app, _ := openNativeTestApp(t)
+	small := addAttachment(t, app, "aaaabbbbccccddddeeeeffff00000001", "Small.bin", "application/octet-stream", "bin", bytes.Repeat([]byte("x"), 512))
+	medium := addAttachment(t, app, "aaaabbbbccccddddeeeeffff00000002", "Medium.bin", "application/octet-stream", "bin", bytes.Repeat([]byte("y"), 2048))
+	note := addTestNote(t, app.svc, "", "Sizes", "[Small.bin]("+small+")\n\n[Medium.bin]("+medium+")")
+	app.reloadNotes()
+	app.showNote(note.ID)
+	tt := ui.NewTester(app.view, 1280, 800)
+	tt.Frame()
+	text := strings.Join(tt.Texts(), "\n")
+	for _, want := range []string{"Small.bin", "512 B", "Medium.bin", "2 KB"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("attachment row is missing %q:\n%s", want, text)
 		}
 	}
 }

@@ -14,16 +14,37 @@ import (
 // three. The corner and the gap are shared, so lift is what separates them; a
 // pane that lost its step would read as another pane's surface.
 func TestWorkspaceCardsShareOneShape(t *testing.T) {
-	if cardGap != 8 {
-		t.Fatalf("card gap is %v, want 8", cardGap)
-	}
-	if radiusCard != 12 {
-		t.Fatalf("card radius is %v, want 12", radiusCard)
-	}
+	registerFonts()
+	app, _ := openNativeTestApp(t)
+	note := addTestNote(t, app.svc, "", "Card", "Body")
+	app.reloadNotes()
+	app.showNote(note.ID)
+	app.railOpen = true
+	tt := ui.NewTester(app.view, 1280, 800)
 	for _, dark := range []bool{false, true} {
+		app.dark = dark
 		applyPalette(dark)
-		if editorSurface() == listSurface() {
-			t.Fatalf("dark=%v: the editor adds no step to the list", dark)
+		tt.Frame()
+		img := tt.Image()
+		scale := float32(img.Bounds().Dx()) / 1280
+		at := func(x, y float32) [4]uint8 {
+			r, g, b, a := img.RGBAAt(int(x*scale), int(y*scale)).RGBA()
+			return [4]uint8{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), uint8(a >> 8)}
+		}
+		notesX := cardGap + app.panes.rail + cardGap
+		editorX := notesX + app.panes.list + cardGap
+		y := float32(400)
+		notes := at(notesX+app.panes.list/2, y)
+		editor := at(editorX+app.panes.editor/2, y)
+		gap := at(notesX+app.panes.list+cardGap/2, y)
+		if notes == editor {
+			t.Fatalf("dark=%v: the editor adds no surface step to the list (%v)", dark, notes)
+		}
+		if gap == notes || gap == editor {
+			t.Fatalf("dark=%v: the gap between list and editor cards is not window base: gap=%v notes=%v editor=%v", dark, gap, notes, editor)
+		}
+		if at(notesX+1, cardGap+1) == notes || at(editorX+1, cardGap+1) == editor {
+			t.Fatalf("dark=%v: a workspace card has square corners instead of the shared rounded shape", dark)
 		}
 	}
 	applyPalette(false)

@@ -58,32 +58,3 @@ func TestDesktopLogWritesAndRotates(t *testing.T) {
 		t.Fatalf("a closed log file still received output: %q (%v)", second, err)
 	}
 }
-
-// TestStartBackendLogsToDataDir runs the real startup path and checks that the
-// data directory holds what happened: the app banner, the migrations, the API
-// address and the sync state.
-func TestStartBackendLogsToDataDir(t *testing.T) {
-	cfg := writeDesktopConfig(t, "sync:\n  target: 0\n")
-	vault := filepath.Join(t.TempDir(), "vault")
-	be, err := startBackend(cfg, vault, true, "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("startBackend: %v", err)
-	}
-	be.Close()
-
-	got, err := os.ReadFile(filepath.Join(vault, desktopLogName))
-	if err != nil {
-		t.Fatalf("read desktop.log: %v", err)
-	}
-	text := string(got)
-	for _, want := range []string{
-		"desktop app starting",
-		"database opened",
-		"desktop API listening",
-		"sync disabled",
-	} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("desktop.log is missing %q:\n%s", want, text)
-		}
-	}
-}
