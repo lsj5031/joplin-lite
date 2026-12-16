@@ -51,8 +51,8 @@ var (
 	glassWellTint   = ui.Hex("#B0C89E")
 	glassFieldTint  = ui.Hex("#F9FAF5") // search field glass tint
 	codeFunction    = ui.Hex("#7A43D6") // code function and metadata ink
-	inkNavy     = ui.Hex("#344238") // deep green ink
-	inkSoft     = ui.Hex("#566450") // secondary text: at least 4.5:1 on sage and paper
+	inkNavy         = ui.Hex("#344238") // deep green ink
+	inkSoft         = ui.Hex("#566450") // secondary text: at least 4.5:1 on sage and paper
 
 	hairline       = ui.Hex("#DCE3D6")
 	hairlineStrong = ui.Hex("#A8B69F")
@@ -67,16 +67,37 @@ var (
 	// every surface. Glass panes cast no shadow and draw no custom border: the
 	// plugin's lit rim is their edge. Large panes use Clarity so their frost
 	// lets more of the window base read through instead of turning solid.
-	glassTintAmount = float32(0.24)
-	glassPaneClarity = float32(0.35)
-	glassEdge       = ui.RGBA(15, 29, 20, 0.13) // legacy edge token, not painted on glass
-	fieldFill       = glassFieldTint.Alpha(glassTintAmount) // search field fill, light
-	fieldEdge       = glassEdge
-	tintHover         = ui.RGBA(15, 29, 20, 0.055) // hover fill, light
-	tintPressed       = ui.RGBA(15, 29, 20, 0.10)  // pressed fill, light
-	tintChosen        = inkNavy.Alpha(0.07)        // quiet selected fill, light
-	tintChosenHover   = inkNavy.Alpha(0.10)
-	tintChosenPressed = inkNavy.Alpha(0.13)
+	glassTintAmount   = float32(0.24)
+	glassPaneClarity  = float32(0.35)
+	glassEdge         = ui.RGBA(15, 29, 20, 0.13)             // legacy edge token, not painted on glass
+	fieldFill         = glassFieldTint.Alpha(glassTintAmount) // search field fill, light
+	fieldEdge         = glassEdge
+	tintHover         = ui.RGBA(15, 29, 20, 0.04)    // kero hover fill, light
+	tintPressed       = ui.RGBA(15, 29, 20, 0.10)    // pressed fill, light
+	tintChosen        = ui.RGBA(255, 255, 255, 0.48) // quiet selected row fill, light
+	tintChosenHover   = ui.RGBA(255, 255, 255, 0.56)
+	tintChosenPressed = ui.RGBA(255, 255, 255, 0.42)
+
+	// ArcMD selected rows are plain white fills with no border: 74% in light
+	// and 13% in dark. The hover fill is the quieter kero tint above.
+	rowSelected        = ui.RGBA(255, 255, 255, 0.74)
+	rowSelectedHover   = ui.RGBA(255, 255, 255, 0.82)
+	rowSelectedPressed = ui.RGBA(255, 255, 255, 0.64)
+
+	// kero chosen elevation: a faint even ring plus a tiny drop below in light;
+	// tight dark shadows under a lit gradient edge in dark.
+	chosenRingShadow = ui.RGBA(15, 29, 20, 0.06)
+	chosenDropShadow = ui.RGBA(15, 29, 20, 0.05)
+	chosenDarkShadow = ui.RGBA(3, 8, 4, 0.20)
+	chosenDarkDeep   = ui.RGBA(3, 8, 4, 0.24)
+
+	// ArcMD glass: one lit rim, one diagonal sheen and one soft shadow.
+	glassRimHi  = ui.RGBA(255, 255, 255, 0.96)
+	glassRimDim = ui.RGBA(52, 66, 56, 0.10)
+	glassRimLo  = ui.RGBA(255, 255, 255, 0.76)
+	sheenTop    = ui.RGBA(255, 255, 255, 0.22)
+	sheenBot    = ui.RGBA(255, 255, 255, 0.06)
+	glassShadow = ui.RGBA(15, 29, 20, 0.16)
 
 	navyDeep = paperRaised
 	navyLine = hairline
@@ -147,11 +168,24 @@ func applyPalette(dark bool) {
 		glassEdge = ui.RGBA(232, 236, 223, 0.14)
 		fieldFill = glassFieldTint.Alpha(glassTintAmount)
 		fieldEdge = glassEdge
-		tintHover = ui.RGBA(232, 236, 223, 0.07)
+		tintHover = ui.RGBA(232, 236, 223, 0.05)
 		tintPressed = ui.RGBA(5, 10, 7, 0.18)
-		tintChosen = ui.RGBA(232, 236, 223, 0.10)
-		tintChosenHover = ui.RGBA(232, 236, 223, 0.16)
-		tintChosenPressed = ui.RGBA(232, 236, 223, 0.12)
+		tintChosen = ui.RGBA(255, 255, 255, 0.09)
+		tintChosenHover = ui.RGBA(255, 255, 255, 0.14)
+		tintChosenPressed = ui.RGBA(255, 255, 255, 0.06)
+		rowSelected = ui.RGBA(255, 255, 255, 0.13)
+		rowSelectedHover = ui.RGBA(255, 255, 255, 0.18)
+		rowSelectedPressed = ui.RGBA(255, 255, 255, 0.09)
+		chosenRingShadow = ui.RGBA(3, 8, 4, 0.20)
+		chosenDropShadow = ui.RGBA(3, 8, 4, 0.20)
+		chosenDarkShadow = ui.RGBA(3, 8, 4, 0.20)
+		chosenDarkDeep = ui.RGBA(3, 8, 4, 0.24)
+		glassRimHi = ui.RGBA(255, 255, 255, 0.96)
+		glassRimDim = ui.RGBA(238, 241, 229, 0.10)
+		glassRimLo = ui.RGBA(255, 255, 255, 0.76)
+		sheenTop = ui.RGBA(255, 255, 255, 0.10)
+		sheenBot = ui.RGBA(255, 255, 255, 0.03)
+		glassShadow = ui.RGBA(3, 8, 4, 0.45)
 		navyDeep = paperRaised
 		navyLine = hairline
 		navyText = inkSoft
@@ -207,11 +241,24 @@ func applyPalette(dark bool) {
 	glassEdge = ui.RGBA(15, 29, 20, 0.13)
 	fieldFill = glassFieldTint.Alpha(glassTintAmount)
 	fieldEdge = glassEdge
-	tintHover = ui.RGBA(15, 29, 20, 0.055)
+	tintHover = ui.RGBA(15, 29, 20, 0.04)
 	tintPressed = ui.RGBA(15, 29, 20, 0.10)
-	tintChosen = inkNavy.Alpha(0.07)
-	tintChosenHover = inkNavy.Alpha(0.10)
-	tintChosenPressed = inkNavy.Alpha(0.13)
+	tintChosen = ui.RGBA(255, 255, 255, 0.48)
+	tintChosenHover = ui.RGBA(255, 255, 255, 0.56)
+	tintChosenPressed = ui.RGBA(255, 255, 255, 0.42)
+	rowSelected = ui.RGBA(255, 255, 255, 0.74)
+	rowSelectedHover = ui.RGBA(255, 255, 255, 0.82)
+	rowSelectedPressed = ui.RGBA(255, 255, 255, 0.64)
+	chosenRingShadow = ui.RGBA(15, 29, 20, 0.06)
+	chosenDropShadow = ui.RGBA(15, 29, 20, 0.05)
+	chosenDarkShadow = ui.RGBA(3, 8, 4, 0.20)
+	chosenDarkDeep = ui.RGBA(3, 8, 4, 0.24)
+	glassRimHi = ui.RGBA(255, 255, 255, 0.96)
+	glassRimDim = ui.RGBA(52, 66, 56, 0.10)
+	glassRimLo = ui.RGBA(255, 255, 255, 0.76)
+	sheenTop = ui.RGBA(255, 255, 255, 0.22)
+	sheenBot = ui.RGBA(255, 255, 255, 0.06)
+	glassShadow = ui.RGBA(15, 29, 20, 0.16)
 	navyDeep = paperRaised
 	navyLine = hairline
 	navyText = inkSoft
@@ -579,8 +626,9 @@ func (a *nativeApp) toastViewport(c *ui.Context) {
 		for i, ts := range toasts {
 			p := ui.ToastBase(c, ts)
 			box := p.Root.Row().AlignItems(ui.Center).Gap(space3).Padding(space2).
-				Radius(radiusControl).MaxWidth(width - 2*space5).Background(glassRaisedTone).TextColor(text).
+				Radius(radiusControl).MaxWidth(width - 2*floatingMargin).Background(glassRaisedTone).TextColor(text).
 				Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)})
+			box = arcGlassFinish(box, radiusControl).Shadow(0, 14, 34, -6, glassShadow)
 			if i == len(toasts)-1 {
 				// Clear the note-list footer and its sync controls.
 				box.MarginBottom(space5*2 + space1)
@@ -718,18 +766,51 @@ func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip
 // --- Elevation ---------------------------------------------------------------
 
 // floatingMargin is the room a floating surface keeps from the window edge,
-// at least as wide as its shadow, so the shadow is never cut by the window.
-const floatingMargin = float32(32)
+// at least as wide as ArcMD's (0,14,34,-6) shadow, so the shadow is never cut
+// by the window.
+const floatingMargin = float32(48)
 
-// raisedElevation and floatingElevation are the legacy non-glass elevation
-// recipes the theme checks still inspect. No glass surface applies them:
-// MyGO glass casts no shadow and its lit rim is the edge.
+// raisedElevation and floatingElevation are the theme elevation recipes the
+// checks inspect. The floating recipe is ArcMD's one soft shadow: Y 14,
+// blur 34, spread -6.
 func raisedElevation() (x, y, blur, spread float32, colour ui.Color) {
 	return 0, 2, 6, 0, shadowRaised
 }
 
 func floatingElevation() (x, y, blur, spread float32, colour ui.Color) {
-	return 0, 8, 22, 0, shadowFloating
+	return 0, 14, 34, -6, glassShadow
+}
+
+// glassRimGradient is ArcMD's 1 px lit rim: bright top-left, dim sides,
+// slightly bright bottom-right, at 145 degrees.
+func glassRimGradient() ui.LinearGradient {
+	return ui.LinearGradient{Angle: 145, Stops: []ui.GradientStop{
+		{glassRimHi, 0},
+		{glassRimDim, 0.48},
+		{glassRimLo, 1},
+	}}
+}
+
+// glassSheenGradient is ArcMD's diagonal sheen: light at 0, transparent at
+// the middle and a whisper of light at 1.
+func glassSheenGradient() ui.LinearGradient {
+	return ui.LinearGradient{Angle: 135, Stops: []ui.GradientStop{
+		{sheenTop, 0},
+		{ui.Color{}, 0.50},
+		{sheenBot, 1},
+	}}
+}
+
+// arcGlassFinish adds ArcMD's gradient rim and painted diagonal sheen to a
+// glass surface. The sheen paints under the children so text contrast stays
+// untouched, clipped to the shared corner radius.
+func arcGlassFinish(p ui.Element, radius float32) ui.Element {
+	p = p.Border(1, ui.Transparent).BorderLinearGradient(glassRimGradient()).Radius(radius)
+	return p.Draw(func(painter *ui.Painter, r ui.Rect) {
+		painter.Clip(r, radius, func() {
+			painter.FillGradient(r, glassSheenGradient(), radius)
+		})
+	})
 }
 
 // glassTint is the one tint strength of the surface language: every surface
@@ -738,38 +819,43 @@ func glassTint(c ui.Color) ui.Color {
 	return c.Alpha(glassTintAmount)
 }
 
-// glassSurface paints one surface with the shared glass material and keeps
-// its visible tone as the element background for contrast and state rules.
-// surface is the visible tone; tint is the matching glass tint. Glass adds no
-// custom border or shadow: MyGO paints the lit rim itself.
+// glassSurface paints one surface with the shared glass material, ArcMD's lit
+// gradient rim and its diagonal sheen. surface is the visible tone; tint is
+// the matching glass tint.
 func glassSurface(p ui.Element, surface, tint ui.Color) ui.Element {
-	return p.Background(surface).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(tint)})
+	p = p.Background(surface).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(tint)})
+	return arcGlassFinish(p, radiusControl)
 }
 
 // glassPaneSurface is glassSurface for a large pane (rail, list, editor). It
 // uses the plugin's Clarity so the frost stays readable instead of turning
-// solid, and still leaves the rim to MyGO.
+// solid, with the same ArcMD rim and sheen.
 func glassPaneSurface(p ui.Element, surface, tint ui.Color) ui.Element {
-	return p.Background(surface).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(tint), Clarity: glassPaneClarity})
+	p = p.Background(surface).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(tint), Clarity: glassPaneClarity})
+	return arcGlassFinish(p, radiusCard)
 }
 
 // floatingSurface is the one floating panel: menus, popovers, the sync target
-// list and every dialog. It is plain glass with no custom border or shadow.
+// list and every dialog. It carries ArcMD's rim, diagonal sheen and ONE soft
+// shadow (Y 14, blur 34, spread -6), never stacked shadows.
 func floatingSurface(p ui.Element) ui.Element {
-	return glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusPanel)
+	p = p.Background(glassRaisedTone).
+		Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)})
+	p = arcGlassFinish(p, radiusPanel)
+	return p.Shadow(0, 14, 34, -6, glassShadow)
 }
 
 // wellCard is the one inset card inside a pane or dialog: conflict and
 // history previews, attachment rows and the welcome card. It paints glass
-// with its rim as the boundary, without a custom border or second fill.
+// with ArcMD's rim and sheen and no extra shadow.
 func wellCard(p ui.Element) ui.Element {
-	return p.Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassWellTint)}).
-		Radius(radiusControl)
+	p = p.Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassWellTint)})
+	return arcGlassFinish(p, radiusControl)
 }
 
 // glassBanner is the one inline banner surface for status and error strips.
 func glassBanner(p ui.Element) ui.Element {
-	return glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusControl)
+	return glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusControl).NoShadow()
 }
 
 // cardShell is the one card shape: the shared 12 DIP corner and a clip, so a
@@ -1038,12 +1124,12 @@ func chosenPill(row ui.Element, chosen, strong, hovered, pressed bool) ui.Elemen
 	// chosen one still reads as chosen under it. The caller reads the press
 	// after its own click, because reading it first takes the click away.
 	if chosen && strong {
-		base = selectionFill
+		base = rowSelected
 		if hovered {
-			base = selectionFillHover
+			base = rowSelectedHover
 		}
 		if pressed {
-			base = selectionFillPressed
+			base = rowSelectedPressed
 		}
 	} else if chosen {
 		base = tintChosen
@@ -1058,12 +1144,34 @@ func chosenPill(row ui.Element, chosen, strong, hovered, pressed bool) ui.Elemen
 	} else if hovered {
 		base = tintHover
 	}
+	// Reserve a transparent 1 px edge on every row so choosing a row never
+	// moves its text by a pixel.
+	row = row.Border(1, ui.Transparent)
 	if designPreferences.ReduceMotion {
-		return row.Background(base)
+		row = row.Background(base)
+	} else {
+		fill := ui.Local(row, "pill", func() pillFill { return pillFill{shown: base, to: base} })
+		fill.target = base
+		row = row.Background(base).Material(fill)
 	}
-	fill := ui.Local(row, "pill", func() pillFill { return pillFill{shown: base, to: base} })
-	fill.target = base
-	return row.Background(base).Material(fill)
+	if !chosen {
+		return row
+	}
+	// kero chosen elevation: light is a faint even ring shadow plus a tiny
+	// drop, with no drawn line; dark is a lit gradient edge over tight dark
+	// shadows.
+	if darkPalette {
+		row = row.BorderLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+			{inkNavy.Alpha(0.18), 0}, {inkNavy.Alpha(0.06), 1},
+		}}).
+			Shadow(0, 1, 1, 0, chosenDarkShadow).
+			Shadow(0, 2, 2, -1, chosenDarkShadow).
+			Shadow(0, 4, 6, -3, chosenDarkDeep)
+	} else {
+		row = row.Shadow(0, 0, 0, 0.5, chosenRingShadow).
+			Shadow(0, 0.5, 2, 0, chosenDropShadow)
+	}
+	return row
 }
 
 // segmentedControl renders a sunken pill track whose selected segment uses a
@@ -1147,17 +1255,17 @@ const (
 	settingsChoiceWidth = float32(240)
 )
 
-// settingsNavTheme is the flat section sidebar: the chosen row is a quiet
-// glass pill, the same as the left rail, and no row paints a border or card.
+// settingsNavTheme is the flat section sidebar: rows are plain fills with a
+// hover tint and an ArcMD white chosen fill, with no glass and no border.
 func settingsNavTheme() *ui.Theme {
 	t := designTheme()
 	t.Surface = ui.Transparent
 	t.SurfaceHover = tintHover
-	t.SurfacePressed = tintChosen
-	t.Accent = tintChosen
+	t.SurfacePressed = rowSelected
+	t.Accent = rowSelected
 	t.AccentText = inkNavy
 	t.Border = ui.Transparent
-	t.SidebarItemMaterial = glass.Glass{Style: glass.Regular, Tint: glassTint(inkNavy)}
+	t.SidebarItemMaterial = nil
 	return t
 }
 

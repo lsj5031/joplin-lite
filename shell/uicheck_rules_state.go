@@ -513,8 +513,10 @@ func uiAbs32(v float32) float32 {
 	return v
 }
 
-// elevation/scale: every painted shadow is one of the two theme recipes (a
-// raised pane or a floating surface), never stacked and never pure black.
+// elevation/scale: every painted shadow matches a theme recipe: one ArcMD
+// floating shadow for glass layers, or the kero chosen-row recipe (faint ring
+// plus tiny drop in light; tight dark shadows in dark). A chosen row may carry
+// that pair/trio; any other stacked shadow, and any pure black shadow, fails.
 func ruleElevationScale(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
 	if len(tokens.Elevations) == 0 {
 		uiUnmeasured(res, "elevation/scale", "the token list carries no elevation recipes")
@@ -522,18 +524,22 @@ func ruleElevationScale(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
 	}
 	for _, t := range trees {
 		allowed := tokens.Elevations[t.Theme]
+		st := tokens.States[t.Theme]
+		chosenRows := map[string]bool{}
+		for _, c := range []string{st.Chosen, st.ChosenHover, st.ChosenPressed, st.Selection, st.SelectionHover, st.SelectionPressed, st.RowSelected, st.RowSelectedHover, st.RowSelectedPressed} {
+			if c != "" {
+				chosenRows[c] = true
+			}
+		}
 		for _, n := range t.Nodes {
 			if !uiShown(n) || len(n.Shadows) == 0 {
 				continue
 			}
-			count := 0
+			count, chosenOnly := 0, true
 			for _, sh := range n.Shadows {
 				if !sh.Inset {
 					count++
 				}
-			}
-			if count > 1 {
-				uiAdd(res, t, "elevation/scale", uiName(n), fmt.Sprintf("%d stacked shadows", count), "one shadow from the two-level scale")
 			}
 			for _, sh := range n.Shadows {
 				if sh.Inset {
@@ -553,10 +559,19 @@ func ruleElevationScale(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
 				if !match {
 					uiAdd(res, t, "elevation/scale", uiName(n),
 						fmt.Sprintf("shadow (%s,%s,%s,%s) %s", uiFmt(sh.X), uiFmt(sh.Y), uiFmt(sh.Blur), uiFmt(sh.Spread), sh.Colour),
-						"the raised or floating theme recipe")
-				} else if n.Modal && level != "floating" {
+						"the floating glass or kero chosen-row theme recipe")
+					chosenOnly = false
+					continue
+				}
+				if level != "chosen" {
+					chosenOnly = false
+				}
+				if n.Modal && level != "floating" {
 					uiAdd(res, t, "elevation/scale", uiName(n), "dialog uses the "+level+" shadow", "the floating dialog shadow")
 				}
+			}
+			if count > 1 && !(chosenOnly && chosenRows[n.Background]) {
+				uiAdd(res, t, "elevation/scale", uiName(n), fmt.Sprintf("%d stacked shadows", count), "one floating shadow, or the kero chosen-row recipe")
 			}
 		}
 	}
@@ -576,7 +591,7 @@ func ruleShadowClip(res *uiRuleResult, trees []uiTree) {
 				if sh.Inset {
 					continue
 				}
-				if m := uiAbs32(sh.X) + uiAbs32(sh.Y) + sh.Blur + sh.Spread; m > margin {
+				if m := uiAbs32(sh.X) + uiAbs32(sh.Y) + sh.Blur + max(sh.Spread, 0); m > margin {
 					margin = m
 				}
 			}
@@ -590,7 +605,15 @@ func ruleShadowClip(res *uiRuleResult, trees []uiTree) {
 					fmt.Sprintf("shadow reaches %.1f,%.1f to %.1f,%.1f in a %.0fx%.0f window", sx0, sy0, sx1, sy1, t.Width, t.Height),
 					"inside the window edge")
 			}
-			for p, ok := idx[n.Parent]; ok && p != i; {
+			// A chosen row's small elevation shadow may be cut by the pane or
+			// scroll viewport around its list, as the row itself is when it
+			// scrolls half out. Floating surfaces still keep every clip and the
+			// window edge.
+			chosenRow := len(n.Shadows) > 1
+			if len(n.Shadows) == 1 && n.Shadows[0].Blur <= 3 && uiAbs32(n.Shadows[0].Y) <= 4 {
+				chosenRow = true
+			}
+			for p, ok := idx[n.Parent]; ok && !chosenRow && p != i; {
 				a := t.Nodes[p]
 				if a.Clips {
 					ax0 := a.X + a.Border[3]
@@ -688,12 +711,11 @@ func ruleHoverScale(res *uiRuleResult, tokens uiTokens) {
 	}
 }
 
-// state/chosen-flat: a chosen row draws one flat tinted fill. Its wrapper
-// paints no second band behind it, and the row itself has no border, even a
-// transparent one, and no shadow. The same holds for a hovered or pressed
-// highlight row (the pill-fill material). It catches the double box a rail
-// row drew when the list or outline wrapper filled the row behind chosenPill,
-// and the top and bottom edges a drawn border or glass rim added to a row.
+// state/chosen-flat: a chosen row draws one clean fill. Its wrapper paints
+// no second band behind it and the row paints no drawn border line. A 1 px
+// transparent border may reserve layout space; the small chosen elevation
+// shadows are checked by elevation/scale. The same holds for a hovered or
+// pressed highlight row (the pill-fill material).
 func ruleChosenFlat(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
 	if len(tokens.States) == 0 {
 		uiUnmeasured(res, "state/chosen-flat", "the token list carries no state colours")
@@ -705,7 +727,7 @@ func ruleChosenFlat(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
 			continue
 		}
 		chosen := map[string]bool{}
-		for _, c := range []string{st.Chosen, st.ChosenHover, st.ChosenPressed, st.Selection, st.SelectionHover, st.SelectionPressed} {
+		for _, c := range []string{st.Chosen, st.ChosenHover, st.ChosenPressed, st.Selection, st.SelectionHover, st.SelectionPressed, st.RowSelected, st.RowSelectedHover, st.RowSelectedPressed} {
 			if c != "" {
 				chosen[c] = true
 			}
@@ -720,15 +742,15 @@ func ruleChosenFlat(res *uiRuleResult, trees []uiTree, tokens uiTokens) {
 			if n.Role == "radio" {
 				continue
 			}
-			if n.BorderColour != "" || uiBordered(n) {
+			// A 1 px transparent border may stay as a layout reserve so choosing a
+			// row never moves text; a visible border line fails. kero chosen
+			// shadows are checked by elevation/scale against the theme recipes.
+			if n.BorderColour != "" || (uiBordered(n) && !(n.Border == [4]float32{1, 1, 1, 1} && n.BorderColour == "")) {
 				detail := "chosen row paints a border"
 				if n.BorderColour != "" {
 					detail += " " + n.BorderColour
 				}
-				uiAdd(res, t, "state/chosen-flat", uiName(n), detail, "one flat fill, no border")
-			}
-			if len(n.Shadows) > 0 {
-				uiAdd(res, t, "state/chosen-flat", uiName(n), fmt.Sprintf("chosen row paints %d shadow(s)", len(n.Shadows)), "one flat fill, no shadow")
+				uiAdd(res, t, "state/chosen-flat", uiName(n), detail, "plain fill with no drawn line")
 			}
 			for p, ok := idx[n.Parent]; ok && p != i; {
 				a := t.Nodes[p]

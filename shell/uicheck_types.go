@@ -136,6 +136,8 @@ type uiStateTokens struct {
 	Surface, Hover, Pressed                     string
 	Chosen, ChosenHover, ChosenPressed          string
 	Selection, SelectionHover, SelectionPressed string
+	// RowSelected and its states are the ArcMD plain white row fills.
+	RowSelected, RowSelectedHover, RowSelectedPressed string
 }
 
 // uiRingToken is the shared focus ring of one palette.

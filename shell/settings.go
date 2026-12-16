@@ -94,8 +94,12 @@ type desktopSettings struct {
 	S3SecretKey      string
 	S3ForcePathStyle bool
 	MasterPassword   string
-	APIToken         string
-	Dark             bool
+	// MasterPasswordFromKeychain reports that the real master password was
+	// recovered from Joplin's Keychain and stays in memory only. It is a
+	// display state, never persisted or copied into MasterPassword.
+	MasterPasswordFromKeychain bool
+	APIToken                   string
+	Dark                       bool
 }
 
 // settingsFromConfig fills the dialog with the config that is actually in
@@ -199,7 +203,9 @@ func saveDarkSetting(db *store.DB, dark bool) error {
 }
 
 // save writes every field, so the dialog is the single source of truth after
-// the first save and clearing a field really clears it.
+// the first save and clearing a field really clears it. In official Keychain
+// mode MasterPassword is always empty in the draft, so this stores an empty
+// overlay value and never touches the real password held in memory.
 func (s desktopSettings) save(db *store.DB) error {
 	darkVal := "0"
 	if s.Dark {
@@ -222,10 +228,10 @@ func (s desktopSettings) save(db *store.DB) error {
 		settingS3AccessKey:    strings.TrimSpace(s.S3AccessKey),
 		settingS3SecretKey:    s.S3SecretKey,
 		settingS3PathStyle:    boolSetting(s.S3ForcePathStyle),
-		settingMasterPassword: s.MasterPassword,
 		settingAPIToken:       strings.TrimSpace(s.APIToken),
 		settingDark:           darkVal,
 	}
+	values[settingMasterPassword] = s.MasterPassword
 	if s.Target == targetS3 {
 		// Detect a changed environment account without persisting its credentials.
 		key, _ := s3.ResolveCredentials(values[settingS3AccessKey], s.S3SecretKey)

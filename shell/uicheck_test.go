@@ -697,8 +697,11 @@ func uiThemeTokens(t *testing.T) uiTokens {
 			glassCardTone, glassCardTint, glassRaisedTone, glassRaisedTint, glassWellTint,
 			glassFieldTint, codeFunction,
 			tintHover, tintPressed, tintChosen, tintChosenHover, tintChosenPressed,
+			rowSelected, rowSelectedHover, rowSelectedPressed,
 			selectionFill, selectionFillHover, selectionFillPressed,
 			selectionEdge, selectionEdgeHover, selectionEdgePressed,
+			chosenRingShadow, chosenDropShadow, chosenDarkShadow, chosenDarkDeep,
+			glassRimHi, glassRimDim, glassRimLo, sheenTop, sheenBot, glassShadow,
 			outlineControl.Mix(inkNavy, 0.15),
 		} {
 			tk.Colours = append(tk.Colours, uiHex(c))
@@ -717,9 +720,10 @@ func uiThemeTokens(t *testing.T) uiTokens {
 			theme = "dark"
 		}
 		tk.States[theme] = uiStateTokens{
-			Surface: uiHex(paper), Hover: uiHex(tintHover), Pressed: uiHex(tintPressed),
+			Surface: uiHex(glassListTone), Hover: uiHex(tintHover), Pressed: uiHex(tintPressed),
 			Chosen: uiHex(tintChosen), ChosenHover: uiHex(tintChosenHover), ChosenPressed: uiHex(tintChosenPressed),
 			Selection: uiHex(selectionFill), SelectionHover: uiHex(selectionFillHover), SelectionPressed: uiHex(selectionFillPressed),
+			RowSelected: uiHex(rowSelected), RowSelectedHover: uiHex(rowSelectedHover), RowSelectedPressed: uiHex(rowSelectedPressed),
 		}
 		tk.Rings[theme] = uiRingToken{Colour: uiHex(th.Focus), Width: th.FocusRingWidth, Offset: th.FocusRingOffset}
 		for _, e := range []struct {
@@ -731,6 +735,25 @@ func uiThemeTokens(t *testing.T) uiTokens {
 				Level: e.level, X: x, Y: y, Blur: blur, Spread: spread, Colour: uiHex(c),
 			})
 		}
+		// kero chosen elevation recipes: faint ring and tiny drop in light;
+		// tight dark shadows in dark. The settings chosen row carries the
+		// ArcMD tiny (0,1,3) shadow in light.
+		chosen := []uiElevationToken{
+			{Level: "chosen", X: 0, Y: 1, Blur: 3, Spread: 0, Colour: uiHex(chosenDropShadow)},
+		}
+		if dark {
+			chosen = append(chosen,
+				uiElevationToken{Level: "chosen", X: 0, Y: 1, Blur: 1, Spread: 0, Colour: uiHex(chosenDarkShadow)},
+				uiElevationToken{Level: "chosen", X: 0, Y: 2, Blur: 2, Spread: -1, Colour: uiHex(chosenDarkShadow)},
+				uiElevationToken{Level: "chosen", X: 0, Y: 4, Blur: 6, Spread: -3, Colour: uiHex(chosenDarkDeep)},
+			)
+		} else {
+			chosen = append(chosen,
+				uiElevationToken{Level: "chosen", X: 0, Y: 0, Blur: 0, Spread: 0.5, Colour: uiHex(chosenRingShadow)},
+				uiElevationToken{Level: "chosen", X: 0, Y: 0.5, Blur: 2, Spread: 0, Colour: uiHex(chosenDropShadow)},
+			)
+		}
+		tk.Elevations[theme] = append(tk.Elevations[theme], chosen...)
 	}
 	applyPalette(false)
 	tk.Motion = []float64{

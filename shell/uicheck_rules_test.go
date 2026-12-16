@@ -562,9 +562,11 @@ func TestUIStateRulesIgnoreBackgroundDecoys(t *testing.T) {
 
 // TestUIGlassSurfaceRule proves the glass surface rule passes the shared
 // recipe and fails a flat pane, clear glass, a missing large-pane Clarity, a
-// custom border, any shadow on glass, a missing pill group and a doubled pane.
+// custom border, an off-scale or stacked shadow on glass, a missing pill group
+// and a doubled pane.
 func TestUIGlassSurfaceRule(t *testing.T) {
 	shadow := uiShadow{X: 0, Y: 2, Blur: 6, Spread: 0, Colour: "#0F1D141A"}
+	arcShadow := uiShadow{X: 0, Y: 14, Blur: 34, Spread: -6, Colour: "#0F1D1429"}
 	const glassPane = "glass tint(#F9FAF53D) clarity(0.35)"
 	const glass = "glass tint(#F9FAF53D)"
 	base := func(mutate func(nodes []uiNode) []uiNode) uiTree {
@@ -606,9 +608,13 @@ func TestUIGlassSurfaceRule(t *testing.T) {
 		{"no clarity on a pane", func(n []uiNode) []uiNode { n[0].Material = glass; return n }, 1},
 		{"clarity on search", func(n []uiNode) []uiNode { n[2].Material = glassPane; return n }, 1},
 		{"pane border", func(n []uiNode) []uiNode { n[0].BorderColour = "#0F1D1421"; return n }, 1},
-		{"pane border width", func(n []uiNode) []uiNode { n[0].Border = [4]float32{1, 1, 1, 1}; return n }, 1},
+		{"pane border width", func(n []uiNode) []uiNode { n[0].Border = [4]float32{2, 2, 2, 2}; return n }, 1},
+		{"pane rim", func(n []uiNode) []uiNode { n[0].Border = [4]float32{1, 1, 1, 1}; return n }, 0},
 		{"glass shadow", func(n []uiNode) []uiNode { n[2].Shadows = []uiShadow{shadow}; return n }, 1},
+		{"glass arc shadow", func(n []uiNode) []uiNode { n[2].Shadows = []uiShadow{arcShadow}; return n }, 0},
+		{"glass stacked shadow", func(n []uiNode) []uiNode { n[2].Shadows = []uiShadow{arcShadow, arcShadow}; return n }, 1},
 		{"panel shadow", func(n []uiNode) []uiNode { n[3].Shadows = []uiShadow{shadow}; return n }, 1},
+		{"panel arc shadow", func(n []uiNode) []uiNode { n[3].Shadows = []uiShadow{arcShadow}; return n }, 0},
 		{"plain group", func(n []uiNode) []uiNode { n[4].Material = glass; return n }, 1},
 		{"doubled pane", func(n []uiNode) []uiNode { n[5].Material = glass; return n }, 1},
 	}
@@ -711,10 +717,12 @@ func TestUIModalBackgroundChanges(t *testing.T) {
 // a dialog using the raised level, and a shadow cut by a clipping ancestor.
 func TestUIElevationAndShadowClipRules(t *testing.T) {
 	tokens := uiThemeTokens(t)
-	if len(tokens.Elevations["light"]) != 2 || len(tokens.Elevations["dark"]) != 2 {
-		t.Fatalf("want two elevation levels per theme, got %+v", tokens.Elevations)
+	if len(tokens.Elevations["light"]) < 2 || len(tokens.Elevations["dark"]) < 2 {
+		t.Fatalf("want raised, floating and chosen recipes per theme, got %+v", tokens.Elevations)
 	}
 	raised, floating := tokens.Elevations["light"][0], tokens.Elevations["light"][1]
+	chosenLight := tokens.Elevations["light"][3]
+	chosenEdge := tokens.Elevations["light"][2]
 	shadowOf := func(e uiElevationToken) uiShadow {
 		return uiShadow{X: e.X, Y: e.Y, Blur: e.Blur, Spread: e.Spread, Colour: e.Colour}
 	}
@@ -725,6 +733,7 @@ func TestUIElevationAndShadowClipRules(t *testing.T) {
 		{ID: 4, Key: "dialog-floating", Modal: true, X: 140, Y: 160, W: 100, H: 60, Shadows: []uiShadow{shadowOf(floating)}},
 		{ID: 5, Key: "black-shadow", X: 260, Y: 60, W: 20, H: 20, Shadows: []uiShadow{{X: 0, Y: 2, Blur: 6, Spread: 0, Colour: "#00000033"}}},
 		{ID: 6, Key: "stacked", X: 260, Y: 100, W: 20, H: 20, Shadows: []uiShadow{shadowOf(raised), shadowOf(floating)}},
+		{ID: 7, Key: "chosen-light", X: 100, Y: 160, W: 120, H: 32, Background: tokens.States["light"].RowSelected, Shadows: []uiShadow{shadowOf(chosenEdge), shadowOf(chosenLight)}},
 	}}
 	var res uiRuleResult
 	ruleElevationScale(&res, []uiTree{tree}, tokens)
@@ -741,41 +750,44 @@ func TestUIElevationAndShadowClipRules(t *testing.T) {
 	}
 }
 
-// TestUIChosenFlatRule proves a chosen row must be one flat fill: a second
-// wrapper fill, a visible or transparent border, a shadow or a bordered hover
-// pill fails, and a clean fill passes.
+// TestUIChosenFlatRule proves a chosen row is one clean fill: a second
+// wrapper fill or a drawn border line fails, while a 1 px transparent layout
+// reserve (optionally with kero chosen shadows) passes and the segmented radio
+// is not treated as a row.
 func TestUIChosenFlatRule(t *testing.T) {
 	tokens := uiThemeTokens(t)
-	fill := tokens.States["light"].Selection
+	fill := tokens.States["light"].RowSelected
 	edge := tokens.States["light"].Chosen
-	hover := tokens.States["light"].Hover
-	raised := tokens.Elevations["light"][0]
+	chosenEdge := tokens.Elevations["light"][2]
+	chosenDrop := tokens.Elevations["light"][3]
 	tree := uiTree{View: "synthetic", Size: "1280x800", Theme: "light", Width: 400, Height: 300, Nodes: []uiNode{
 		{ID: 1, Key: "band", X: 17, Y: 20, W: 242, H: 32, Background: tokens.States["light"].Chosen},
 		{ID: 2, Parent: 1, Key: "chosen-band", X: 37, Y: 20, W: 222, H: 32, Background: fill},
 		{ID: 3, Key: "chosen-border", X: 17, Y: 70, W: 242, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}, BorderColour: edge},
-		{ID: 4, Key: "chosen-shadow", X: 17, Y: 120, W: 242, H: 32, Background: fill, Shadows: []uiShadow{{X: raised.X, Y: raised.Y, Blur: raised.Blur, Spread: raised.Spread, Colour: raised.Colour}}},
+		{ID: 4, Key: "chosen-kero-shadow", X: 17, Y: 120, W: 242, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}, Shadows: []uiShadow{{X: chosenEdge.X, Y: chosenEdge.Y, Blur: chosenEdge.Blur, Spread: chosenEdge.Spread, Colour: chosenEdge.Colour}, {X: chosenDrop.X, Y: chosenDrop.Y, Blur: chosenDrop.Blur, Spread: chosenDrop.Spread, Colour: chosenDrop.Colour}}},
 		{ID: 5, Key: "clean", X: 17, Y: 170, W: 242, H: 32, Background: fill},
 		{ID: 6, Key: "segment", Role: "radio", X: 17, Y: 220, W: 120, H: 28, Background: fill, Border: [4]float32{1, 1, 1, 1}, BorderColour: edge},
-		{ID: 7, Key: "chosen-transparent-border", X: 17, Y: 260, W: 242, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}},
-		{ID: 8, Key: "hover-pill-border", X: 17, Y: 300, W: 242, H: 32, Background: hover, Material: "pill fill", Border: [4]float32{1, 1, 1, 1}},
+		{ID: 7, Key: "chosen-reserve-border", X: 17, Y: 260, W: 242, H: 32, Background: fill, Border: [4]float32{1, 1, 1, 1}},
 	}}
 	var res uiRuleResult
 	ruleChosenFlat(&res, []uiTree{tree}, tokens)
+	ruleElevationScale(&res, []uiTree{tree}, tokens)
 	byNode := map[string][]uiFinding{}
 	for _, f := range res.Findings {
-		if f.Rule != "state/chosen-flat" {
+		if f.Rule != "state/chosen-flat" && f.Rule != "elevation/scale" {
 			t.Fatalf("unexpected rule %q", f.Rule)
 		}
 		byNode[f.Node] = append(byNode[f.Node], f)
 	}
-	for _, name := range []string{"chosen-band", "chosen-border", "chosen-shadow", "chosen-transparent-border", "hover-pill-border"} {
+	for _, name := range []string{"chosen-band", "chosen-border"} {
 		if len(byNode[name]) == 0 {
 			t.Fatalf("expected %s to fail, got %+v", name, res.Findings)
 		}
 	}
-	if len(byNode["clean"]) != 0 {
-		t.Fatalf("clean flat chosen row failed: %+v", byNode["clean"])
+	for _, name := range []string{"clean", "chosen-kero-shadow", "chosen-reserve-border"} {
+		if len(byNode[name]) != 0 {
+			t.Fatalf("%s should pass, got %+v", name, byNode[name])
+		}
 	}
 	if len(byNode["segment"]) != 0 {
 		t.Fatalf("segmented-control radio should not be treated as a row: %+v", byNode["segment"])
@@ -847,11 +859,11 @@ func TestUISingleBoundaryRule(t *testing.T) {
 	good := uiTree{View: "synthetic", Nodes: []uiNode{
 		{ID: 1, Key: "seg-track:Theme", X: 10, Y: 10, W: 200, H: 32, Background: "#E9EEE3"},
 		{ID: 2, Parent: 1, Role: "radio", X: 12, Y: 12, W: 90, H: 28, Background: "#566C4A3D"},
-		{ID: 3, Key: "conflict-copy-card", X: 10, Y: 60, W: 200, H: 100, Material: glass},
+		{ID: 3, Key: "conflict-copy-card", X: 10, Y: 60, W: 200, H: 100, Material: glass, Border: [4]float32{1, 1, 1, 1}},
 		{ID: 4, Parent: 3, Key: "conflict-copy-preview", X: 10, Y: 60, W: 200, H: 100},
 		{ID: 5, Key: "history-card", X: 10, Y: 180, W: 200, H: 100, Material: glass},
 		{ID: 6, Parent: 5, Key: "history-body", X: 10, Y: 180, W: 200, H: 100},
-		{ID: 7, Key: "welcome-card", X: 10, Y: 290, W: 220, H: 80, Material: glass},
+		{ID: 7, Key: "welcome-card", X: 10, Y: 290, W: 220, H: 80, Material: glass, Border: [4]float32{1, 1, 1, 1}},
 		{ID: 8, Parent: 7, Text: "Welcome to Joplin Lite", X: 20, Y: 300, W: 200, H: 20},
 	}}
 	if got := run(good); len(got) != 0 {
@@ -860,7 +872,8 @@ func TestUISingleBoundaryRule(t *testing.T) {
 	for name, edit := range map[string]func([]uiNode){
 		"track border":   func(ns []uiNode) { ns[0].Border = [4]float32{1, 1, 1, 1} },
 		"segment border": func(ns []uiNode) { ns[1].Border = [4]float32{1, 1, 1, 1} },
-		"card border":    func(ns []uiNode) { ns[2].Border = [4]float32{1, 1, 1, 1} },
+		"card border":    func(ns []uiNode) { ns[2].BorderColour = "#0F1D1421" },
+		"card border 2":  func(ns []uiNode) { ns[2].Border = [4]float32{2, 2, 2, 2} },
 		"preview fill":   func(ns []uiNode) { ns[2].Background = "#E9EEE3" },
 		"history fill":   func(ns []uiNode) { ns[4].Background = "#E9EEE3" },
 		"welcome fill":   func(ns []uiNode) { ns[6].Background = "#E9EEE3" },
@@ -977,14 +990,15 @@ func TestUISettingsRedesignRules(t *testing.T) {
 		{ID: 1, Role: "dialog", X: 100, Y: 50, W: 763, H: 484, Pad: [4]float32{24, 24, 24, 24}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
 		{ID: 2, Parent: 1, Key: "settings-title", X: 125, Y: 75, W: 713, H: 20},
 		{ID: 3, Parent: 1, Key: "settings-body", X: 125, Y: 111, W: 713, H: 320},
-		{ID: 4, Parent: 3, Key: "settings-nav", X: 125, Y: 111, W: 184, H: 320, Pad: [4]float32{8, 0, 8, 0}},
-		{ID: 5, Parent: 4, Checked: true, X: 125, Y: 119, W: 184, H: 36, Background: "#34423812", Radius: 6},
+		{ID: 4, Parent: 3, Key: "settings-nav", X: 125, Y: 111, W: 184, H: 320, Pad: [4]float32{8, 8, 8, 8}},
+		{ID: 5, Parent: 4, Checked: true, X: 133, Y: 119, W: 168, H: 36, Background: "#34423812", Radius: 6},
 		{ID: 6, Parent: 3, Key: "settings-fields", Scroll: true, X: 358, Y: 111, W: 480, H: 320},
 		{ID: 7, Parent: 6, Key: "settingsCards", X: 358, Y: 111, W: 480, H: 320},
 		{ID: 8, Parent: 7, Key: "settings-token", X: 358, Y: 120, W: 480, H: 32, Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, Radius: 6},
 		{ID: 9, Parent: 7, Key: "settings-token-copy", X: 358, Y: 160, W: 65, H: 33},
 		{ID: 10, Parent: 7, Key: "settings-token-regenerate", X: 431, Y: 160, W: 103, H: 33},
 		{ID: 11, Parent: 1, Key: "settings-actions", X: 125, Y: 475, W: 713, H: 33},
+		{ID: 13, Parent: 3, X: 125, Y: 454, W: 713, H: 1, Background: "#3442381F"},
 	}}
 	checks := []struct {
 		name string
@@ -1017,8 +1031,19 @@ func TestUISettingsRedesignRules(t *testing.T) {
 	badNav := good
 	badNav.Nodes = append([]uiNode(nil), good.Nodes...)
 	badNav.Nodes[4].Border = [4]float32{1, 1, 1, 1}
-	if got := run(badNav, ruleSettingsSidebarFlat); len(got) == 0 {
+	if got := run(badNav, ruleSettingsSidebarFlat); len(got) != 1 {
 		t.Error("state/settings-sidebar-flat accepted a bordered chosen row")
+	}
+	for name, edit := range map[string]func(*uiNode){
+		"scrollbar": func(n *uiNode) { n.Scrollbar = true },
+		"overflow":  func(n *uiNode) { n.OverflowY = true },
+	} {
+		badRail := good
+		badRail.Nodes = append([]uiNode(nil), good.Nodes...)
+		edit(&badRail.Nodes[3])
+		if got := run(badRail, ruleSettingsSidebarFlat); len(got) == 0 {
+			t.Errorf("state/settings-sidebar-flat accepted sidebar %s", name)
+		}
 	}
 	badFooter := good
 	badFooter.Nodes = append([]uiNode(nil), good.Nodes...)

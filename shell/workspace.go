@@ -776,20 +776,20 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 	if w <= 0 || a.narrow {
 		w = railWidth
 	}
-				pane := ui.Column(c.Key("rail-pane")).Width(w)
-			if a.narrow {
-				pane.Grow(1)
-			} else {
-				pane.FillHeight().Shrink(0)
-			}
-			if a.narrow {
-				// The drawer sits on the window edge: it shares the glass, tone and
-				// edge but paints no shadow that would be clipped by the window.
-				cardShell(pane)
-				glassPaneSurface(pane, glassRailTone, glassRailTint)
-			} else {
-				railCard(pane)
-			}
+	pane := ui.Column(c.Key("rail-pane")).Width(w)
+	if a.narrow {
+		pane.Grow(1)
+	} else {
+		pane.FillHeight().Shrink(0)
+	}
+	if a.narrow {
+		// The drawer sits on the window edge: it shares the glass, tone and
+		// edge but paints no shadow that would be clipped by the window.
+		cardShell(pane)
+		glassPaneSurface(pane, glassRailTone, glassRailTint)
+	} else {
+		railCard(pane)
+	}
 	// The rail marks its own choice strongly only while it holds the keyboard;
 	// otherwise the open note in the list is the stronger of the two.
 	a.railFocus = pane.FocusWithin()
@@ -1966,10 +1966,7 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 	row.AccessSelected(bulk)
 
 	row.Children(func() {
-		if !current && !bulk {
-			ui.Box(c.Key("separator")).Absolute().Left(radiusControl).Right(radiusControl).Bottom(0).
-				Height(1).Background(hairline.Alpha(0.7)).IgnoreInput(true).AccessHidden(true)
-		}
+		// Rows are clean fills with no drawn separator line.
 		// A 3 DIP selection rail, distinct from the square to-do checkbox and
 		// from the open note's pill. It grows into place instead of snapping.
 		rail := row.AnimateTo("bulk-rail", boolF(bulk), ui.Snappy)

@@ -93,7 +93,10 @@ func TestSettingsInspirationLayout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read design.go: %v", err)
 	}
-	if !strings.Contains(string(navSrc), "SidebarItemMaterial = glass.Glass{Style: glass.Regular") {
-		t.Error("the chosen settings section lost its glass material")
+	if strings.Contains(string(navSrc), "SidebarItemMaterial = glass.Glass{Style: glass.Regular") {
+		t.Error("the settings sidebar went back to a glass chosen row")
+	}
+	if !strings.Contains(string(navSrc), "t.Accent = rowSelected") {
+		t.Error("the chosen settings section lost its plain white ArcMD fill")
 	}
 }

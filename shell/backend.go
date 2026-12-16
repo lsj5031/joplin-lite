@@ -521,12 +521,15 @@ func (b *backend) Settings() desktopSettings {
 	}
 	b.syncMu.Lock()
 	cfg := *b.cfg
+	keychainMaster := false
 	if b.launch.ReuseOfficialKeychain {
+		keychainMaster = strings.TrimSpace(cfg.MasterPassword) != ""
 		cfg.MasterPassword = ""
 		cfg.NoSync = false // Keep the protected target visible even on a local-only run.
 	}
 	b.syncMu.Unlock()
 	s := settingsFromConfig(&cfg)
+	s.MasterPasswordFromKeychain = keychainMaster
 	s.Dark = loadDarkSetting(b.db)
 	return s
 }

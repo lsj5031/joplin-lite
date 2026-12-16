@@ -705,8 +705,8 @@ func ruleNoteListInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map
 	}
 	search, sok := uiKeyNode(t, "search-field")
 	if sok {
-		cardLeft := pane.X + pane.Border[3]
-		cardRight := pane.X + pane.W - pane.Border[1]
+		cardLeft := pane.X
+		cardRight := pane.X + pane.W
 		if !uiNear(search.X, cardLeft, 0.5) || !uiNear(search.X+search.W, cardRight, 0.5) {
 			uiFail(res, t, "align/note-list-inset", "search-field",
 				fmt.Sprintf("search %s..%s, card %s..%s", uiFmt(search.X), uiFmt(search.X+search.W), uiFmt(cardLeft), uiFmt(cardRight)),
@@ -1864,10 +1864,12 @@ func uiGroupAncestor(t uiTree, idx map[uint64]int, n uiNode) bool {
 	return false
 }
 
-// effect/surface-glass: glass panes share one material and tint, cast no
-// shadow, and leave their edge to MyGO's lit rim. Large panes add Clarity;
-// the search field keeps the plain regular material. Adjacent meta pills use
-// one glass.NewGroup bezel, and pressable glass pills are interactive.
+// effect/surface-glass: glass panes share one material and tint, ArcMD's
+// 1 px gradient rim and at most ONE soft floating shadow (Y 14, blur 34,
+// spread -6). Large panes add Clarity; the search field keeps the plain
+// regular material. Adjacent meta pills use one glass.NewGroup bezel, and
+// pressable glass pills are interactive. The chosen settings row is a plain
+// fill, not glass.
 func ruleSurfaceGlass(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	required := map[string]bool{"rail-pane": true, "notes-pane": true, "editor-pane": true, "search-field": true}
@@ -1876,13 +1878,23 @@ func ruleSurfaceGlass(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[
 			continue
 		}
 		isGlass := strings.Contains(n.Material, "glass")
-		if isGlass && len(n.Shadows) > 0 {
+		if isGlass && len(n.Shadows) > 1 {
 			uiFail(res, t, "effect/surface-glass", uiName(n),
-				fmt.Sprintf("glass casts %d shadow(s)", len(n.Shadows)), "the lit glass rim, no shadow", &c)
+				fmt.Sprintf("glass stacks %d shadows", len(n.Shadows)), "one ArcMD floating shadow", &c)
 		}
-		if isGlass && (n.BorderColour != "" || uiBordered(n)) && n.Key != "search-field" {
+		if isGlass && len(n.Shadows) == 1 {
+			sh := n.Shadows[0]
+			if sh.Inset || !uiNear(sh.X, 0, 0.01) || !uiNear(sh.Y, 14, 0.01) || !uiNear(sh.Blur, 34, 0.01) || !uiNear(sh.Spread, -6, 0.01) {
+				uiFail(res, t, "effect/surface-glass", uiName(n),
+					fmt.Sprintf("glass shadow (%s,%s,%s,%s)", uiFmt(sh.X), uiFmt(sh.Y), uiFmt(sh.Blur), uiFmt(sh.Spread)), "the one ArcMD (0,14,34,-6) shadow", &c)
+			}
+			if r, g, b, _, ok := uiRGBA(sh.Colour); ok && r == 0 && g == 0 && b == 0 {
+				uiFail(res, t, "effect/surface-glass", uiName(n), "pure black glass shadow "+sh.Colour, "a theme-tinted shadow", &c)
+			}
+		}
+		if isGlass && (n.BorderColour != "" || (uiBordered(n) && n.Border != [4]float32{1, 1, 1, 1})) && n.Key != "search-field" {
 			uiFail(res, t, "effect/surface-glass", uiName(n),
-				"glass paints a custom border", "the lit glass rim alone", &c)
+				"glass paints a custom border instead of the 1 px gradient rim", "the lit gradient rim alone", &c)
 		}
 		if isGlass && uiGroupAncestor(t, idx, n) {
 			uiFail(res, t, "effect/surface-glass", uiName(n),
@@ -1912,9 +1924,14 @@ func ruleSurfaceGlass(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[
 		}
 		if n.Checked {
 			for _, id := range settingsSectionIDs {
-				if n.Key == id && !isGlass {
-					uiFail(res, t, "effect/surface-glass", uiName(n),
-						"chosen settings row material "+n.Material, "the shared glass material", &c)
+				if n.Key == id {
+					if isGlass {
+						uiFail(res, t, "effect/surface-glass", uiName(n),
+							"chosen settings row uses glass", "a plain selected fill", &c)
+					} else if n.Background == "" {
+						uiFail(res, t, "effect/surface-glass", uiName(n),
+							"chosen settings row paints no fill", "a plain selected fill", &c)
+					}
 				}
 			}
 		}
@@ -2252,6 +2269,11 @@ func rulePureEnds(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint
 			if !strings.HasPrefix(p.value, "#") || len(p.value) < 7 {
 				continue
 			}
+			// ArcMD selected rows are translucent white fills (white 74% /
+			// 13%), not an opaque pure white surface.
+			if len(p.value) >= 9 && !strings.EqualFold(p.value[7:9], "FF") {
+				continue
+			}
 			rgb := strings.ToUpper(p.value[1:7])
 			if rgb == "000000" || rgb == "FFFFFF" {
 				uiFail(res, t, "color/pure-black-white", uiName(n), p.kind+" "+p.value, "a tinted colour", &c)
@@ -2399,12 +2421,17 @@ func ruleSettingsFlat(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[
 }
 
 // state/settings-sidebar-flat: the chosen section row is the rail's quiet tint,
-// with no border and no card around it.
+// with no border and no card around it. The rail never shows a scrollbar or
+// reserves a gutter for one.
 func ruleSettingsSidebarFlat(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	nav, ok := uiKeyNode(t, "settings-nav")
 	if !ok {
 		return
+	}
+	if nav.Scrollbar || nav.OverflowY {
+		uiFail(res, t, "state/settings-sidebar-flat", uiName(nav),
+			"sidebar paints a scrollbar or overflows", "a fixed rail with no scrollbar", &c)
 	}
 	for _, di := range uiSubtree(t.Nodes, kids, nav.ID) {
 		n := t.Nodes[di]
@@ -2645,7 +2672,7 @@ func ruleSingleBoundary(res *uiRuleResult, t uiTree, idx map[uint64]int, kids ma
 			uiFail(res, t, "border/single-boundary", name,
 				"inset card material "+n.Material, "one glass surface with its lit rim", &c)
 		}
-		if uiBordered(n) || n.BorderColour != "" {
+		if n.BorderColour != "" || (uiBordered(n) && !(n.Border == [4]float32{1, 1, 1, 1} && n.BorderColour == "")) {
 			uiFail(res, t, "border/single-boundary", name,
 				"inset card paints a custom border", "one glass rim, no custom border", &c)
 		}
@@ -2671,7 +2698,7 @@ func ruleSingleBoundary(res *uiRuleResult, t uiTree, idx map[uint64]int, kids ma
 				break
 			}
 			anc := t.Nodes[pi]
-			if uiBordered(anc) {
+			if uiBordered(anc) || strings.Contains(anc.Material, "glass") || anc.Key == "welcome-card" {
 				checkCard("welcome-card", anc)
 				break
 			}

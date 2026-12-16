@@ -78,16 +78,11 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		})
 
 		_, windowH := c.Size()
-		pageH := settingsStandardBodyHeight
-		switch a.settingsSection {
-		case settingsSectionGeneral:
-			pageH = settingsGeneralBodyHeight
-		case settingsSectionSync:
-			pageH = settingsSyncBodyHeight
-		case settingsSectionClipper:
-			pageH = settingsClipperBodyHeight
-		}
-		bodyH := min(pageH, max(float32(180), float32(windowH)-2*floatingMargin-176))
+		// One body height for every section keeps the title, rail, divider,
+		// fields and footer on one fixed spine when the section changes. The
+		// sidebar's four rows fit in this height at every supported window
+		// size, so the rail never scrolls.
+		bodyH := min(settingsSyncBodyHeight, max(float32(180), float32(windowH)-2*floatingMargin-176))
 		ui.Row(c.Key("settings-body")).Width(settingsDialogContentWidth).Height(bodyH).
 			Gap(space5).AlignItems(ui.Stretch).Children(func() {
 			a.settingsSidebar(c)
@@ -154,10 +149,15 @@ func (a *nativeApp) settingsSidebar(c *ui.Context) {
 		nav = underTheme(c, settingsNavTheme, func() ui.Element {
 			return ui.Sidebar(c.Key("settings-nav"), &selected, func() {
 				for i, name := range settingsSectionNames {
-					ui.SidebarItem(c, settingsSectionIDs[i], settingsSectionIcons[i], name).
+					item := ui.SidebarItem(c, settingsSectionIDs[i], settingsSectionIcons[i], name).
 						Padding(space2, space3).MinHeight(36)
+					// ArcMD gives the chosen settings row a tiny soft shadow in
+					// light and none in dark; the row stays a plain fill.
+					if settingsSectionIDs[i] == selected && !darkPalette {
+						item = item.Shadow(0, 1, 3, 0, chosenDropShadow)
+					}
 				}
-			}).Padding(space2, 0).Gap(space1).Grow(1)
+			}).Padding(space2).Gap(space1).Grow(1).Scrollbars(false)
 		})
 	})
 	if nav.Changed() {
@@ -376,20 +376,36 @@ func (a *nativeApp) settingsSecurityPage(c *ui.Context, t *ui.Theme) {
 		settingsSectionLabel(c, "Encryption")
 		ui.Text(c, "Decrypts synced notes on this device. Stored locally in this vault and never sent anywhere.").
 			FontSize(sizeUI).TextColor(inkSoft).Width(settingsCardContent)
-		a.settingsSecretField(c, "Master password", "Password for end-to-end encryption in this vault.", "Show master password", func() {
-			master := ui.TextInput(c.Key("settings-e2ee"), &a.settings.MasterPassword).
-				Placeholder("Leave empty when E2EE is off").
-				Label("E2EE master password").Width(settingsCardContent)
-			if !a.settingsReveal {
-				master.Password()
-			}
-			master.Bind(&a.settingsFocus)
-		})
+		if a.settings.MasterPasswordFromKeychain {
+			// The official profile keeps the master password in Joplin's
+			// Keychain. Show that state without loading or revealing the
+			// secret into the dialog draft.
+			keychainValue := "Stored in Joplin's Keychain"
+			a.settingsField(c, "Master password", "Managed by Joplin's Keychain on this Mac.", func() {
+				master := ui.TextInput(c.Key("settings-e2ee"), &keychainValue).
+					Label("E2EE master password").Width(settingsCardContent).ReadOnly(true)
+				master.Bind(&a.settingsFocus)
+			})
+			ui.Text(c, "The master password comes from Joplin's Keychain. It is read-only here and is not saved in this profile.").
+				FontSize(sizeSmall).TextColor(inkSoft).Width(settingsCardContent)
+		} else {
+			a.settingsSecretField(c, "Master password", "Password for end-to-end encryption in this vault.", "Show master password", func() {
+				master := ui.TextInput(c.Key("settings-e2ee"), &a.settings.MasterPassword).
+					Placeholder("Leave empty when E2EE is off").
+					Label("E2EE master password").Width(settingsCardContent)
+				if !a.settingsReveal {
+					master.Password()
+				}
+				master.Bind(&a.settingsFocus)
+			})
+		}
 
-		on := strings.TrimSpace(a.settings.MasterPassword) != ""
+		on := strings.TrimSpace(a.settings.MasterPassword) != "" || a.settings.MasterPasswordFromKeychain
 		state, ink := "E2EE is off. Add a master password to encrypt synced notes.", amberInk
 		icon := iconAlert
 		switch {
+		case a.settings.MasterPasswordFromKeychain:
+			state, ink, icon = "E2EE is on. Using the master password from Joplin's Keychain.", routeBlue, iconCheck
 		case a.settings.Target == targetOff && on:
 			state, ink, icon = "E2EE is on. Sync is off, so nothing leaves this device.", routeBlue, iconCheck
 		case a.settings.Target == targetOff:

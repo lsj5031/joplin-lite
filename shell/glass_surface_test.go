@@ -47,8 +47,15 @@ func TestGlassSurfacesShareOneRecipe(t *testing.T) {
 		"glassPaneSurface(cardShell(p), glassCardTone, glassCardTint)",
 		"fieldFill = glassFieldTint.Alpha(glassTintAmount)",
 		"Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassWellTint)})",
-		"glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusPanel)",
-		"glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusControl)",
+		"func floatingSurface(p ui.Element) ui.Element",
+		"p.Shadow(0, 14, 34, -6, glassShadow)",
+		"func glassBanner(p ui.Element) ui.Element",
+		"glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusControl).NoShadow()",
+		"func arcGlassFinish(p ui.Element, radius float32) ui.Element",
+		"BorderLinearGradient(glassRimGradient())",
+		"painter.FillGradient(r, glassSheenGradient(), radius)",
+		"Angle: 145",
+		"Angle: 135",
 		"btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: tint, Interactive: true})",
 		"glass.NewGroup(c.Key(key))",
 		"metaPillRadius = metaPillHeight / 2",
@@ -65,13 +72,15 @@ func TestGlassSurfacesShareOneRecipe(t *testing.T) {
 			t.Errorf("design.go brought back the old per-pane edge %q", gone)
 		}
 	}
-	if strings.Contains(src, ".Shadow(") {
-		t.Error("design.go paints a custom shadow; glass surfaces use the rim only")
-	}
-	for _, gone := range []string{".Border(1, glassEdge)", ".Border(1, fieldEdge)", ".Border(1, ui.Transparent)", "glass.Glass{Style: glass.Regular, Tint: g.shown}", "applyRaisedShadow", "applyFloatingShadow"} {
+	for _, gone := range []string{".Border(1, glassEdge)", ".Border(1, fieldEdge)", "glass.Glass{Style: glass.Regular, Tint: g.shown}", "applyRaisedShadow", "applyFloatingShadow"} {
 		if strings.Contains(src, gone) {
-			t.Errorf("design.go brought back a custom glass border/shadow %q", gone)
+			t.Errorf("design.go brought back a legacy glass border/shadow %q", gone)
 		}
+	}
+	// ArcMD keeps ONE floating shadow recipe in the design: no second stacked
+	// shadow token on glass layers.
+	if strings.Count(src, "p.Shadow(0, 14, 34, -6, glassShadow)") != 1 {
+		t.Error("floatingSurface must paint the single ArcMD (0,14,34,-6) shadow")
 	}
 	workspace, err := os.ReadFile("workspace.go")
 	if err != nil {

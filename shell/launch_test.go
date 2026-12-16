@@ -212,8 +212,8 @@ func TestOfficialRestartAndSettingsKeepSecretsInMemory(t *testing.T) {
 	if err := os.Remove(cache); err != nil {
 		t.Fatal(err)
 	}
-	if s := be.Settings(); s.MasterPassword != "" || s.Target != 7 {
-		t.Fatal("recovered password exposed to Settings")
+	if s := be.Settings(); s.MasterPassword != "" || s.Target != 7 || !s.MasterPasswordFromKeychain {
+		t.Fatal("recovered password exposed to Settings or Keychain E2EE state lost")
 	}
 	// Exercise the actual settings view, including the secret reveal.
 	registerFonts()
@@ -225,6 +225,23 @@ func TestOfficialRestartAndSettingsKeepSecretsInMemory(t *testing.T) {
 	click(t, tt, "Show")
 	if app.settings.MasterPassword != "" || app.settings.Password != "" || tt.HasText(syntheticMaster) || tt.HasText("synthetic-bearer") {
 		t.Fatal("recovered secret entered UI state")
+	}
+	// Security reports the real E2EE state from the Keychain recovery and
+	// keeps the master field read-only, with no Show switch and no secret.
+	click(t, tt, "Security")
+	settle(tt)
+	if !tt.HasText("E2EE is on. Using the master password from Joplin's Keychain.") {
+		t.Fatalf("Keychain E2EE state is missing; texts = %q", tt.Texts())
+	}
+	if tt.HasText("Show master password") {
+		t.Fatal("Keychain mode still offers a master password reveal switch")
+	}
+	field, ok := tt.AccessByRole(ui.RoleTextField, "E2EE master password")
+	if !ok || !field.ReadOnly {
+		t.Fatalf("Keychain master password field is not read-only: ok=%v field=%+v", ok, field)
+	}
+	if app.settings.MasterPassword != "" || tt.HasText(syntheticMaster) {
+		t.Fatal("Keychain master password entered the dialog draft")
 	}
 	s := be.Settings()
 	s.APIToken = "changed-api-token"
@@ -240,6 +257,9 @@ func TestOfficialRestartAndSettingsKeepSecretsInMemory(t *testing.T) {
 	stored, _, err := loadStoredSettings(be.db)
 	if err != nil || stored.MasterPassword != "" {
 		t.Fatal("settings persisted the recovered password")
+	}
+	if rawMaster, err := be.db.GetSetting(settingMasterPassword); err != nil || rawMaster != "" {
+		t.Fatalf("Keychain save wrote the master password key: %q %v", rawMaster, err)
 	}
 	s.MasterPassword = syntheticMaster
 	if err := be.ApplySettings(s); err == nil {
