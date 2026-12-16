@@ -370,8 +370,9 @@ func TestSearchSnippetHoverContext(t *testing.T) {
 			if !strings.Contains(n.MatchSnippet, "the harbour site") || len([]rune(n.MatchSnippet)) > 96 {
 				t.Fatalf("snippet = %q", n.MatchSnippet)
 			}
-			if len([]rune(n.MatchContext)) <= len([]rune(n.MatchSnippet)) || len([]rune(n.MatchContext)) > 240 ||
-				!strings.Contains(n.MatchContext, "the harbour site") || !strings.Contains(n.MatchContext, "ferry") {
+			if len([]rune(n.MatchContext)) <= 240 || len([]rune(n.MatchContext)) > 600 ||
+				!strings.Contains(n.MatchContext, "the harbour site") || !strings.Contains(n.MatchContext, "ferry") ||
+				!strings.Contains(n.MatchContext, "More trailing context") {
 				t.Fatalf("hover context = %q (%d runes)", n.MatchContext, len([]rune(n.MatchContext)))
 			}
 		}

@@ -541,6 +541,8 @@ func designTheme() *ui.Theme {
 	t.InverseText = paper
 	t.MenuMaterial = glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}
 	t.TooltipMaterial = glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}
+	t.MenuShadow = glassShadow
+	t.TooltipShadow = glassShadow
 	t.Scrollbar = hairlineStrong
 	t.ScrollbarWidth = 6
 	t.Radius = radiusControl
@@ -675,6 +677,18 @@ func (a *nativeApp) modal(c *ui.Context, key string, open *bool, fn func()) {
 // dialogs take the roomy default; a dense form such as Settings uses space4
 // and space2 so its fields fit the window without losing the footer.
 func (a *nativeApp) modalFrame(c *ui.Context, key string, open *bool, pad, gap float32, fn func()) {
+	a.modalFrameAt(c, key, open, pad, gap, false, fn)
+}
+
+// modalFrameTop is modalFrame with the panel's top edge held at the position
+// of the tallest page, so a dialog whose height follows its content does not
+// jump vertically and shift its rail when the page changes. The footer still
+// sits on the panel's bottom edge.
+func (a *nativeApp) modalFrameTop(c *ui.Context, key string, open *bool, pad, gap float32, fn func()) {
+	a.modalFrameAt(c, key, open, pad, gap, true, fn)
+}
+
+func (a *nativeApp) modalFrameAt(c *ui.Context, key string, open *bool, pad, gap float32, topAnchored bool, fn func()) {
 	if !*open {
 		return
 	}
@@ -686,6 +700,11 @@ func (a *nativeApp) modalFrame(c *ui.Context, key string, open *bool, pad, gap f
 		v := back.Keyframes("scrim", motionBackdropFrames)
 		back.Background(scrim.Alpha(float32(scrim.A) / 255 * v))
 		panel.Padding(pad).Gap(gap).MaxWidth(width - 2*floatingMargin).MaxHeight(height - 2*floatingMargin)
+		if topAnchored {
+			back.Justify(ui.Start)
+			maxBody := min(settingsSyncBodyHeight, max(float32(180), height-2*floatingMargin-176))
+			panel.MarginTop(max(float32(0), (height-(maxBody+156))/2))
+		}
 		floatingSurface(panel)
 		panelIn(panel)
 		fn()
@@ -1332,10 +1351,10 @@ const (
 	// Each page keeps the smallest calm viewport that holds its content. The
 	// dialog fits the page instead of leaving a large hollow body on General,
 	// Security or Clipper; a long sync form gets the taller scrolling frame.
-	settingsGeneralBodyHeight  = float32(132)
-	settingsStandardBodyHeight = float32(200)
-	settingsSyncBodyHeight     = float32(392)
-	settingsClipperBodyHeight  = float32(240)
+	settingsGeneralBodyHeight  = float32(172)
+	settingsStandardBodyHeight = float32(180)
+	settingsSyncBodyHeight     = float32(360) // tallest sync form
+	settingsClipperBodyHeight  = float32(200)
 
 	// settingsChoiceWidth is the compact right-hand control width for a
 	// one-row setting (the sync target picker and the appearance choice).

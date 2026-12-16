@@ -574,7 +574,7 @@ func TestUIGlassSurfaceRule(t *testing.T) {
 			{ID: 1, Key: "notes-pane", X: 20, Y: 20, W: 300, H: 400, Material: glassPane},
 			{ID: 2, Key: "editor-pane", X: 330, Y: 20, W: 600, H: 400, Material: glassPane},
 			{ID: 3, Key: "search-field", X: 30, Y: 30, W: 200, H: 34, Material: glass},
-			{ID: 4, Key: "dialog-panel", Role: "dialog", X: 300, Y: 100, W: 300, H: 200, Material: glass},
+			{ID: 4, Key: "dialog-panel", Role: "dialog", X: 300, Y: 100, W: 300, H: 200, Material: glass, Shadows: []uiShadow{arcShadow}},
 			{ID: 5, Key: "editor-meta-context", X: 500, Y: 20, W: 200, H: 32},
 			{ID: 6, Parent: 5, Key: "hdr-move", X: 500, Y: 22, W: 80, H: 28, Background: "#FCFCF8", Material: glass + " interactive"},
 			{ID: 7, Parent: 5, Key: "hdr-tags", X: 588, Y: 22, W: 60, H: 28, Background: "#FCFCF8", Material: glass + " interactive"},
@@ -615,6 +615,8 @@ func TestUIGlassSurfaceRule(t *testing.T) {
 		{"glass stacked shadow", func(n []uiNode) []uiNode { n[2].Shadows = []uiShadow{arcShadow, arcShadow}; return n }, 1},
 		{"panel shadow", func(n []uiNode) []uiNode { n[3].Shadows = []uiShadow{shadow}; return n }, 1},
 		{"panel arc shadow", func(n []uiNode) []uiNode { n[3].Shadows = []uiShadow{arcShadow}; return n }, 0},
+		{"floating menu without shadow", func(n []uiNode) []uiNode { n[3].Role = "menu"; n[3].Shadows = nil; return n }, 1},
+		{"floating tooltip without shadow", func(n []uiNode) []uiNode { n[3].Role = "tooltip"; n[3].Shadows = nil; return n }, 1},
 		{"glass context row", func(n []uiNode) []uiNode { n[4].Material = glass; return n }, 1},
 		{"merged group", func(n []uiNode) []uiNode { n[4].Material = "glass group(2)"; return n }, 3},
 	}

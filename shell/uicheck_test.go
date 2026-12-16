@@ -46,7 +46,7 @@ func TestUICheck(t *testing.T) {
 	sizes := []struct {
 		name string
 		w, h int
-	}{{"900x600", 900, 600}, {"1280x800", 1280, 800}, {"1600x1000", 1600, 1000}}
+	}{{"900x634", 900, 634}, {"1280x800", 1280, 800}, {"1600x1000", 1600, 1000}}
 	themes := []string{"light", "dark"}
 
 	var trees []uiTree

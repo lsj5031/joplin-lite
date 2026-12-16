@@ -22,6 +22,8 @@ patches=(
   "$root/shell/patches/mygo-input-inset.patch"
   "$root/shell/patches/mygo-scroll-append.patch"
   "$root/shell/patches/mygo-glass-chrome.patch"
+  "$root/shell/patches/mygo-tooltip-below-clamp.patch"
+  "$root/shell/patches/mygo-floating-shadow.patch"
 )
 dest="$root/tmp/mygo-patched"
 stamp="$version:$(git hash-object "${patches[@]}")"
@@ -64,4 +66,4 @@ done
 printf '%s\n' "$stamp" > "$stage/.joplin-patch"
 mv "$stage" "$dest"
 stage=""
-echo "Prepared MyGO $version with preview row estimates, the modal tooltip fix, inline images, underlined links, the uicheck layout tree export, token-scale controls, ink-centred label icons, the shared state scale, the Round 3 input, Markdown and debug-tree fixes, the Round 4 macOS Text Size preference, the Round 5 preview-group accessibility fix, the input inset clip, and the steady scroll extent for appending rows."
+echo "Prepared MyGO $version with preview row estimates, the modal tooltip fix, inline images, underlined links, the uicheck layout tree export, token-scale controls, ink-centred label icons, the shared state scale, the Round 3 input, Markdown and debug-tree fixes, the Round 4 macOS Text Size preference, the Round 5 preview-group accessibility fix, the input inset clip, the steady scroll extent for appending rows, the below-first height-clamped tooltips, and the one raised shadow on glass menus and tooltips."

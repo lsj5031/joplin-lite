@@ -376,7 +376,7 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 			s.MatchSnippet = noteSnippet(s.MatchSnippet, rawExcerpt)
 		}
 		if s.MatchContext != "" {
-			s.MatchContext = notePassage(s.MatchContext, rawExcerpt, 240)
+			s.MatchContext = notePassage(s.MatchContext, rawExcerpt, 600)
 		}
 		if tagIDs != "" {
 			s.TagIDs = strings.Split(tagIDs, ",")

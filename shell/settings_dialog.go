@@ -85,7 +85,7 @@ func settingsInlineRow(c *ui.Context, rowKey, label, desc string, control func()
 func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 	wasOpen := a.settingsOpen
 	a.pollDropbox(c)
-	a.modalFrame(c, "settings", &a.settingsOpen, space5, space4, func() {
+	a.modalFrameTop(c, "settings", &a.settingsOpen, space5, space4, func() {
 		// Return saves from a field, as the footer's Save does. A button
 		// keeps Return for its own press.
 		if c.FocusTakesText() && c.KeyDown(ui.KeyEnter) {
@@ -104,11 +104,21 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		})
 
 		_, windowH := c.Size()
-		// One body height for every section keeps the title, rail, divider,
-		// fields and footer on one fixed spine when the section changes. The
-		// sidebar's four rows fit in this height at every supported window
-		// size, so the rail never scrolls.
-		bodyH := min(settingsSyncBodyHeight, max(float32(180), float32(windowH)-2*floatingMargin-176))
+		// Each page takes the height its own content needs, so General,
+		// Security and Clipper do not keep the sync form's tall hollow frame.
+		// Every row still shares the same fixed rail width, divider x and form
+		// left edge, so changing section changes only the dialog height and
+		// the footer stays on its bottom edge.
+		sectionBodyH := settingsGeneralBodyHeight
+		switch a.settingsSection {
+		case settingsSectionSync:
+			sectionBodyH = settingsSyncBodyHeightFor(a.settings.Target)
+		case settingsSectionSecurity:
+			sectionBodyH = settingsStandardBodyHeight
+		case settingsSectionClipper:
+			sectionBodyH = settingsClipperBodyHeight
+		}
+		bodyH := min(sectionBodyH, max(float32(180), float32(windowH)-2*floatingMargin-176))
 		ui.Row(c.Key("settings-body")).Width(settingsBodyWidth).Height(bodyH).
 			Gap(space5).AlignItems(ui.Stretch).Children(func() {
 			a.settingsSidebar(c)
@@ -183,6 +193,24 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 	if a.settingsOpen && a.settingsFocusPending {
 		a.settingsFocus.Focus(c)
 		a.settingsFocusPending = false
+	}
+}
+
+// settingsSyncBodyHeightFor fits the sync page to the fields of each target.
+// The short Off and File system pages keep the rail height, while the longer
+// forms get exactly the room their fields need, up to the tallest S3 form.
+func settingsSyncBodyHeightFor(target int) float32 {
+	switch target {
+	case targetServer, targetWebDAV:
+		return 332
+	case targetNextcloud:
+		return 352
+	case targetDropbox:
+		return 244
+	case targetS3:
+		return 360
+	default:
+		return settingsGeneralBodyHeight
 	}
 }
 

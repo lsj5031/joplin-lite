@@ -6,7 +6,8 @@ cache and applies `mygo-list-estimate.patch`, `mygo-tooltip-modal.patch`,
 `mygo-linked-images.patch`, `mygo-link-underline.patch`,
 `mygo-outline-prefix-item.patch`, `mygo-uicheck-debug.patch`,
 `mygo-token-scale.patch`, `mygo-label-ink-align.patch`, the Round 5
-preview-group patch, `mygo-scroll-append.patch` and `mygo-glass-chrome.patch`.
+preview-group patch, `mygo-scroll-append.patch`, `mygo-glass-chrome.patch`,
+`mygo-tooltip-below-clamp.patch` and `mygo-floating-shadow.patch`.
 `shell/build.sh` runs this step before building.
 
 The directory is a derived copy, not a checkout: do not edit it, and do not
@@ -28,10 +29,24 @@ onto it and preserves the coloring.
 Adds `MenuMaterial`, `TooltipMaterial` and `SidebarItemMaterial` to `ui.Theme`
 so popup menus, tooltips and the chosen settings sidebar row paint the shared
 glass material over their existing background tone. When a glass material is
-set, menus and tooltips draw no custom border or shadow: MyGO's lit rim is the
-edge. Keeps sidebar icons on muted ink instead of low-alpha accent, and exports
-the painted material's string in the uicheck debug tree so the glass surface
-rule can read it.
+set, menus and tooltips draw no custom border: MyGO's lit rim is the edge.
+The shared floating shadow is applied by `mygo-floating-shadow.patch`. Keeps
+sidebar icons on muted ink instead of low-alpha accent, and exports the painted
+material's string in the uicheck debug tree so the glass surface rule can read
+it.
+
+### `mygo-tooltip-below-clamp.patch`
+
+Places tooltips below their anchor when there is room and flips them above it
+when there is not, with a margin on either side. Long tooltip text wraps to a
+readable width, a bounded height and a 12-line clamp with an ellipsis.
+
+### `mygo-floating-shadow.patch`
+
+Keeps one ArcMD (0,14,34,-6) shadow on glass menus and tooltips when
+`MenuShadow`/`TooltipShadow` is set, so every floating layer shares the same
+raised depth. Adds `RoleMenu` to the uicheck debug role names so the glass
+surface rule can check floating menu shadows.
 
 ### `mygo-scroll-append.patch`
 

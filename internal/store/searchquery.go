@@ -286,7 +286,7 @@ func (p *searchPlan) addIndex(index string, e searchExpr, snippets bool) {
 			`CASE WHEN length(substr(n.body, 1, 97)) <= 96 THEN n.body ELSE substr(n.body, max(1, instr(highlight(`+index+`, 2, char(31), ''), char(31)) - 12), 96) END`)
 		p.passageArgs = append(p.passageArgs, "title : ("+e.positiveExpr(trigram)+")")
 		p.passageContexts = append(p.passageContexts, "WHEN n.rowid NOT IN (SELECT rowid FROM "+index+" WHERE "+index+" MATCH ?) THEN "+
-			`CASE WHEN length(substr(n.body, 1, 241)) <= 240 THEN n.body ELSE substr(n.body, max(1, instr(highlight(`+index+`, 2, char(31), ''), char(31)) - 20), 240) END`)
+			`CASE WHEN length(substr(n.body, 1, 601)) <= 600 THEN n.body ELSE substr(n.body, max(1, instr(highlight(`+index+`, 2, char(31), ''), char(31)) - 20), 600) END`)
 		p.passageContextArgs = append(p.passageContextArgs, "title : ("+e.positiveExpr(trigram)+")")
 	}
 }
@@ -309,7 +309,7 @@ func (p *searchPlan) addSubstring(t searchTerm, negative, snippets bool) {
 		if snippets && !negative {
 			p.passages = append(p.passages, "WHEN "+title+" = 0 THEN substr(n.body, max(1, "+body+" - 12), 96)")
 			p.passageArgs = append(p.passageArgs, t.text, t.text)
-			p.passageContexts = append(p.passageContexts, "WHEN "+title+" = 0 THEN substr(n.body, max(1, "+body+" - 20), 240)")
+			p.passageContexts = append(p.passageContexts, "WHEN "+title+" = 0 THEN substr(n.body, max(1, "+body+" - 20), 600)")
 			p.passageContextArgs = append(p.passageContextArgs, t.text, t.text)
 		}
 	}
@@ -406,7 +406,7 @@ func (p *searchPlan) addCharIndex(e searchExpr, snippets bool, probeBroad func(i
 		}
 		p.passages = append(p.passages, "WHEN "+position("n.title")+" = 0 THEN substr(n.body, max(1, "+position("n.body")+" - 12), 96)")
 		p.passageArgs = append(p.passageArgs, t.text, t.text)
-		p.passageContexts = append(p.passageContexts, "WHEN "+position("n.title")+" = 0 THEN substr(n.body, max(1, "+position("n.body")+" - 20), 240)")
+		p.passageContexts = append(p.passageContexts, "WHEN "+position("n.title")+" = 0 THEN substr(n.body, max(1, "+position("n.body")+" - 20), 600)")
 		p.passageContextArgs = append(p.passageContextArgs, t.text, t.text)
 	}
 }

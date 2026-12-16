@@ -2072,6 +2072,11 @@ func ruleSurfaceGlass(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[
 				uiFail(res, t, "effect/surface-glass", uiName(n), "pure black glass shadow "+sh.Colour, "a theme-tinted shadow", &c)
 			}
 		}
+		// Every floating glass layer is lifted by the one ArcMD shadow: a
+		// dialog, a menu and a tooltip share the same raised depth.
+		if isGlass && len(n.Shadows) == 0 && (n.Role == "dialog" || n.Role == "menu" || n.Role == "tooltip") {
+			uiFail(res, t, "effect/surface-glass", uiName(n), "floating glass with no shadow", "the one ArcMD (0,14,34,-6) shadow", &c)
+		}
 		if isGlass && (n.BorderColour != "" || (uiBordered(n) && n.Border != [4]float32{1, 1, 1, 1})) && n.Key != "search-field" {
 			uiFail(res, t, "effect/surface-glass", uiName(n),
 				"glass paints a custom border instead of the 1 px gradient rim", "the lit gradient rim alone", &c)

@@ -1,0 +1,52 @@
+--- a/ui/popovermenu.go
++++ b/ui/popovermenu.go
+@@ -1158,6 +1158,9 @@
+ 			Background(t.Surface)
+ 		if t.MenuMaterial != nil {
+ 			panel.Material(t.MenuMaterial)
++			if t.MenuShadow.A != 0 {
++				panel.Shadow(0, 14, 34, -6, t.MenuShadow)
++			}
+ 		} else {
+ 			border := t.MenuBorder
+ 			if border.A == 0 {
+--- a/ui/tooltip.go
++++ b/ui/tooltip.go
+@@ -184,6 +184,9 @@
+ 			if t.TooltipMaterial != nil {
+ 				tip.Background(t.Surface)
+ 				tip.Material(t.TooltipMaterial)
++				if t.TooltipShadow.A != 0 {
++					tip.Shadow(0, 14, 34, -6, t.TooltipShadow)
++				}
+ 			} else {
+ 				tip.Shadow(0, 2, 8, 0, RGBA(0, 0, 0, 0.2))
+ 			}
+--- a/ui/theme.go
++++ b/ui/theme.go
+@@ -73,10 +73,12 @@
+ 	MenuBorder Color
+ 	MenuShadow Color
+ 	// MenuMaterial, when set, paints popup menu panels with glass, whose lit
+-	// rim replaces MenuBorder and MenuShadow. TooltipMaterial does the same
+-	// for tooltips and uses Text for their label.
++	// rim replaces MenuBorder; MenuShadow still lifts the glass panel when it
++	// is set. TooltipMaterial does the same for tooltips and uses Text for
++	// their label; TooltipShadow lifts them when it is set.
+ 	MenuMaterial        Material
+ 	TooltipMaterial     Material
++	TooltipShadow       Color
+ 	SidebarItemMaterial Material
+ 	// Scrollbar colors scroll bar thumbs, ScrollbarWidth DIPs wide (6 by
+ 	// default; 0 is 6): the defaults of ScrollbarStyle, which overrides
+--- a/ui/uicheck_debug.go
++++ b/ui/uicheck_debug.go
+@@ -434,6 +434,8 @@
+ 		return "dialog"
+ 	case RolePopup:
+ 		return "popup"
++	case RoleMenu:
++		return "menu"
+ 	case RoleTooltip:
+ 		return "tooltip"
+ 	case RolePopUpButton:

@@ -1,0 +1,31 @@
+--- a/ui/tooltip.go
++++ b/ui/tooltip.go
+@@ -102,7 +102,7 @@
+ 		tip = coreBox(c).Key(mix(anchor.id, tooltipTipKey)).Absolute().IgnoreInput(true).Role(RoleTooltip)
+ 		fn(tip)
+ 		if tip.attach == 0 {
+-			tip.AttachTo(anchor, AnchorTop, AnchorBottom)
++			tip.AttachTo(anchor, AnchorBottom, AnchorTop).Margin(c.theme.Space(1.5), 0, 0, 0)
+ 		}
+ 		if tip.OverlayShortcut(0, KeyEscape) {
+ 			rt.tips.dismissed = anchor.id
+@@ -179,7 +179,7 @@
+ 		c.parent = c.root
+ 		c.root.dir = p.dir
+ 		tooltipBase(c, p.anchor, func(tip *node) {
+-			tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
++			tip.MaxWidth(t.Space(96)).MaxHeight(t.Space(64)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
+ 				Background(fill).TextColor(text).FontSize(t.FontSize - 1)
+ 			if t.TooltipMaterial != nil {
+ 				tip.Background(t.Surface)
+@@ -187,8 +187,8 @@
+ 			} else {
+ 				tip.Shadow(0, 2, 8, 0, RGBA(0, 0, 0, 0.2))
+ 			}
+-			tip.Children(func() { coreText(c, p.text) })
+-			tip.AttachTo(p.anchor, AnchorTop, AnchorBottom).Margin(0, 0, t.Space(1.5), 0)
++			tip.Children(func() { coreText(c, p.text).MaxLines(12).Ellipsis("…") })
++			tip.AttachTo(p.anchor, AnchorBottom, AnchorTop).Margin(t.Space(1.5), 0, 0, 0)
+ 		})
+ 	}
+ 	c.root.dir = savedDir
