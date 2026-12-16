@@ -243,8 +243,13 @@ func TestPreviewShowsTextAttachmentBesidePDFAndImage(t *testing.T) {
 	if _, ok := waitForImage(t, tt, "Field guide"); !ok {
 		t.Fatal("the PDF page did not paint beside the text block")
 	}
-	if _, ok := waitForImage(t, tt, "Paper sample"); !ok {
-		t.Fatal("the image did not paint beside the text block")
+	// The image is the last block. At 1280x800 it sits below the PDF page,
+	// so scroll the preview to its end before checking the image's real size.
+	tt.Scroll(1000, 700, 0, 2000)
+	tt.Frame()
+	img, ok := waitForImage(t, tt, "Paper sample")
+	if !ok || img.H < 100 {
+		t.Fatalf("the image did not paint beside the text and PDF blocks: %+v", img)
 	}
 }
 
