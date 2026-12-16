@@ -30,12 +30,12 @@ Scenes crossfade over 0.35 s; total 1194 frames (39.80 s). Silent (`AudioMap::no
 
 ## Media
 
-All images are real captures of the current build (Round 10), 1600x943 PNG:
+All images are real captures of the current build, 1600x943 PNG:
 
 | file | source |
 | --- | --- |
-| `media/workspace.png` | converted from `site/img/workspace.webp` (Round 10) |
-| `media/note-history.png` | converted from `site/img/note-history.webp` (Round 10) |
+| `media/workspace.png` | converted from `site/img/workspace.webp` |
+| `media/note-history.png` | converted from `site/img/note-history.webp` |
 | `media/search.png` | fresh capture of the current app: query `sync`, 3 results |
 | `media/settings-sync.png` | fresh capture: Sync target `File system`, Master password (E2EE) card |
 | `media/settings-light.png` | fresh capture: Settings, Light appearance |

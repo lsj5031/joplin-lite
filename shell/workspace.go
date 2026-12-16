@@ -517,10 +517,16 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 	// The card's 1 DIP border sits between the list column edge and the
 	// card content; the 1 DIP margin makes the search field's visible edge
 	// share the exact x of the card's header, rows and footer (noteListInset).
-	box := ui.Box(c.Key("search-field")).Height(34).Grow(2).MinWidth(180).MaxWidth(420).
+	box := ui.Box(c.Key("search-field")).Height(34).Grow(2).MinWidth(180).
 		MarginLeft(1).MarginRight(1).Background(fill).
 		Material(glass.Glass{Style: glass.Regular, Tint: fill}).Radius(12).
 		FocusRingWithin(true)
+	// In the wide note-list column the search field takes the list's full
+	// content width, so its edges match the header, rows and footer. Only the
+	// narrow full-window bar caps it, where a long field would look stranded.
+	if a.narrow {
+		box.MaxWidth(420)
+	}
 	box.Children(func() {
 		ui.Row(c).Fill().AlignItems(ui.Center).Gap(space2).Padding(0, space3).Children(func() {
 			iconOnCap(c, iconSearch, 14, sizeUI, navyText)
@@ -679,9 +685,9 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 			row.Grow(1)
 		}
 		row.Children(func() {
-			dot := ui.Box(c).Size(7, 7).Radius(3.5).Shrink(0)
+			dot := ui.Box(c.Key("footer-status-dot")).Size(7, 7).Radius(3.5).Shrink(0)
 			dot.Background(dot.AnimateColor("state", statusDotColor(st, notice), motionFade))
-			line := ui.Text(c, notice.Line).FontSize(sizeSmall).TextColor(inkSoft).MinWidth(0)
+			line := ui.Text(c.Key("footer-status-text"), notice.Line).FontSize(sizeSmall).TextColor(inkSoft).MinWidth(0)
 			if grow {
 				line.Grow(1).SingleLine()
 			}
@@ -708,16 +714,10 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 				return
 			}
 		}
-		// While a pass runs the trigger says so and goes quiet: the ink drops,
-		// the name changes for a screen reader, and a second press is ignored.
+		// While a pass runs the trigger shows a busy tint and turns its icon;
+		// a second press is ignored until the pass settles.
 		busy := st.Running || st.Pending
-		var syncBtn ui.Element
-		if busy {
-			syncBtn = iconButtonInk(c, "footer-sync-now", iconSync, inkSoft, "Syncing", "A sync is running").
-				Disabled(true)
-		} else {
-			syncBtn = iconButton(c, "footer-sync-now", iconSync, "Sync now", "Synchronize now (Cmd/Ctrl+R)")
-		}
+		syncBtn := syncNowButton(c, busy)
 		if syncBtn.KeyShortcuts(ui.Cmd, ui.KeyR).Clicked() {
 			a.syncNow()
 		}
@@ -794,9 +794,11 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 	if windowsChrome {
 		headerH = 36
 	}
-	leftPad := float32(14)
+	// The header keeps the 4px grid and symmetric air when no traffic lights
+	// reserve a left inset; with window chrome it clears them on the left.
+	leftPad := float32(12)
 	if !a.narrow && bar.Left > 0 {
-		leftPad = max(14, bar.Left+6)
+		leftPad = float32(math.Ceil(float64(max(12, bar.Left+6))/4) * 4)
 	}
 	pane.Children(func() {
 		// On Windows the titlebar above already toggles the rail and the
@@ -804,7 +806,7 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 		// both. It stays on macOS, where it carries the window mark and drag
 		// area instead.
 		if !a.narrow && !windowsChrome {
-			ui.Row(c).Height(headerH).Padding(0, 10, 0, leftPad).AlignItems(ui.Center).DragWindow().Children(func() {
+			ui.Row(c).Height(headerH).Padding(0, space3, 0, leftPad).AlignItems(ui.Center).DragWindow().Children(func() {
 				if bar.Left == 0 {
 					brandLockup(c)
 				}
@@ -834,8 +836,8 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 			}
 		})
 		ui.Column(c.Key("rail-body")).Grow(1).MinHeight(0).Children(func() {
-			ui.Scroll(c.Key("rail-scroll")).TrackScroll(&a.railScroll).Grow(1).Scrollbars(false).Padding(space1, space2, space1, space2).Children(func() {
-				ui.Column(c).Gap(0).Children(func() {
+			ui.Scroll(c.Key("rail-scroll")).TrackScroll(&a.railScroll).Grow(1).Scrollbars(false).Children(func() {
+				ui.Column(c).Gap(0).Padding(space1, space2, space1, space2).Children(func() {
 					a.notebookSection(c, t)
 					// Tags follow the notebook tree instead of being pinned to the
 					// bottom of a growing pane, so a short tree does not open a
@@ -1082,8 +1084,9 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 	id := nb.ID
 	chosen := a.chosenRail() == id
 	renaming := a.inlineRenameKind == "notebook" && a.inlineRenameID == id
-	row := ui.Row(c).Height(navRowHeight).Grow(1).MinWidth(0).
-		Radius(radiusControl).AlignItems(ui.Center).Gap(space2).PaddingEnd(8).TextColor(inkNavy)
+	row := ui.Row(c.Key("rail-item:" + id)).Height(navRowHeight).Grow(1).MinWidth(0).
+		Radius(radiusControl).AlignItems(ui.Center).Gap(space2).
+		PaddingStart(railChoiceInset).PaddingEnd(railChoiceInset).TextColor(inkNavy)
 	hover := row.Animate("hover", boolF(row.Hovered()), motionHover.Duration)
 	dropping := false
 	if !renaming {
@@ -1215,7 +1218,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 
 	row := ui.Row(c.Key("rail:" + key)).Height(navRowHeight).MinHeight(navRowHeight).
 		Radius(radiusControl).AlignItems(ui.Center).Gap(space2).Shrink(0).
-		PaddingStart(8 + float32(min(depth, 6))*12).PaddingEnd(8).
+		PaddingStart(railChoiceInset + float32(min(depth, 6))*12).PaddingEnd(railChoiceInset).
 		Role(ui.RoleTreeItem).Level(depth + 1).Selected(chosen).TextColor(inkNavy)
 	hover := row.Animate("hover", boolF(row.Hovered()), motionHover.Duration)
 	dropping := false

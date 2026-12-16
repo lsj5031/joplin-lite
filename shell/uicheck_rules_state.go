@@ -240,6 +240,10 @@ func ruleBusy(res *uiRuleResult, probes []uiProbe) {
 			uiAdd(res, uiProbeTree(p), "state/busy", "sync controls",
 				"nothing is disabled while sync runs", "nothing changes")
 		}
+		if !p.Busy.Moved {
+			uiAdd(res, uiProbeTree(p), "state/busy", "sync trigger",
+				"the busy icon stays still across frames", "the running sync icon moves")
+		}
 	}
 }
 

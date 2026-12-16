@@ -248,6 +248,9 @@ type uiBusyProbe struct {
 	Shown    bool
 	Disabled bool
 	What     string
+	// Moved is true when the running sync trigger's pixels change over time:
+	// the icon visibly turns instead of freezing on a static busy glyph.
+	Moved bool
 	// SecondPress is true when a press on the sync trigger while a pass runs
 	// starts nothing: the trigger is quiet, whatever it reports about itself.
 	SecondPress bool
@@ -371,7 +374,11 @@ var uiRules = []uiRule{
 	{"align/icon-text", "W", "more than 1px off (icon ink vs label cap ink)"},
 	{"align/trailing", "E", "1px or more spread"},
 	{"align/heading-body", "W", "any difference"},
-	{"align/note-list-inset", "E", "search field, header controls, list rows/pills or footer off the shared inset; shortcut badge outside the field"},
+	{"align/note-list-inset", "E", "search field, header controls, list rows/pills, footer dot or text off the shared inset; shortcut badge outside the field"},
+	{"space/rail-choice-inset", "E", "a rail chosen or hovered tint closer than 12 DIP to its edge or icon"},
+	{"layout/settings-scroll-gutter", "E", "the settings scroll bar overlaps a card or the card column drifts from the scroll start"},
+	{"border/nested-surface", "E", "a filled settings card inside the bordered dialog paints a second border"},
+	{"form/secret-placeholder", "E", "an empty secret or password field shows no placeholder"},
 	{"align/editor-meta-bar", "E", "meta bar off the title start, a pill off the shared recipe, bare text outside a pill, or metadata painted as a control pill"},
 	{"align/conflict-status", "E", "the conflict status painted as a control, or off the title spine"},
 	{"align/rail-labels", "E", "All notes, Conflicts and tag labels off one icon-column edge"},
@@ -430,7 +437,7 @@ var uiRules = []uiRule{
 	{"state/menu-item", "E", "any missing or a dead item that looks live"},
 	{"state/menu-anchor", "E", "it stays"},
 	{"state/menu-dialog", "E", "it stays or answers the wrong one"},
-	{"state/busy", "W", "nothing changes"},
+	{"state/busy", "W", "nothing changes or the running sync icon stays still"},
 	{"state/error-place", "W", "footer only"},
 	{"state/error-details", "E", "the footer lacks Details, or the dialog lacks the cause or the next action"},
 	{"state/confirm-permanence", "E", "the dialog omits that deletion is permanent or that attachments go too"},

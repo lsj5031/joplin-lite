@@ -129,6 +129,8 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 			{ID: 43, Parent: 40, Key: "palette:b", X: 800, Y: 240, W: 480, H: 36, Pad: [4]float32{8, 12, 8, 12}, GapX: 8, Radius: 6, Clickable: true},
 			{ID: 44, Parent: 40, Text: "Note B", X: 820, Y: 250, W: 80, H: 15},
 
+			{ID: 9, Parent: 8, Key: "footer-status-dot", X: 113, Y: 560, W: 7, H: 7},
+			{ID: 10, Parent: 8, Key: "footer-status-text", X: 128, Y: 556, W: 60, H: 15},
 			{ID: 45, Parent: 20, Key: "hdr-meta", X: 980, Y: 8, W: 60, H: 28, Pad: [4]float32{4, 8, 4, 8}, GapX: 4, Radius: 6},
 		},
 	}
@@ -158,6 +160,13 @@ func TestUISharedRecipeRulesFireOnDrift(t *testing.T) {
 	}{
 		{"note-list search drift", ruleNoteListInset, func(ns []uiNode) { ns[2].X += 6 }},
 		{"note-list inset drift", ruleNoteListInset, func(ns []uiNode) { ns[5].Pad[3] = 8 }},
+		{"note-list footer dot drift", ruleNoteListInset, func(ns []uiNode) {
+			for i := range ns {
+				if ns[i].Key == "footer-status-dot" {
+					ns[i].X += 4
+				}
+			}
+		}},
 		{"meta pill height", ruleEditorMetaBar, func(ns []uiNode) { ns[10].H = 26 }},
 		{"meta bar left", ruleEditorMetaBar, func(ns []uiNode) { ns[10].X = 540 }},
 		{"meta metadata painted as pill", ruleEditorMetaBar, func(ns []uiNode) { ns[len(ns)-1].Background = "#E9EEE3" }},
@@ -654,6 +663,110 @@ func TestUICodeCommentContrast(t *testing.T) {
 
 // TestUISelectionContrast measures the primary ink of a chosen row over its
 // rest, hover and pressed tints in both palettes. The dark hover tint at 46%
+// TestUIBusyRuleNeedsMotion proves the busy rule accepts a moving busy trigger
+// and rejects a static one.
+func TestUIBusyRuleNeedsMotion(t *testing.T) {
+	var res uiRuleResult
+	ruleBusy(&res, []uiProbe{{Busy: &uiBusyProbe{Shown: true, Disabled: true, Moved: true}}})
+	if len(res.Findings) != 0 {
+		t.Fatalf("state/busy rejected a moving busy trigger: %+v", res.Findings)
+	}
+	res = uiRuleResult{}
+	ruleBusy(&res, []uiProbe{{Busy: &uiBusyProbe{Shown: true, Disabled: true, Moved: false}}})
+	got := 0
+	for _, f := range res.Findings {
+		if f.Rule == "state/busy" {
+			got++
+		}
+	}
+	if got != 1 {
+		t.Fatalf("state/busy accepted a static busy trigger: got %d findings", got)
+	}
+}
+
+// TestUINewLayoutRulesFireOnDrift checks the rail choice inset, the settings
+// scroll gutter and single-boundary card, the empty-secret placeholder, and
+// the scroll-aware dialog card rule.
+func TestUINewLayoutRulesFireOnDrift(t *testing.T) {
+	run := func(tree uiTree, rule func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)) []uiFinding {
+		var res uiRuleResult
+		rule(&res, tree, uiIndex(tree.Nodes), uiKids(tree.Nodes))
+		return res.Findings
+	}
+	rail := uiTree{
+		Width: 1280, Height: 800,
+		Nodes: []uiNode{
+			{ID: 1, Key: "rail:all", X: 10, Y: 10, W: 220, H: 32, Pad: [4]float32{0, 12, 0, 12}, Background: "#34423812"},
+			{ID: 2, Key: "rail-item:nb", X: 10, Y: 42, W: 220, H: 32, Pad: [4]float32{0, 12, 0, 12}, Background: "#34423812"},
+		},
+	}
+	if got := run(rail, ruleRailChoiceInset); len(got) != 0 {
+		t.Fatalf("space/rail-choice-inset rejected a padded tint: %+v", got)
+	}
+	rail.Nodes[1].Pad[3] = 8
+	if got := run(rail, ruleRailChoiceInset); len(got) != 1 {
+		t.Fatalf("space/rail-choice-inset missed a tint padding 8, got %+v", got)
+	}
+
+	settings := uiTree{
+		Width: 1280, Height: 800,
+		Nodes: []uiNode{
+			{ID: 1, Role: "dialog", X: 50, Y: 20, W: 530, H: 700, Pad: [4]float32{16, 16, 16, 16}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
+			{ID: 2, Parent: 1, Key: "settings-fields", Scroll: true, X: 67, Y: 60, W: 496, H: 560},
+			{ID: 3, Parent: 2, Key: "settingsCards", X: 67, Y: 60, W: 480, H: 560},
+			{ID: 4, Parent: 3, X: 67, Y: 60, W: 480, H: 120, Pad: [4]float32{8, 8, 8, 8}, Radius: 6, Background: "#E9EEE3"},
+			{ID: 5, Key: "settings-dropbox-secret", Label: "Dropbox app secret", X: 75, Y: 68, W: 464, H: 32, Placeholder: true, InkText: "Leave empty to keep the saved secret"},
+		},
+	}
+	checks := []struct {
+		name string
+		run  func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)
+	}{
+		{"layout/settings-scroll-gutter", ruleSettingsScrollGutter},
+		{"border/nested-surface", ruleBorderNestedSurface},
+		{"form/secret-placeholder", ruleSecretPlaceholder},
+		{"align/dialog-card", ruleDialogCard},
+	}
+	for _, ch := range checks {
+		if got := run(settings, ch.run); len(got) != 0 {
+			t.Fatalf("%s rejected the clean settings tree: %+v", ch.name, got)
+		}
+	}
+
+	badGutter := settings
+	badGutter.Nodes = append([]uiNode(nil), settings.Nodes...)
+	badGutter.Nodes[2].W = 496
+	if got := run(badGutter, ruleSettingsScrollGutter); len(got) == 0 {
+		t.Error("layout/settings-scroll-gutter accepted a zero gutter")
+	}
+	badSurface := settings
+	badSurface.Nodes = append([]uiNode(nil), settings.Nodes...)
+	badSurface.Nodes[3].Border = [4]float32{1, 1, 1, 1}
+	if got := run(badSurface, ruleBorderNestedSurface); len(got) == 0 {
+		t.Error("border/nested-surface accepted a bordered card inside the dialog")
+	}
+	badSecret := settings
+	badSecret.Nodes = append([]uiNode(nil), settings.Nodes...)
+	badSecret.Nodes[4].Placeholder = false
+	badSecret.Nodes[4].InkText = ""
+	if got := run(badSecret, ruleSecretPlaceholder); len(got) == 0 {
+		t.Error("form/secret-placeholder accepted an empty secret field without placeholder")
+	}
+	filledSecret := settings
+	filledSecret.Nodes = append([]uiNode(nil), settings.Nodes...)
+	filledSecret.Nodes[4].Placeholder = false
+	filledSecret.Nodes[4].InkText = "••••"
+	if got := run(filledSecret, ruleSecretPlaceholder); len(got) != 0 {
+		t.Fatalf("form/secret-placeholder rejected a filled secret: %+v", got)
+	}
+	badCard := settings
+	badCard.Nodes = append([]uiNode(nil), settings.Nodes...)
+	badCard.Nodes[3].W = 400
+	if got := run(badCard, ruleDialogCard); len(got) == 0 {
+		t.Error("align/dialog-card accepted a card that leaves too wide a scroll gutter")
+	}
+}
+
 // alpha dropped the title to 4.01:1; the 30/40/36% rest/hover/pressed tints
 // keep hover at 4.68:1 and pressed at 5.18:1, with press darker than hover.
 func TestUISelectionContrast(t *testing.T) {

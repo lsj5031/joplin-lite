@@ -592,6 +592,43 @@ func TestNativeSettingsSyncCardsFitTheWindow(t *testing.T) {
 	}
 }
 
+// TestNativeSettingsFitsLeoLaptopHeight checks the Dropbox form with a long
+// clipper token at the real window height (~745 px content): the form fits
+// without scrolling, so the bar never paints over a card, and the footer and
+// clipper actions stay visible.
+func TestNativeSettingsFitsLeoLaptopHeight(t *testing.T) {
+	registerFonts()
+	app, _ := openNativeTestApp(t)
+	app.dropbox = &fakeDropbox{
+		token:   &jsync.DropboxToken{AccessToken: "synthetic-access"},
+		account: "Liu Shijun",
+	}
+	app.loadSettings = func() desktopSettings {
+		return desktopSettings{
+			Target: targetDropbox, APIToken: strings.Repeat("a", 90),
+			DropboxAppKey: "m044w3cvmxhzvop",
+		}
+	}
+	app.applySettings = func(s desktopSettings) error { return s.validate() }
+	app.openSettings()
+	tt := ui.NewTester(app.view, 1280, 745)
+	tt.Frame()
+	tt.Advance(220 * time.Millisecond)
+	tt.Frame()
+	if app.settingsScroll.MaxY > app.settingsScroll.Y+0.5 {
+		t.Fatalf("settings content overflows at 745: scroll Y=%v MaxY=%v", app.settingsScroll.Y, app.settingsScroll.MaxY)
+	}
+	for _, label := range []string{
+		"Show passwords", "Dropbox app secret", "Disconnect Dropbox",
+		"Copy clipper token", "Regenerate", "Save settings", "Cancel settings",
+	} {
+		r, ok := tt.Find(label)
+		if !ok || r.H < 12 || r.Y < 0 || r.Y+r.H > 745 {
+			t.Fatalf("%s is clipped at 1280x745: %#v, found=%v", label, r, ok)
+		}
+	}
+}
+
 func TestNativeHistoryClearsUnrelatedTag(t *testing.T) {
 	app, _ := openNativeTestApp(t)
 	alpha := addTestNote(t, app.svc, "", "Alpha", "untagged")

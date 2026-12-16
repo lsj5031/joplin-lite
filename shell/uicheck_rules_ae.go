@@ -51,6 +51,8 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		ruleGutterEqual(res, t, idx, kids)
 		rulePaneInner(res, t, idx, kids)
 		ruleNoteListInset(res, t, idx, kids)
+		ruleRailChoiceInset(res, t, idx, kids)
+		ruleSettingsScrollGutter(res, t, idx, kids)
 		ruleEditorMetaBar(res, t, idx, kids)
 		ruleConflictStatus(res, t, idx, kids)
 		ruleRailLabels(res, t, idx, kids)
@@ -85,6 +87,8 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 
 		ruleRadiusScale(res, t, idx, kids)
 		ruleBorderWidth(res, t, idx, kids)
+		ruleBorderNestedSurface(res, t, idx, kids)
+		ruleSecretPlaceholder(res, t, idx, kids)
 		ruleOverflowCue(res, t, idx, kids)
 		ruleMacOSMin(res, t, idx, kids)
 		ruleTinyGap(res, t, idx, kids)
@@ -396,7 +400,7 @@ func ruleNoteListInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map
 		n    uiNode
 	}{{"note-list", list}, {"notes-footer", footer}} {
 		l, r := inner(item.n)
-		if !uiNear(l, left, 1) || !uiNear(r, right, 1) {
+		if !uiNear(l, left, 0.5) || !uiNear(r, right, 0.5) {
 			uiFail(res, t, "align/note-list-inset", item.name,
 				fmt.Sprintf("content edges %s..%s, header %s..%s", uiFmt(l), uiFmt(r), uiFmt(left), uiFmt(right)),
 				"the shared header edge", &c)
@@ -405,19 +409,35 @@ func ruleNoteListInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map
 	rowW := right - left
 	for _, di := range uiSubtree(t.Nodes, kids, list.ID) {
 		n := t.Nodes[di]
-		if !uiShown(n) || n.Key == "" || !uiNear(n.H, rowHeight, 0.5) || !uiNear(n.W, rowW, 1) {
+		if !uiShown(n) || n.Key == "" || !uiNear(n.H, rowHeight, 0.5) || !uiNear(n.W, rowW, 0.5) {
 			continue
 		}
-		if !uiNear(n.X, left, 1) || !uiNear(n.X+n.W, right, 1) {
+		if !uiNear(n.X, left, 0.5) || !uiNear(n.X+n.W, right, 0.5) {
 			uiFail(res, t, "align/note-list-inset", uiName(n),
 				fmt.Sprintf("row pill %s..%s, shared %s..%s", uiFmt(n.X), uiFmt(n.X+n.W), uiFmt(left), uiFmt(right)),
 				"the note-list inset", &c)
 		}
 	}
+	// The footer status dot and its text start on the same gutter as the
+	// header and rows, instead of drifting inward with their own gap.
+	if dot, ok := uiKeyNode(t, "footer-status-dot"); ok {
+		if !uiNear(dot.X, left, 0.5) || dot.X+dot.W > right+0.5 {
+			uiFail(res, t, "align/note-list-inset", "footer-status-dot",
+				fmt.Sprintf("dot %s..%s, shared %s..%s", uiFmt(dot.X), uiFmt(dot.X+dot.W), uiFmt(left), uiFmt(right)),
+				"the shared note-list gutter", &c)
+		}
+		if txt, ok := uiKeyNode(t, "footer-status-text"); ok {
+			if txt.X < dot.X+dot.W || txt.X+txt.W > right+0.5 {
+				uiFail(res, t, "align/note-list-inset", "footer-status-text",
+					fmt.Sprintf("text %s..%s after dot ending %s, shared right %s", uiFmt(txt.X), uiFmt(txt.X+txt.W), uiFmt(dot.X+dot.W), uiFmt(right)),
+					"beside the status dot inside the gutter", &c)
+			}
+		}
+	}
 	search, sok := uiKeyNode(t, "search-field")
 	if sok {
 		if _, wide := uiKeyNode(t, "list-column"); wide {
-			if !uiNear(search.X, left, 1) || !uiNear(search.X+search.W, right, 1) {
+			if !uiNear(search.X, left, 0.5) || !uiNear(search.X+search.W, right, 0.5) {
 				uiFail(res, t, "align/note-list-inset", "search-field",
 					fmt.Sprintf("search %s..%s, header %s..%s", uiFmt(search.X), uiFmt(search.X+search.W), uiFmt(left), uiFmt(right)),
 					"the note-list inset", &c)
@@ -1415,21 +1435,38 @@ func ruleBorderWidth(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[u
 }
 
 // align/dialog-card: a card in a dialog fills the dialog's content column.
+// A card inside the dialog's scroll body aligns with the scroll content and
+// may leave a small gutter on the right for the scroll bar.
 func ruleDialogCard(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	for _, n := range t.Nodes {
 		if !uiShown(n) || n.Radius < 6 || n.Background == "" || n.W < 200 {
 			continue
 		}
+		var scroll *uiNode
 		for p := n.Parent; p != 0; {
 			pi, ok := idx[p]
 			if !ok {
 				break
 			}
 			anc := t.Nodes[pi]
+			if anc.Scroll && scroll == nil {
+				copy := anc
+				scroll = &copy
+			}
 			if anc.Radius >= 9 && anc.Pad[1] > 0 && anc.Background != "" {
 				innerX := anc.X + anc.Border[3] + anc.Pad[3]
 				innerW := anc.W - anc.Border[1] - anc.Border[3] - anc.Pad[1] - anc.Pad[3]
+				if scroll != nil {
+					sx := scroll.X + scroll.Border[3] + scroll.Pad[3]
+					sw := scroll.W - scroll.Border[1] - scroll.Border[3] - scroll.Pad[1] - scroll.Pad[3]
+					if math.Abs(float64(n.X-sx)) <= 1 && n.W > 0.5*sw && (n.W > sw+1 || sw-n.W > 24) {
+						uiFail(res, t, "align/dialog-card", uiName(n),
+							fmt.Sprintf("x %s w %s in scroll content x %s w %s", uiFmt(n.X), uiFmt(n.W), uiFmt(sx), uiFmt(sw)),
+							"the scroll content column with at most a 24 DIP gutter", &c)
+					}
+					break
+				}
 				if math.Abs(float64(n.X-innerX)) <= 1 && n.W > 0.5*innerW && math.Abs(float64(n.W-innerW)) > 1 {
 					uiFail(res, t, "align/dialog-card", uiName(n),
 						fmt.Sprintf("x %s w %s in content x %s w %s", uiFmt(n.X), uiFmt(n.W), uiFmt(innerX), uiFmt(innerW)),
@@ -1902,6 +1939,115 @@ func ruleTinyGap(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint6
 				}
 			}
 		}
+	}
+}
+
+// space/rail-choice-inset: a rail row's chosen or hovered tint keeps the
+// icon clear of its left edge, at every depth, matching the note-list pill.
+func ruleRailChoiceInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) || n.Background == "" {
+			continue
+		}
+		if !strings.HasPrefix(n.Key, "rail:") && !strings.HasPrefix(n.Key, "rail-item:") {
+			continue
+		}
+		if n.Pad[3]+0.5 < railChoiceInset || n.Pad[1]+0.5 < railChoiceInset {
+			uiFail(res, t, "space/rail-choice-inset", uiName(n),
+				fmt.Sprintf("tinted row pad left %s, right %s", uiFmt(n.Pad[3]), uiFmt(n.Pad[1])),
+				fmt.Sprintf("at least %s inside the tint", uiFmt(railChoiceInset)), &c)
+		}
+	}
+}
+
+// layout/settings-scroll-gutter: the settings scroll viewport reserves a
+// clear right gutter for its bar, and the card column starts at its content
+// edge. No filled card reaches into the last 12 DIPs where the bar lives.
+func ruleSettingsScrollGutter(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	scroll, ok := uiKeyNode(t, "settings-fields")
+	if !ok {
+		return
+	}
+	col, cok := uiKeyNode(t, "settingsCards")
+	if !cok {
+		uiFail(res, t, "layout/settings-scroll-gutter", "settings-fields",
+			"the card column is missing", "a card column inside the scroll", &c)
+		return
+	}
+	sx := scroll.X + scroll.Border[3] + scroll.Pad[3]
+	sw := scroll.W - scroll.Border[1] - scroll.Border[3] - scroll.Pad[1] - scroll.Pad[3]
+	if !uiNear(col.X, sx, 0.5) || col.W < 200 || sw-col.W < 12 {
+		uiFail(res, t, "layout/settings-scroll-gutter", "settingsCards",
+			fmt.Sprintf("column x %s w %s in scroll x %s w %s, gutter %s", uiFmt(col.X), uiFmt(col.W), uiFmt(sx), uiFmt(sw), uiFmt(sw-col.W)),
+			"the card column at the scroll start with at least 12 DIP gutter", &c)
+	}
+	barZone := scroll.X + scroll.W - scroll.Border[1] - scroll.Pad[1] - 12
+	for _, di := range uiSubtree(t.Nodes, kids, scroll.ID) {
+		n := t.Nodes[di]
+		if !uiShown(n) || n.Background == "" || n.Radius < 6 || n.W < 200 {
+			continue
+		}
+		if n.X+n.W > barZone+0.5 {
+			uiFail(res, t, "layout/settings-scroll-gutter", uiName(n),
+				fmt.Sprintf("card right %s reaches into the scroll bar zone ending %s", uiFmt(n.X+n.W), uiFmt(barZone+12)),
+				"12 DIP clear for the scroll bar", &c)
+		}
+	}
+}
+
+// border/nested-surface: a filled settings card inside the bordered dialog
+// paints no border of its own. One boundary per surface: the dialog keeps the
+// outline and the card is a tonal fill.
+func ruleBorderNestedSurface(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	col, ok := uiKeyNode(t, "settingsCards")
+	if !ok {
+		return
+	}
+	for _, ki := range kids[col.ID] {
+		n := t.Nodes[ki]
+		if !uiShown(n) || n.Background == "" || n.Radius < 6 || n.W < 200 || !uiBordered(n) {
+			continue
+		}
+		borderedDialog := false
+		for p := n.Parent; p != 0; {
+			pi, ok := idx[p]
+			if !ok {
+				break
+			}
+			anc := t.Nodes[pi]
+			if anc.Role == "dialog" && anc.Background != "" && uiBordered(anc) {
+				borderedDialog = true
+				break
+			}
+			p = anc.Parent
+		}
+		if borderedDialog {
+			uiFail(res, t, "border/nested-surface", uiName(n),
+				"settings card paints a border inside the bordered dialog", "one boundary per surface", &c)
+		}
+	}
+}
+
+// form/secret-placeholder: every empty password or secret field shows a
+// placeholder. A filled secret shows its masked value instead, so only an
+// empty field with no placeholder text fails.
+func ruleSecretPlaceholder(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) || !strings.HasPrefix(n.Key, "settings-") {
+			continue
+		}
+		label := strings.ToLower(n.Label)
+		secret := strings.Contains(n.Key, "pass") || strings.Contains(n.Key, "secret") ||
+			strings.Contains(label, "password") || strings.Contains(label, "secret")
+		if !secret || n.Placeholder || n.InkText != "" {
+			continue
+		}
+		uiFail(res, t, "form/secret-placeholder", uiName(n),
+			"empty secret field shows no placeholder", "a placeholder in every empty secret field", &c)
 	}
 }
 

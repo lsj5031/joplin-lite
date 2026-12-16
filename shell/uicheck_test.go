@@ -211,6 +211,21 @@ var uiStates = []uiState{
 		app.tourOpen = false
 		tt.Frame()
 	}},
+	{name: "rail-open", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		work, _, _ := seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.railOpen = true
+		app.selectedNotebook = work.ID
+		for _, nb := range app.notebooks {
+			if nb.ParentID == work.ID {
+				app.selectedNotebook = nb.ID
+				break
+			}
+		}
+		app.reloadNotes()
+		tt.Frame()
+	}},
 	{name: "note-list-long-titles", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
 		work, _, _ := seedCaptures(t, svc)
 		for i := 0; i < 6; i++ {

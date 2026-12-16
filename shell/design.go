@@ -290,6 +290,11 @@ const (
 	// (and their pills) and the footer.
 	noteListInset = space3
 
+	// railChoiceInset is the horizontal breathing room inside a rail row's
+	// chosen or hovered pill. The note list's pills use space3 too, so a
+	// selected row reads the same in both panes.
+	railChoiceInset = space3
+
 	// metaPillHeight, pad and gap are the editor meta bar's one pill recipe.
 	metaPillHeight = float32(28)
 	metaPillPadY   = space1
@@ -476,6 +481,13 @@ func dialogPrimary(c *ui.Context, label string, theme func() *ui.Theme) ui.Eleme
 // (the backdrop deepens while the sheet fades and rises once). Its keyed
 // overlay owns the keyframes for this opening.
 func (a *nativeApp) modal(c *ui.Context, key string, open *bool, fn func()) {
+	a.modalFrame(c, key, open, space5, space3, fn)
+}
+
+// modalFrame is the shared dialog frame with a caller's padding and gap. Most
+// dialogs take the roomy default; a dense form such as Settings uses space4
+// and space2 so its fields fit the window without losing the footer.
+func (a *nativeApp) modalFrame(c *ui.Context, key string, open *bool, pad, gap float32, fn func()) {
 	if !*open {
 		return
 	}
@@ -486,7 +498,7 @@ func (a *nativeApp) modal(c *ui.Context, key string, open *bool, fn func()) {
 		width, height := c.Size()
 		v := back.Keyframes("scrim", motionBackdropFrames)
 		back.Background(scrim.Alpha(float32(scrim.A) / 255 * v))
-		panel.Padding(space5).Gap(space3).MaxWidth(width - 2*floatingMargin).MaxHeight(height - 2*floatingMargin)
+		panel.Padding(pad).Gap(gap).MaxWidth(width - 2*floatingMargin).MaxHeight(height - 2*floatingMargin)
 		floatingSurface(panel)
 		panelIn(panel)
 		fn()
@@ -615,6 +627,27 @@ func iconButtonInk(c *ui.Context, key string, icon *ui.SVG, ink ui.Color, label,
 	return btn
 }
 
+// syncNowButton is the footer sync trigger. While a pass runs the button goes
+// busy: it names the state for assistive technology, disables a second press,
+// takes a quiet blue tint and turns its icon, then settles back to the idle
+// glyph when the pass finishes. Reduced motion keeps the tint and the label
+// but stops the turn.
+func syncNowButton(c *ui.Context, busy bool) ui.Element {
+	if !busy {
+		return iconButton(c, "footer-sync-now", iconSync, "Sync now", "Synchronize now (Cmd/Ctrl+R)")
+	}
+	btn := chromeButton(c.Key("footer-sync-now"), "").Size(28, 28).Padding(0).
+		Label("Syncing").Tooltip("A sync is running").
+		Background(routeBlue.Alpha(0.16)).Disabled(true).DimDisabled(false)
+	btn.Children(func() {
+		ic := iconOnCap(c, iconSync, 15, 0, routeBlue)
+		if !c.Preferences().ReduceMotion {
+			ic.Rotate(ic.Loop("sync-spin", 900*time.Millisecond, ui.Linear) * 360)
+		}
+	})
+	return btn
+}
+
 func toolbarIconButton(c *ui.Context, key string, icon *ui.SVG, text, label, tip string) ui.Element {
 	btn := chromeButton(c.Key(key), "").MinHeight(28).Padding(space1, space2).Gap(space1).Label(label).Tooltip(tip)
 	btn.Children(func() {
@@ -657,10 +690,10 @@ func floatingSurface(p ui.Element) ui.Element {
 	return applyFloatingShadow(p.Background(paperRaised).Radius(radiusPanel).Border(1, elevatedEdge))
 }
 
-// wellCard is the one inset card inside a pane or dialog: settings groups,
-// conflict and history previews, attachment rows and the welcome card. It has
-// one boundary (its hairline) and no extra fill, so a control inside it can
-// show its own surface without stacking a second tonal boundary.
+// wellCard is the one inset card inside a pane or dialog: conflict and
+// history previews, attachment rows and the welcome card. It has one boundary
+// (its hairline) and no extra fill, so a control inside it can show its own
+// surface without stacking a second tonal boundary.
 func wellCard(p ui.Element) ui.Element {
 	return p.Border(1, hairline).Radius(radiusControl)
 }
@@ -940,21 +973,73 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 	return track.Changed()
 }
 
-// The settings dialog's cards: 480 DIP wide with 8 DIP of padding and a 1 DIP
-// border, and the 462 DIP their rows sit in.
+// The settings dialog's cards: 480 DIP wide with 8 DIP of padding and no
+// border, and the 464 DIP their rows sit in. The card's tonal fill is its one
+// boundary; the dialog itself keeps the outline and shadow.
 const (
 	settingsCardWidth   = float32(480)
-	settingsCardContent = float32(462)
+	settingsCardContent = settingsCardWidth - 2*space2
+
+	// The settings form reserves this gutter to the right of its cards for
+	// the scroll bar, so the bar never paints over a card or a field.
+	settingsScrollGutter = float32(16)
+	settingsScrollWidth  = settingsCardWidth + settingsScrollGutter
 )
+
+// settingsScrollStyle is the quiet scroll bar of the settings form: a 4 DIP
+// thumb in a 12 DIP hit area, with a transparent track. It sits in the
+// reserved gutter and never cuts across a card.
+func settingsScrollStyle() ui.ScrollbarStyle {
+	thumb := hairlineStrong.Alpha(0.55)
+	return ui.ScrollbarStyle{
+		TrackWidth: 12, ThumbWidth: 4, Radius: 2, MinLength: 24,
+		Thumb: thumb, Hover: thumb, Active: outlineControl,
+	}
+}
 
 // settingsCard is one card of the settings dialog. The card's height follows
 // its content and it never shrinks, so a helper line that wraps to a second or
 // third line stays inside the same bottom padding as every other card.
 func settingsCard(c *ui.Context, gap float32, fn func()) ui.Element {
-	card := ui.Column(c).Width(settingsCardWidth).Padding(space2).Gap(gap).Shrink(0)
-	wellCard(card)
+	card := ui.Column(c).Width(settingsCardWidth).Padding(space2).Gap(gap).Shrink(0).
+		Background(paperSunken).Radius(radiusControl)
 	card.Children(fn)
 	return card
+}
+
+// settingsCheckbox is the settings form's check box: a borderless tonal square
+// and its label. The card already marks one surface, so the box is a fill, not
+// another outlined tier; it still toggles by click and Space and reports its
+// checked state to assistive technology.
+func settingsCheckbox(c *ui.Context, checked *bool, label string) ui.Element {
+	row := ui.CheckboxBase(c, checked).Gap(space2).AlignItems(ui.Center).Shrink(0).
+		FocusRing(true)
+	row.Children(func() {
+		square := ui.Row(c).Size(16, 16).Radius(4).Shrink(0).
+			AlignItems(ui.Center).Justify(ui.Center)
+		fill := outlineControl.Alpha(0.20)
+		ink := paperRaised
+		switch {
+		case *checked && row.Pressed():
+			fill = routeBlueDown
+		case *checked && row.Hovered():
+			fill = routeBlueDeep
+		case *checked:
+			fill = routeBlue
+		case row.Pressed():
+			fill = outlineControl.Alpha(0.38)
+		case row.Hovered():
+			fill = outlineControl.Alpha(0.32)
+		}
+		square.Background(square.AnimateColor("fill", fill, motionHover))
+		square.Children(func() {
+			if *checked {
+				ui.Text(c, "✓").FontSize(sizeMonoSm).TextColor(ink)
+			}
+		})
+		ui.Text(c, label).FontSize(sizeUI).TextColor(inkNavy)
+	})
+	return row
 }
 
 // settingsFieldRow is a settings row that can carry trailing buttons, and the

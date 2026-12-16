@@ -510,6 +510,22 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 		}
 		shown := len(changes) > 0 || uiTreeDiffers(idle, busy)
 		disabled := uiDisabled(busy) > uiDisabled(idle)
+		// The running trigger must visibly move: hash its pixels, advance the
+		// clock, and require the drawn frame to differ.
+		moved := false
+		for _, n := range busy {
+			if n.Key != "footer-sync-now" || n.Hidden || n.Invisible || n.W <= 0 {
+				continue
+			}
+			img := tt.Image()
+			scale := float32(img.Bounds().Dx()) / 1280
+			before := uiHashRect(img, scale, n.X, n.Y, n.W, n.H)
+			tt.Advance(150 * time.Millisecond)
+			tt.Frame()
+			after := uiHashRect(tt.Image(), scale, n.X, n.Y, n.W, n.H)
+			moved = before != after
+			break
+		}
 		// The trigger must not start a second pass. Read the flag and press it:
 		// the flag alone is the element's, not the node's.
 		second := true
@@ -526,7 +542,7 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 			second = after.Revision == before.Revision && after.Pending == before.Pending
 		}
 		out = append(out, uiProbe{View: "sync-busy", Size: "1280x800", Theme: "light",
-			Busy: &uiBusyProbe{Shown: shown, Disabled: disabled, What: what, SecondPress: second}})
+			Busy: &uiBusyProbe{Shown: shown, Disabled: disabled, Moved: moved, What: what, SecondPress: second}})
 		_ = db.Close()
 	}
 

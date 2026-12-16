@@ -2538,13 +2538,16 @@ func (a *nativeApp) dropboxSignIn(c *ui.Context, t *ui.Theme) {
 		ui.Text(c, "Waiting for Dropbox…").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
 	case a.settingsDropboxConnected:
 		settingsFieldRow(c, func() {
-			iconOnCap(c, iconCheck, 13, sizeSmall, routeBlue)
 			name := a.settingsDropboxAccount
 			if name == "" {
 				name = "your account"
 			}
-			ui.Text(c, "Connected as "+name).FontSize(scaledText(c, 12)).TextColor(inkNavy).
-				Grow(1).MinWidth(0).SingleLine()
+			status := "Connected as " + name
+			ui.Row(c).Grow(1).MinWidth(0).Gap(space1).AlignItems(ui.Center).Children(func() {
+				iconOnCap(c, iconCheck, 13, sizeSmall, routeBlue)
+				ui.Text(c, status).FontSize(scaledText(c, 12)).TextColor(inkNavy).
+					Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(status)
+			})
 		}, func() {
 			if actionButton(c, "Disconnect").Label("Disconnect Dropbox").Clicked() {
 				a.disconnectDropbox()
@@ -2681,7 +2684,7 @@ func (a *nativeApp) submitSettings() {
 func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 	wasOpen := a.settingsOpen
 	a.pollDropbox(c)
-	a.modal(c, "settings", &a.settingsOpen, func() {
+	a.modalFrame(c, "settings", &a.settingsOpen, space4, space2, func() {
 		ui.Row(c).Gap(space2).AlignItems(ui.Center).Children(func() {
 			iconOnCap(c, iconSettings, 16, sizeBody, routeBlue)
 			ui.Text(c, "Settings").FontSize(scaledText(c, 17)).Bold()
@@ -2691,8 +2694,12 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		// scroll gives up height first, so a short window scrolls its fields
 		// rather than squeezing a card's helper line past the card's edge.
 		ui.Column(c).Shrink(1).MinHeight(0).Children(func() {
-			ui.Scroll(c.Key("settings-fields")).TrackScroll(&a.settingsScroll).KeepScrollbars(true).Width(480).Shrink(1).MinHeight(0).Children(func() {
-				ui.Column(c).Gap(space2).Shrink(0).Children(func() {
+			// The scroll viewport is wider than the card column by a reserved
+			// gutter, so the quiet scroll bar stays to the right of the cards
+			// instead of painting across their fields.
+			ui.Scroll(c.Key("settings-fields")).TrackScroll(&a.settingsScroll).KeepScrollbars(true).
+				ScrollbarStyle(settingsScrollStyle()).Width(settingsScrollWidth).Shrink(1).MinHeight(0).Children(func() {
+				ui.Column(c.Key("settingsCards")).Width(settingsCardWidth).Gap(space2).Shrink(0).Children(func() {
 					// Group 1: Appearance, with each track named above it.
 					settingsCard(c, space2, func() {
 						ui.Text(c, "Appearance").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
@@ -2709,14 +2716,16 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 
 					// Group 2: Synchronization on its own, so its target is not read
 					// as a third appearance choice.
-					syncCard := settingsCard(c, space2, func() {
+					syncCard := settingsCard(c, space1, func() {
 						// The switch shares the heading's line and sits above every
 						// field it reveals, so a password typed below is never covered
-						// by the hand that typed it.
+						// by the hand that typed it. The row wraps and shrinks the
+						// label instead of clipping at the card's right edge.
 						ui.Row(c).Width(settingsCardContent).AlignItems(ui.Center).
-							Justify(ui.SpaceBetween).Children(func() {
-							ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold().Role(ui.RoleHeading).Level(3)
-							ui.Checkbox(c, &a.settingsReveal, "Show passwords")
+							Justify(ui.SpaceBetween).Wrap().GapX(space2).GapY(space1).Children(func() {
+							ui.Text(c, "Synchronization").FontSize(scaledText(c, 12)).Bold().
+								Role(ui.RoleHeading).Level(3).Shrink(0)
+							settingsCheckbox(c, &a.settingsReveal, "Show passwords")
 						})
 						label(c, "Sync target")
 
@@ -2738,6 +2747,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 								Label("Server account email").Width(settingsCardContent)
 							ui.Text(c, "Password").FontSize(scaledText(c, 12)).Bold()
 							password := ui.TextInput(c.Key("settings-pass"), &a.settings.Password).
+								Placeholder("Leave empty to keep the saved password").
 								Label("Server account password").Width(settingsCardContent)
 							if !a.settingsReveal {
 								password.Password()
@@ -2757,6 +2767,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 								Label(name + " username").Width(settingsCardContent)
 							ui.Text(c, "Password").FontSize(scaledText(c, 12)).Bold()
 							password := ui.TextInput(c.Key("settings-webdav-pass"), &a.settings.WebDAVPassword).
+								Placeholder("Leave empty to keep the saved password").
 								Label(name + " password").Width(settingsCardContent)
 							if !a.settingsReveal {
 								password.Password()
@@ -2771,6 +2782,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 								Label("Dropbox app key").Width(settingsCardContent)
 							ui.Text(c, "App secret").FontSize(scaledText(c, 12)).Bold()
 							dropboxSecret := ui.TextInput(c.Key("settings-dropbox-secret"), &a.settings.DropboxAppSecret).
+								Placeholder("Leave empty to keep the saved secret").
 								Label("Dropbox app secret").Width(settingsCardContent)
 							if !a.settingsReveal {
 								dropboxSecret.Password()
@@ -2793,11 +2805,12 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 								Label("S3 access key").Width(settingsCardContent)
 							ui.Text(c, "Secret key").FontSize(scaledText(c, 12)).Bold()
 							s3Secret := ui.TextInput(c.Key("settings-s3-secret"), &a.settings.S3SecretKey).
+								Placeholder("Leave empty to keep the saved secret").
 								Label("S3 secret key").Width(settingsCardContent)
 							if !a.settingsReveal {
 								s3Secret.Password()
 							}
-							ui.Checkbox(c, &a.settings.S3ForcePathStyle, "Path-style addressing")
+							settingsCheckbox(c, &a.settings.S3ForcePathStyle, "Path-style addressing")
 						case targetOff:
 							ui.Text(c, "Notes stay on this device; nothing is sent anywhere.").
 								FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
@@ -2837,7 +2850,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 							size := tokenFontSize(c, t, a.settings.APIToken)
 							width := settingsCardContent
 							changed := ui.TextInput(c.Key("settings-token"), &a.settings.APIToken).
-								Label("Clipper API token").Font(fontMono).
+								Placeholder("Clipper API token").Label("Clipper API token").Font(fontMono).
 								FontSize(size).Width(width).Changed()
 							if changed {
 								a.settingsCopied = false
@@ -2877,14 +2890,15 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 			ui.Text(c, a.settingsErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
 		}
 		busy := a.syncBusy()
-		ui.Row(c).Gap(space2).Justify(ui.End).Children(func() {
-			if actionButton(c, "Cancel").Label("Cancel settings").Clicked() {
+		ui.Row(c).Width(settingsScrollWidth).Padding(0, settingsScrollGutter).
+			Gap(space3).Justify(ui.End).Shrink(0).Children(func() {
+			if actionButton(c, "Cancel").Label("Cancel settings").MinWidth(72).Clicked() {
 				a.cancelDropbox()
 				a.dark = a.savedDark
 				a.settings.Dark = a.savedDark
 				a.settingsOpen = false
 			}
-			save := dialogPrimary(c, "Save", actionTheme).Label("Save settings")
+			save := dialogPrimary(c, "Save", actionTheme).Label("Save settings").MinWidth(72)
 			if busy {
 				// Saving replaces the sync engine; that is a fight it cannot
 				// win while a pass is running. Typing stays open.
