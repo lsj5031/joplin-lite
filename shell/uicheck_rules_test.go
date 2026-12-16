@@ -989,12 +989,12 @@ func TestUISettingsRedesignRules(t *testing.T) {
 		return res.Findings
 	}
 	good := uiTree{View: "settings", Width: 1280, Height: 800, Nodes: []uiNode{
-		{ID: 1, Role: "dialog", X: 100, Y: 50, W: 773, H: 484, Pad: [4]float32{24, 24, 24, 24}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
+		{ID: 1, Role: "dialog", X: 100, Y: 50, W: 785, H: 484, Pad: [4]float32{24, 24, 24, 24}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
 		{ID: 2, Parent: 1, Key: "settings-title", X: 125, Y: 75, W: 711, H: 20},
-		{ID: 3, Parent: 1, Key: "settings-body", X: 125, Y: 111, W: 723, H: 320},
+		{ID: 3, Parent: 1, Key: "settings-body", X: 125, Y: 111, W: 735, H: 320},
 		{ID: 4, Parent: 3, Key: "settings-nav", X: 125, Y: 111, W: 184, H: 320, Pad: [4]float32{8, 8, 8, 8}},
 		{ID: 5, Parent: 4, Checked: true, X: 133, Y: 119, W: 168, H: 36, Background: "#34423812", Radius: 6},
-		{ID: 6, Parent: 3, Key: "settings-fields", Scroll: true, X: 358, Y: 111, W: 492, H: 320},
+		{ID: 6, Parent: 3, Key: "settings-fields", Scroll: true, X: 358, Y: 111, W: 504, H: 320},
 		{ID: 7, Parent: 6, Key: "settingsCards", X: 358, Y: 111, W: 480, H: 320},
 		{ID: 8, Parent: 7, Key: "settings-token", X: 358, Y: 120, W: 480, H: 32, Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, Radius: 6},
 		{ID: 9, Parent: 7, Key: "settings-token-copy", X: 358, Y: 160, W: 65, H: 33},
@@ -1089,7 +1089,7 @@ func TestUINewLayoutRulesFireOnDrift(t *testing.T) {
 		Width: 1280, Height: 800,
 		Nodes: []uiNode{
 			{ID: 1, Role: "dialog", X: 50, Y: 20, W: 530, H: 700, Pad: [4]float32{24, 24, 24, 24}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
-			{ID: 2, Parent: 1, Key: "settings-fields", Scroll: true, X: 75, Y: 60, W: 492, H: 560},
+			{ID: 2, Parent: 1, Key: "settings-fields", Scroll: true, X: 75, Y: 60, W: 480 + settingsScrollGutter, H: 560},
 			{ID: 3, Parent: 2, Key: "settingsCards", X: 75, Y: 60, W: 480, H: 560},
 			{ID: 4, Parent: 3, X: 75, Y: 60, W: 480, H: 120, Pad: [4]float32{8, 8, 8, 8}, Radius: 6, Background: "#E9EEE3"},
 			{ID: 5, Key: "settings-dropbox-secret", Label: "Dropbox app secret", X: 83, Y: 68, W: 464, H: 32, Placeholder: true, InkText: "Leave empty to keep the saved secret"},
@@ -1100,6 +1100,7 @@ func TestUINewLayoutRulesFireOnDrift(t *testing.T) {
 		run  func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)
 	}{
 		{"layout/settings-scroll-gutter", ruleSettingsScrollGutter},
+		{"layout/settings-scrollbar-clearance", ruleSettingsScrollbarClearance},
 		{"border/nested-surface", ruleBorderNestedSurface},
 		{"form/secret-placeholder", ruleSecretPlaceholder},
 		{"align/dialog-card", ruleDialogCard},
@@ -1122,6 +1123,22 @@ func TestUINewLayoutRulesFireOnDrift(t *testing.T) {
 	noGutter.Nodes[1].W = 480
 	if got := run(noGutter, ruleSettingsScrollGutter); len(got) == 0 {
 		t.Error("layout/settings-scroll-gutter accepted a scrollbar with no gutter")
+	}
+	if got := run(noGutter, ruleSettingsScrollbarClearance); len(got) == 0 {
+		t.Error("layout/settings-scrollbar-clearance accepted content under the scrollbar lane")
+	}
+	overBar := settings
+	overBar.Nodes = append([]uiNode(nil), settings.Nodes...)
+	overBar.Nodes = append(overBar.Nodes, uiNode{ID: 6, Parent: 3, X: 75, Y: 60, W: 500, H: 32})
+	if got := run(overBar, ruleSettingsScrollbarClearance); len(got) == 0 {
+		t.Error("layout/settings-scrollbar-clearance accepted a child reaching under the bar")
+	}
+	barInFooter := settings
+	barInFooter.Nodes = append([]uiNode(nil), settings.Nodes...)
+	barInFooter.Nodes[1].H = 600
+	barInFooter.Nodes = append(barInFooter.Nodes, uiNode{ID: 7, Parent: 1, Key: "settings-actions", X: 75, Y: 600, W: 711, H: 33})
+	if got := run(barInFooter, ruleSettingsScrollbarClearance); len(got) == 0 {
+		t.Error("layout/settings-scrollbar-clearance accepted a bar reaching the fixed footer")
 	}
 	badSurface := settings
 	badSurface.Nodes = append([]uiNode(nil), settings.Nodes...)

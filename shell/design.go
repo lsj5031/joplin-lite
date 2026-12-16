@@ -1345,10 +1345,13 @@ const (
 
 	settingsNavWidth = float32(184)
 
-	// The scroll viewport is wider than the form card by one gutter so the
-	// scrollbar never paints over the right edge of a field.
-	settingsScrollGutter = space3
-	settingsScrollWidth  = settingsCardWidth + settingsScrollGutter
+	// The scroll viewport is wider than the form card by a full scrollbar
+	// gutter, so the scrollbar gets its own lane inside the settings body and
+	// never paints over text, fields or the fixed footer. The lane holds the
+	// 8 DIP bar hit area with clear air between it and the form edge.
+	settingsScrollBarWidth = float32(8)
+	settingsScrollGutter   = space5
+	settingsScrollWidth    = settingsCardWidth + settingsScrollGutter
 
 	// The form spine is the title, fields and footer edge. The body row adds
 	// the scrollbar gutter at its right, inside the dialog padding; the
@@ -1402,13 +1405,13 @@ func settingsFieldLabel(c *ui.Context, text string) ui.Element {
 	return ui.Text(c, text).FontSize(sizeSmall).FontWeight(600).TextColor(inkNavy)
 }
 
-// settingsScrollStyle is the quiet overlay scroll bar of the settings form: a
-// 4 DIP thumb in an 8 DIP hit area with a transparent track. It sits on the
-// form's right edge without taking layout width from the fields.
+// settingsScrollStyle is the quiet scroll bar of the settings form: a 4 DIP
+// thumb in an 8 DIP hit area with a transparent track. It paints inside the
+// reserved right-hand gutter of the settings body, clear of the form content.
 func settingsScrollStyle() ui.ScrollbarStyle {
 	thumb := hairlineStrong.Alpha(0.55)
 	return ui.ScrollbarStyle{
-		TrackWidth: 8, ThumbWidth: 4, Radius: 2, MinLength: 24,
+		TrackWidth: settingsScrollBarWidth, ThumbWidth: 4, Radius: 2, MinLength: 24,
 		Thumb: thumb, Hover: thumb, Active: outlineControl,
 	}
 }

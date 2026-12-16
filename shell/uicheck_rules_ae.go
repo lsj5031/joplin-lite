@@ -56,6 +56,7 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		ruleNoteListInset(res, t, idx, kids)
 		ruleRailChoiceInset(res, t, idx, kids)
 		ruleSettingsScrollGutter(res, t, idx, kids)
+		ruleSettingsScrollbarClearance(res, t, idx, kids)
 		ruleSettingsInset(res, t, idx, kids)
 		ruleSettingsFlat(res, t, idx, kids)
 		ruleSettingsSidebarFlat(res, t, idx, kids)
@@ -3139,9 +3140,9 @@ func ruleSettingsTokenRow(res *uiRuleResult, t uiTree, idx map[uint64]int, kids 
 	}
 }
 
-// layout/settings-scroll-gutter: the settings form column fills the scroll
-// viewport with no right-only gutter. The quiet scroll bar paints over the
-// form edge, so fields, title and footer keep one symmetric content edge.
+// layout/settings-scroll-gutter: the settings form column sits at the scroll
+// start and leaves a reserved right-hand gutter for the scrollbar, so the
+// fields, title and footer keep one symmetric content edge.
 func ruleSettingsScrollGutter(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	scroll, ok := uiKeyNode(t, "settings-fields")
@@ -3157,10 +3158,56 @@ func ruleSettingsScrollGutter(res *uiRuleResult, t uiTree, idx map[uint64]int, k
 	sx := scroll.X + scroll.Border[3] + scroll.Pad[3]
 	sw := scroll.W - scroll.Border[1] - scroll.Border[3] - scroll.Pad[1] - scroll.Pad[3]
 	gutter := sw - col.W
-	if !uiNear(col.X, sx, 0.5) || col.W < 200 || gutter < 8 || gutter > 24 {
+	if !uiNear(col.X, sx, 0.5) || col.W < 200 || gutter < settingsScrollBarWidth+space1 || gutter > space5 {
 		uiFail(res, t, "layout/settings-scroll-gutter", "settingsCards",
 			fmt.Sprintf("column x %s w %s in scroll x %s w %s, gutter %s", uiFmt(col.X), uiFmt(col.W), uiFmt(sx), uiFmt(sw), uiFmt(gutter)),
-			"the form column at the scroll start with an 8 to 24px scrollbar gutter", &c)
+			"the form column at the scroll start with a reserved scrollbar gutter", &c)
+	}
+}
+
+// layout/settings-scrollbar-clearance: the settings scrollbar keeps its own
+// reserved gutter inside the settings body. No visible content sits under the
+// bar's vertical lane, and the lane stays clear of the fixed title and footer.
+func ruleSettingsScrollbarClearance(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	scroll, ok := uiKeyNode(t, "settings-fields")
+	if !ok {
+		return
+	}
+	barLeft := scroll.X + scroll.W - settingsScrollStyle().TrackWidth
+	barRight := scroll.X + scroll.W
+	barTop := scroll.Y
+	barBottom := scroll.Y + scroll.H
+	for _, di := range uiSubtree(t.Nodes, kids, scroll.ID) {
+		n := t.Nodes[di]
+		if !uiShown(n) || n.W <= 0 || n.H <= 0 {
+			continue
+		}
+		if n.X+n.W > barLeft+0.5 {
+			uiFail(res, t, "layout/settings-scrollbar-clearance", uiName(n),
+				fmt.Sprintf("right %s reaches the scrollbar lane at x %s", uiFmt(n.X+n.W), uiFmt(barLeft)),
+				"content ending before the reserved scrollbar gutter", &c)
+		}
+	}
+	if body, ok := uiKeyNode(t, "settings-body"); ok {
+		if barTop < body.Y-0.5 || barBottom > body.Y+body.H+0.5 {
+			uiFail(res, t, "layout/settings-scrollbar-clearance", "settings-fields",
+				fmt.Sprintf("scrollbar lane y %s to %s outside body y %s to %s", uiFmt(barTop), uiFmt(barBottom), uiFmt(body.Y), uiFmt(body.Y+body.H)),
+				"the scrollbar lane inside the settings body", &c)
+		}
+	}
+	for _, key := range []string{"settings-title", "settings-actions"} {
+		n, ok := uiKeyNode(t, key)
+		if !ok {
+			continue
+		}
+		overlapX := barLeft < n.X+n.W-0.5 && barRight > n.X+0.5
+		overlapY := barTop < n.Y+n.H-0.5 && barBottom > n.Y+0.5
+		if overlapX && overlapY {
+			uiFail(res, t, "layout/settings-scrollbar-clearance", key,
+				fmt.Sprintf("scrollbar lane %s,%s to %s,%s overlaps %s", uiFmt(barLeft), uiFmt(barTop), uiFmt(barRight), uiFmt(barBottom), uiName(n)),
+				"the fixed title and footer clear of the scrollbar", &c)
+		}
 	}
 }
 

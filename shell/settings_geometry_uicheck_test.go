@@ -127,6 +127,52 @@ func TestSettingsGeneralIdentityFillsTallWindow(t *testing.T) {
 	}
 }
 
+// TestSettingsScrollbarClearanceOnOverflow forces the tallest S3 form to
+// overflow at 900x600 in both themes: the normal settings scrollbar shows, and
+// the clearance rule proves it stays in its reserved gutter, clear of every
+// content node and the fixed title and footer.
+func TestSettingsScrollbarClearanceOnOverflow(t *testing.T) {
+	registerFonts()
+	for _, dark := range []bool{false, true} {
+		app, _ := openNativeTestApp(t)
+		app.loadSettings = func() desktopSettings {
+			return desktopSettings{
+				Target: targetS3, APIToken: settingsToken,
+				S3URL: "https://s3.example.invalid", S3Region: "eu-central-1",
+				S3Bucket: "joplin-notes", S3AccessKey: "access-key", S3SecretKey: "secret-key",
+			}
+		}
+		app.applySettings = func(s desktopSettings) error { return s.validate() }
+		app.openSettings()
+		app.settingsSection = settingsSectionSync
+		app.dark, app.settings.Dark = dark, dark
+		tt := ui.NewTester(app.view, 900, 600)
+		settle(tt)
+		if app.settingsScroll.MaxY <= app.settingsScroll.Y+0.5 {
+			t.Fatal("S3 form did not overflow at 900x600 to show the scrollbar")
+		}
+		found := false
+		for _, n := range tt.DebugTree() {
+			if n.Key == "settings-fields" {
+				found = true
+				if !n.Scrollbar {
+					t.Fatal("settings scrollbar is not painted while the page overflows")
+				}
+			}
+		}
+		if !found {
+			t.Fatal("settings-fields missing from the layout tree")
+		}
+		tree := uiTree{View: "settings-sync", Size: "900x600", Theme: map[bool]string{false: "light", true: "dark"}[dark],
+			Width: 900, Height: 600, Nodes: uiNodes(t, tt)}
+		var res uiRuleResult
+		ruleSettingsScrollbarClearance(&res, tree, uiIndex(tree.Nodes), uiKids(tree.Nodes))
+		if len(res.Findings) != 0 {
+			t.Fatalf("settings scrollbar overlaps content: %+v", res.Findings)
+		}
+	}
+}
+
 // TestSettingsSidebarFixedGeometryAndNoScrollbar covers the Settings geometry
 // contract: the short section rail never paints a scrollbar or overflows, and
 // the dialog frame (position and size), rail width, divider x, form left edge
@@ -196,6 +242,10 @@ func TestSettingsSidebarFixedGeometryAndNoScrollbar(t *testing.T) {
 				}
 				if cards.Y < body.Y-0.5 || cards.Y+cards.H > body.Y+body.H+0.5 {
 					t.Errorf("%dx%d dark=%v %s: cards %v do not fit inside body %v", size[0], size[1], dark, name, cards, body)
+				}
+				barLeft := fields.X + fields.W - settingsScrollStyle().TrackWidth
+				if cards.X+cards.W > barLeft-space1+0.5 {
+					t.Errorf("%dx%d dark=%v %s: content right %v reaches scrollbar lane %v", size[0], size[1], dark, name, cards.X+cards.W, barLeft)
 				}
 				dividerX := float32(-1)
 				for _, n := range nodes {
