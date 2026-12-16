@@ -29,8 +29,8 @@ func (a *nativeApp) previewContent(c *ui.Context) {
 	if len(a.previewChunks) > 0 {
 		a.previewList.RowsAsGroups = true
 		ui.List(c.Key("preview-pages"), &a.previewList, len(a.previewChunks), func(row int) {
-			ui.Row(c).FillWidth().Children(func() {
-				ui.Column(c).Grow(1).MaxWidth(contentMeasure).Children(func() {
+			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+				ui.Column(c.Key("preview-measure")).Grow(1).MaxWidth(contentMeasure).Children(func() {
 					var top float32
 					if row < len(a.previewChunkTops) {
 						top = a.previewChunkTops[row] * a.mdTheme.FontSize
@@ -42,8 +42,8 @@ func (a *nativeApp) previewContent(c *ui.Context) {
 		return
 	}
 	ui.Scroll(c).Fill().TrackScroll(&a.previewScroll).Padding(0).Children(func() {
-		ui.Row(c).FillWidth().Children(func() {
-			ui.Column(c).Grow(1).MaxWidth(contentMeasure).Gap(space4).Children(func() {
+		ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+			ui.Column(c.Key("preview-measure")).Grow(1).MaxWidth(contentMeasure).Gap(space4).Children(func() {
 				if body == "" {
 					ui.Text(c, "This note is empty.").FontSize(sizeBody).TextColor(inkSoft)
 					return

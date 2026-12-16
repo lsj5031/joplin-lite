@@ -1218,6 +1218,22 @@ func TestNativeSettingsS3(t *testing.T) {
 	for _, key := range []string{"AWS_ACCESS_KEY_ID", "ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "SECRET_ACCESS_KEY"} {
 		t.Setenv(key, "")
 	}
+	clickField := func(label string) {
+		t.Helper()
+		for i := 0; i < 12; i++ {
+			tt.Scroll(640, 400, 0, -160)
+			tt.Frame()
+		}
+		for i := 0; i < 20; i++ {
+			if err := tt.Click(label); err == nil {
+				tt.Frame()
+				return
+			}
+			tt.Scroll(640, 400, 0, 80)
+			tt.Frame()
+		}
+		t.Fatalf("click %s: field never came into view", label)
+	}
 	for _, step := range []struct{ label, value, refusal string }{
 		{"", "", "Enter the S3 bucket."},
 		{"S3 bucket", "joplin", "Enter the S3 access key and secret key."},
@@ -1225,7 +1241,7 @@ func TestNativeSettingsS3(t *testing.T) {
 		{"S3 endpoint", "https://s3.example.invalid", "Enter the S3 access key and secret key."},
 	} {
 		if step.label != "" {
-			click(t, tt, step.label)
+			clickField(step.label)
 			tt.Type(step.value)
 		}
 		click(t, tt, "Save")

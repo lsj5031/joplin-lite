@@ -127,6 +127,57 @@ func absInt(v int) int {
 	return v
 }
 
+// TestSettingsVisibleEdges checks the rendered field and footer boxes share
+// one right edge on the Sync and Clipper pages at both window sizes. The old
+// reserved scroll gutter left fields 16 DIP short of Save while the left edge
+// matched the scroll start, which no declared-spine rule could see.
+func TestSettingsVisibleEdges(t *testing.T) {
+	for _, size := range [][2]int{{1280, 800}, {900, 600}} {
+		for _, dark := range []bool{false, true} {
+			app, _ := openNativeTestApp(t)
+			app.loadSettings = func() desktopSettings {
+				return desktopSettings{Target: targetDropbox, APIToken: settingsToken, DropboxAppKey: "m044w3cvmxhzvop"}
+			}
+			app.dark, app.settings.Dark = dark, dark
+			app.openSettings()
+			app.settingsSection = settingsSectionSync
+			tt := ui.NewTester(app.view, size[0], size[1])
+			settle(tt)
+			save, okSave := tt.AccessByRole(ui.RoleButton, "Save settings")
+			if !okSave {
+				t.Fatalf("%dx%d dark=%v: Save is missing", size[0], size[1], dark)
+			}
+			for _, fieldLabel := range []string{"Sync target", "Dropbox app key", "Dropbox app secret"} {
+				field, ok := tt.Find(fieldLabel)
+				if !ok {
+					t.Fatalf("%dx%d dark=%v: field %q is missing", size[0], size[1], dark, fieldLabel)
+				}
+				wantRight := save.Bounds.X + save.Bounds.W
+				gotRight := field.X + field.W
+				if absFloat(gotRight-wantRight) > 1 {
+					t.Errorf("%dx%d dark=%v %s: field right %.1f, Save right %.1f", size[0], size[1], dark, fieldLabel, gotRight, wantRight)
+				}
+			}
+			app.settingsSection = settingsSectionClipper
+			settle(tt)
+			token, ok := tt.Find("Clipper API token")
+			if !ok {
+				t.Fatalf("%dx%d dark=%v: clipper token field is missing", size[0], size[1], dark)
+			}
+			if got, want := token.X+token.W, save.Bounds.X+save.Bounds.W; absFloat(got-want) > 1 {
+				t.Errorf("%dx%d dark=%v clipper: token right %.1f, Save right %.1f", size[0], size[1], dark, got, want)
+			}
+		}
+	}
+}
+
+func absFloat(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
 // settingsLineHeight is a fallback for one line of 12 DIP text, for a window
 // whose own label cannot be measured.
 const settingsLineHeight = float32(15.96)

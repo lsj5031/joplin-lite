@@ -127,7 +127,7 @@ func comparePreviewFirstScreen(t *testing.T, body string, dark bool, width, heig
 		c.SetTheme(designTheme())
 		// previewContent is the card's child; the card owns the surface inset.
 		ui.Scroll(c).Fill().Padding(0).Children(func() {
-			ui.Row(c).FillWidth().Children(func() {
+			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).MaxWidth(700).Children(func() {
 					markdown.View(c, rendered, app.md)
 				})

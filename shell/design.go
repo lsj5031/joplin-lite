@@ -1028,21 +1028,27 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 	return track.Changed()
 }
 
-// The settings dialog's content column: 480 DIP wide, with a 16 DIP gutter
-// reserved for the section page's scroll bar. The sidebar sits to its left,
-// separated by one hairline, and the title and footer span both.
+// The settings dialog's content grid: a 184 DIP section sidebar and a 480 DIP
+// form column, separated by one hairline with 24 DIP on both sides. The scroll
+// viewport is exactly as wide as the form, so fields, title and footer share
+// the same right edge; its scroll bar paints over the form edge as an overlay
+// instead of reserving a one-sided gutter.
 const (
 	settingsCardWidth   = float32(480)
 	settingsCardContent = settingsCardWidth
 
-	settingsNavWidth = float32(152)
+	settingsNavWidth = float32(184)
 
-	// The settings form reserves this gutter to the right of its content for
-	// the scroll bar, so the bar never paints over a field.
-	settingsScrollGutter = float32(16)
-	settingsScrollWidth  = settingsCardWidth + settingsScrollGutter
+	settingsScrollWidth = settingsCardWidth
 
-	settingsDialogContentWidth = settingsNavWidth + space4 + 1 + space4 + settingsScrollWidth
+	settingsDialogContentWidth = settingsNavWidth + space5 + 1 + space5 + settingsScrollWidth
+
+	// Each page keeps the smallest calm viewport that holds its content. The
+	// dialog fits the page instead of leaving a large hollow body on General,
+	// Security or Clipper; a long sync form gets the taller scrolling frame.
+	settingsGeneralBodyHeight  = float32(180)
+	settingsStandardBodyHeight = float32(200)
+	settingsSyncBodyHeight     = float32(304)
 )
 
 // settingsNavTheme is the flat section sidebar: the chosen row is a quiet
@@ -1058,24 +1064,25 @@ func settingsNavTheme() *ui.Theme {
 	return t
 }
 
-// settingsSectionLabel is the quiet heading above a group of settings fields.
+// settingsSectionLabel is the heading of one settings page: one step above
+// the field labels, so the page reads as sections rather than a flat form.
 func settingsSectionLabel(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(sizeSmall).Bold().TextColor(inkSoft).
+	return ui.Text(c, text).FontSize(sizeMarkdownH4).FontWeight(600).TextColor(inkNavy).
 		Role(ui.RoleHeading).Level(3)
 }
 
 // settingsFieldLabel is the label directly above one field.
 func settingsFieldLabel(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(sizeSmall).Bold().TextColor(inkNavy)
+	return ui.Text(c, text).FontSize(sizeSmall).FontWeight(600).TextColor(inkNavy)
 }
 
-// settingsScrollStyle is the quiet scroll bar of the settings form: a 4 DIP
-// thumb in a 12 DIP hit area, with a transparent track. It sits in the
-// reserved gutter and never cuts across a card.
+// settingsScrollStyle is the quiet overlay scroll bar of the settings form: a
+// 4 DIP thumb in an 8 DIP hit area with a transparent track. It sits on the
+// form's right edge without taking layout width from the fields.
 func settingsScrollStyle() ui.ScrollbarStyle {
 	thumb := hairlineStrong.Alpha(0.55)
 	return ui.ScrollbarStyle{
-		TrackWidth: 12, ThumbWidth: 4, Radius: 2, MinLength: 24,
+		TrackWidth: 8, ThumbWidth: 4, Radius: 2, MinLength: 24,
 		Thumb: thumb, Hover: thumb, Active: outlineControl,
 	}
 }

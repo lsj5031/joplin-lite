@@ -908,23 +908,24 @@ func TestUISettingsRedesignRules(t *testing.T) {
 		return res.Findings
 	}
 	good := uiTree{View: "settings", Width: 1280, Height: 800, Nodes: []uiNode{
-		{ID: 1, Role: "dialog", X: 100, Y: 50, W: 713, H: 484, Pad: [4]float32{16, 16, 16, 16}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
-		{ID: 2, Parent: 1, Key: "settings-title", X: 117, Y: 67, W: 681, H: 20},
-		{ID: 3, Parent: 1, Key: "settings-body", X: 117, Y: 99, W: 681, H: 360},
-		{ID: 4, Parent: 3, Key: "settings-nav", X: 117, Y: 99, W: 152, H: 360, Pad: [4]float32{10, 10, 10, 10}},
-		{ID: 5, Parent: 4, Checked: true, X: 127, Y: 109, W: 132, H: 32, Background: "#34423812", Radius: 6},
-		{ID: 6, Parent: 3, Key: "settings-fields", Scroll: true, X: 285, Y: 99, W: 496, H: 360},
-		{ID: 7, Parent: 6, Key: "settingsCards", X: 285, Y: 99, W: 480, H: 360},
-		{ID: 8, Parent: 7, Key: "settings-token", X: 285, Y: 120, W: 480, H: 32, Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, Radius: 6},
-		{ID: 9, Parent: 7, Key: "settings-token-copy", X: 285, Y: 160, W: 65, H: 33},
-		{ID: 10, Parent: 7, Key: "settings-token-regenerate", X: 358, Y: 160, W: 103, H: 33},
-		{ID: 11, Parent: 1, Key: "settings-actions", X: 117, Y: 475, W: 681, H: 33},
+		{ID: 1, Role: "dialog", X: 100, Y: 50, W: 763, H: 484, Pad: [4]float32{24, 24, 24, 24}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
+		{ID: 2, Parent: 1, Key: "settings-title", X: 125, Y: 75, W: 713, H: 20},
+		{ID: 3, Parent: 1, Key: "settings-body", X: 125, Y: 111, W: 713, H: 320},
+		{ID: 4, Parent: 3, Key: "settings-nav", X: 125, Y: 111, W: 184, H: 320, Pad: [4]float32{8, 0, 8, 0}},
+		{ID: 5, Parent: 4, Checked: true, X: 125, Y: 119, W: 184, H: 36, Background: "#34423812", Radius: 6},
+		{ID: 6, Parent: 3, Key: "settings-fields", Scroll: true, X: 358, Y: 111, W: 480, H: 320},
+		{ID: 7, Parent: 6, Key: "settingsCards", X: 358, Y: 111, W: 480, H: 320},
+		{ID: 8, Parent: 7, Key: "settings-token", X: 358, Y: 120, W: 480, H: 32, Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, Radius: 6},
+		{ID: 9, Parent: 7, Key: "settings-token-copy", X: 358, Y: 160, W: 65, H: 33},
+		{ID: 10, Parent: 7, Key: "settings-token-regenerate", X: 431, Y: 160, W: 103, H: 33},
+		{ID: 11, Parent: 1, Key: "settings-actions", X: 125, Y: 475, W: 713, H: 33},
 	}}
 	checks := []struct {
 		name string
 		run  func(*uiRuleResult, uiTree, map[uint64]int, map[uint64][]int)
 	}{
 		{"space/settings-inset", ruleSettingsInset},
+		{"space/visible-inset", ruleVisibleInset},
 		{"border/settings-flat", ruleSettingsFlat},
 		{"state/settings-sidebar-flat", ruleSettingsSidebarFlat},
 		{"layout/settings-fixed-footer", ruleSettingsFixedFooter},
@@ -994,11 +995,11 @@ func TestUINewLayoutRulesFireOnDrift(t *testing.T) {
 	settings := uiTree{
 		Width: 1280, Height: 800,
 		Nodes: []uiNode{
-			{ID: 1, Role: "dialog", X: 50, Y: 20, W: 530, H: 700, Pad: [4]float32{16, 16, 16, 16}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
-			{ID: 2, Parent: 1, Key: "settings-fields", Scroll: true, X: 67, Y: 60, W: 496, H: 560},
-			{ID: 3, Parent: 2, Key: "settingsCards", X: 67, Y: 60, W: 480, H: 560},
-			{ID: 4, Parent: 3, X: 67, Y: 60, W: 480, H: 120, Pad: [4]float32{8, 8, 8, 8}, Radius: 6, Background: "#E9EEE3"},
-			{ID: 5, Key: "settings-dropbox-secret", Label: "Dropbox app secret", X: 75, Y: 68, W: 464, H: 32, Placeholder: true, InkText: "Leave empty to keep the saved secret"},
+			{ID: 1, Role: "dialog", X: 50, Y: 20, W: 530, H: 700, Pad: [4]float32{24, 24, 24, 24}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
+			{ID: 2, Parent: 1, Key: "settings-fields", Scroll: true, X: 75, Y: 60, W: 480, H: 560},
+			{ID: 3, Parent: 2, Key: "settingsCards", X: 75, Y: 60, W: 480, H: 560},
+			{ID: 4, Parent: 3, X: 75, Y: 60, W: 480, H: 120, Pad: [4]float32{8, 8, 8, 8}, Radius: 6, Background: "#E9EEE3"},
+			{ID: 5, Key: "settings-dropbox-secret", Label: "Dropbox app secret", X: 83, Y: 68, W: 464, H: 32, Placeholder: true, InkText: "Leave empty to keep the saved secret"},
 		},
 	}
 	checks := []struct {
@@ -1018,9 +1019,9 @@ func TestUINewLayoutRulesFireOnDrift(t *testing.T) {
 
 	badGutter := settings
 	badGutter.Nodes = append([]uiNode(nil), settings.Nodes...)
-	badGutter.Nodes[2].W = 496
+	badGutter.Nodes[2].W = 464
 	if got := run(badGutter, ruleSettingsScrollGutter); len(got) == 0 {
-		t.Error("layout/settings-scroll-gutter accepted a zero gutter")
+		t.Error("layout/settings-scroll-gutter accepted a one-sided gutter")
 	}
 	badSurface := settings
 	badSurface.Nodes = append([]uiNode(nil), settings.Nodes...)
@@ -1047,6 +1048,60 @@ func TestUINewLayoutRulesFireOnDrift(t *testing.T) {
 	badCard.Nodes[3].W = 400
 	if got := run(badCard, ruleDialogCard); len(got) == 0 {
 		t.Error("align/dialog-card accepted a card that leaves too wide a scroll gutter")
+	}
+}
+
+// TestUIVisibleInsetRule proves the visible-edge rule reads real content
+// boxes: a right-only scroll gutter, a title or footer off the spine, a
+// left-aligned reading column in a wider card and a note-list gutter all fail,
+// while the same tree with equal edges passes.
+func TestUIVisibleInsetRule(t *testing.T) {
+	run := func(tree uiTree) []uiFinding {
+		var res uiRuleResult
+		ruleVisibleInset(&res, tree, uiIndex(tree.Nodes), uiKids(tree.Nodes))
+		return res.Findings
+	}
+	good := uiTree{View: "synthetic-visible-inset", Width: 1280, Height: 800, Nodes: []uiNode{
+		{ID: 1, Key: "settings-title", X: 125, Y: 75, W: 713, H: 28},
+		{ID: 2, Parent: 1, Icon: true, X: 125, Y: 80, W: 16, H: 16},
+		{ID: 3, Parent: 1, Role: "text", Text: "Settings", X: 149, Y: 80, W: 70, H: 16},
+		{ID: 4, Key: "settings-nav", X: 125, Y: 111, W: 184, H: 320, Pad: [4]float32{8, 0, 8, 0}},
+		{ID: 5, Parent: 4, Checked: true, X: 125, Y: 119, W: 184, H: 36, Background: "#34423812"},
+		{ID: 6, Key: "settings-fields", Scroll: true, X: 358, Y: 111, W: 480, H: 320},
+		{ID: 7, Parent: 6, Key: "settingsCards", X: 358, Y: 111, W: 480, H: 320},
+		{ID: 8, Parent: 7, Key: "settings-dropbox-key", Role: "textbox", X: 358, Y: 130, W: 480, H: 32, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5"},
+		{ID: 9, Key: "settings-actions", X: 125, Y: 445, W: 713, H: 33},
+		{ID: 10, Parent: 9, Key: "cancel", Clickable: true, X: 510, Y: 445, W: 70, H: 33, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5"},
+		{ID: 11, Parent: 9, Key: "save", Clickable: true, X: 758, Y: 445, W: 80, H: 33, Border: [4]float32{1, 1, 1, 1}, Background: "#344238"},
+		{ID: 20, Key: "preview-row", X: 365, Y: 200, W: 858, H: 100},
+		{ID: 21, Parent: 20, Key: "preview-measure", X: 444, Y: 200, W: 700, H: 100},
+		{ID: 22, Key: "writing", X: 365, Y: 400, W: 858, H: 100},
+		{ID: 23, Parent: 22, Key: "body:n1", Role: "textbox", X: 444, Y: 400, W: 700, H: 100, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5"},
+		{ID: 30, Key: "note-list", Role: "list", X: 21, Y: 100, W: 858, H: 300, Pad: [4]float32{4, 12, 4, 12}},
+		{ID: 31, Parent: 30, Key: "note-a", X: 33, Y: 104, W: 834, H: 36, Background: "#34423812"},
+	}}
+	if got := run(good); len(got) != 0 {
+		t.Fatalf("space/visible-inset rejected visibly symmetric edges: %+v", got)
+	}
+	cases := []struct {
+		name string
+		edit func([]uiNode)
+	}{
+		{"scroll gutter", func(ns []uiNode) { ns[6].W, ns[7].W = 464, 464 }},
+		{"title off spine", func(ns []uiNode) { ns[1].X, ns[2].X = 129, 153 }},
+		{"footer off spine", func(ns []uiNode) { ns[10].X = 754 }},
+		{"preview left aligned", func(ns []uiNode) { ns[12].X = 365 }},
+		{"writing left aligned", func(ns []uiNode) { ns[14].X = 365 }},
+		{"note-list gutter", func(ns []uiNode) { ns[16].W = 820 }},
+	}
+	for _, tc := range cases {
+		nodes := append([]uiNode(nil), good.Nodes...)
+		tc.edit(nodes)
+		tree := good
+		tree.Nodes = nodes
+		if got := run(tree); len(got) == 0 {
+			t.Errorf("space/visible-inset did not fail on %s", tc.name)
+		}
 	}
 }
 

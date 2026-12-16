@@ -2151,10 +2151,10 @@ func (a *nativeApp) editorPane(c *ui.Context, t *ui.Theme) {
 			return
 		}
 		if a.editing {
-			a.writingTools(c)
+			centeredMeasure(c, "writing-tools-measure", func() { a.writingTools(c) })
 			// The native text field belongs to the note. The fade belongs to
 			// the mode, so stepping through notes never fades the editor.
-			paneBody(c, "writing").Children(func() {
+			paneBody(c, "writing").AlignItems(ui.Center).Children(func() {
 				a.writingBody(c)
 				noteScrollEdge(c, "writing-edge-top", editorSurface(), &a.writingScroll, false)
 				noteScrollEdge(c, "writing-edge-bottom", editorSurface(), &a.writingScroll, true)
@@ -2175,6 +2175,15 @@ func (a *nativeApp) editorPane(c *ui.Context, t *ui.Theme) {
 
 func paneBody(c *ui.Context, key string) ui.Element {
 	return ui.Column(c.Key(key)).Grow(1).MinHeight(0).Transition(paneFade(c))
+}
+
+// centeredMeasure puts one reading column in the middle of its row. The
+// column grows to the reading measure and no further, so a wider editor card
+// leaves equal space on both sides instead of a wide blank gutter on one.
+func centeredMeasure(c *ui.Context, key string, fn func()) {
+	ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+		ui.Column(c.Key(key)).Grow(1).MaxWidth(contentMeasure).Children(fn)
+	})
 }
 
 // writingTools is the quiet Markdown strip above the writing surface: the
@@ -2286,175 +2295,179 @@ func (a *nativeApp) editorHeader(c *ui.Context, t *ui.Theme) {
 	}
 
 	var move, tags ui.Element
-	row := ui.Row(c.Key("editor-meta-bar")).Padding(0).Gap(space2).AlignItems(ui.Center).Justify(ui.SpaceBetween)
-	if a.panes.editor < scaledText(c, 360) {
-		row.Column().AlignItems(ui.Stretch)
-	}
-	row.Children(func() {
-		ui.Row(c.Key("editor-meta-context")).MinWidth(0).Shrink(1).Gap(space2).AlignItems(ui.Center).Children(func() {
-			if a.narrow {
-				if iconButton(c, "narrow-back-notes", iconChevronLeft, "Back to notes", "Back to the note list").Clicked() {
-					a.flush()
-					a.narrowEditor = false
-					a.selectedNote = -1
-				}
+	ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+		ui.Column(c.Key("editor-header-column")).Grow(1).MaxWidth(contentMeasure).Children(func() {
+			row := ui.Row(c.Key("editor-meta-bar")).FillWidth().Padding(0).Gap(space2).AlignItems(ui.Center).Justify(ui.SpaceBetween)
+			if a.panes.editor < scaledText(c, 360) {
+				row.Column().AlignItems(ui.Stretch)
 			}
-			nbName := "Unfiled"
-			if nb := a.notebookByID(a.note.ParentID); nb != nil {
-				nbName = clip(nb.Title, 22)
-			}
-			// No Grow: each pill hugs its text instead of splitting the row in
-			// half and leaving a hollow bar.
-			move = metaPill(c, "hdr-move", iconFolder, nbName, "Move note", "Move to another notebook").Shrink(1).MinWidth(0)
-			if move.Clicked() {
-				a.moveFilter = ""
-				a.moveOpen = !a.moveOpen
-				if a.moveOpen {
-					// Pin the note the menu speaks for: the editor may move on.
-					a.moveNoteID = a.note.ID
-				}
-			}
-
-			if len(a.noteTags) == 0 {
-				// The empty tag trigger is the same pill as the filled one:
-				// it just carries the icon alone.
-				tags = metaPill(c, "hdr-tags", iconTag, "", "Note tags", "Add tags to this note")
-			} else {
-				tagLabel := "# " + clip(a.noteTags[0].Title, 18)
-				if len(a.noteTags) == 2 {
-					tagLabel = "# " + clip(a.noteTags[0].Title, 12) + " · " + clip(a.noteTags[1].Title, 12)
-				} else if len(a.noteTags) > 2 {
-					tagLabel = fmt.Sprintf("# %s +%d", clip(a.noteTags[0].Title, 14), len(a.noteTags)-1)
-				}
-				tags = metaPill(c, "hdr-tags", iconTag, tagLabel, "Note tags", "Tags on this note").Shrink(1).MinWidth(0)
-			}
-			if tags.Clicked() {
-				a.tagFilter = ""
-				a.tagMenuOpen = !a.tagMenuOpen
-			}
-
-			// A todo shows its state here and can be checked off in place; the ⋯
-			// menu converts a regular note into one.
-			if a.note.IsTodo != 0 {
-				done := a.note.TodoCompleted != 0
-				todoText := "☐ To-do"
-				if done {
-					todoText = "☑ Done"
-				}
-				pill := metaPillTone(c, "hdr-todo", nil, todoText, "Todo", "Toggle task done", done)
-				if pill.Clicked() {
-					a.setTodoCompleted(a.note.ID, !done)
-				}
-			}
-
-		})
-		ui.Row(c.Key("editor-meta-actions")).Shrink(0).AlignItems(ui.Center).Gap(space2).Justify(ui.End).Children(func() {
-			if !a.narrow && a.panes.editor >= scaledText(c, 480) {
-				words := a.bodyWordCount()
-				wordUnit := "words"
-				if words == 1 {
-					wordUnit = "word"
-				}
-				meta := fmt.Sprintf("%s · %d %s", noteTime(a.note.UpdatedTime), words, wordUnit)
-				if a.railOpen {
-					meta = noteTime(a.note.UpdatedTime)
-				}
-				metaPillText(c, "hdr-meta", meta)
-			}
-
-			modeIcon := iconEdit
-			if a.editing {
-				modeIcon = iconEye
-			}
-			// A pencil alone does not say what the click does. Where the header
-			// has room, the control carries its word; it keeps its slot as the
-			// word swaps between Edit and Preview.
-			modeText := a.modeLabel()
-			if a.panes.editor < scaledText(c, 420) {
-				modeText = ""
-			}
-			mode := metaPill(c, "hdr-mode", modeIcon, modeText, a.modeLabel(), a.modeLabel()+" (Cmd/Ctrl+E)")
-			mode = mode.KeyShortcuts(ui.Cmd, ui.KeyE)
-			if mode.Clicked() {
-				a.toggleEdit()
-			}
-
-			more := metaPill(c, "note-actions", iconMore, "", "Note actions", "More note actions")
-			if more.Clicked() {
-				a.noteMenuOpen = !a.noteMenuOpen
-			}
-			a.menu(c, more, &a.noteMenuOpen, "note-actions", 200, func() { a.noteActionsMenu(c, t) })
-		})
-	})
-
-	// The title sits on the same 48px spine as the row above and the body below.
-	// It is clipped to that spine: a long title scrolls under the caret while
-	// the note is being renamed, and never paints past the reading measure.
-	ui.Row(c).Padding(pad, 0).AlignItems(ui.Center).FillWidth().MinWidth(0).Children(func() {
-		// A fixed box holds the field, so a title longer than the pane is cut at
-		// the reading margin instead of painting across the window.
-		ui.Box(c.Key("title-field")).Grow(1).MinWidth(0).Clip().FocusRingWithin(true).Children(func() {
-			title := ui.TextInput(c.Key("title:"+a.note.ID), &a.title).
-				Placeholder("Untitled").
-				Label("Note title").
-				FontSize(sizeTitle).
-				Font(fontSans).
-				Padding(0).
-				Background(ui.Transparent).
-				Border(0, ui.Transparent).
-				FocusRing(false).
-				FillWidth().
-				MaxWidth(max(120, a.panes.editor-2*pad)).
-				MinWidth(0).
-				Ellipsis("…").
-				Tooltip(a.title)
-			title.Bind(&a.titleFocus)
-			if title.Changed() {
-				a.markDirty()
-			}
-		})
-	})
-
-	if a.note.IsConflict != 0 {
-		ui.Row(c).Padding(4, 0).Wrap().Gap(space2).AlignItems(ui.Center).Children(func() {
-			// The status is a plain label on the title spine, not an outlined
-			// control beside the two action buttons. It keeps their height so
-			// the row stays level.
-			status := ui.Row(c.Key("conflict-status")).Gap(metaPillGap).AlignItems(ui.Center).
-				MinHeight(metaPillHeight).Shrink(0)
-			status.Children(func() {
-				iconOnCap(c, iconAlert, metaPillIcon, sizeSmall, signalRed)
-				ui.Text(c, "Conflict").FontSize(sizeMonoSm).Bold().TextColor(signalRed)
-			})
-			resolve := actionButton(c, "Resolve conflict").
-				Tooltip("Compare versions and resolve this conflict").
-				Padding(space1, space2).MinHeight(28)
-			if resolve.Clicked() {
-				a.openResolveConflict()
-			}
-			if a.note.ConflictOriginalID != "" {
-				view := actionButton(c, "View original").
-					Tooltip("Inspect the original; return with "+historyHint(false)).
-					Padding(space1, space2).MinHeight(28)
-				if view.Clicked() {
-					id := a.note.ConflictOriginalID
-					if original, err := a.svc.GetNote(id); err != nil {
-						a.saveErr = err.Error()
-					} else if original == nil {
-						a.saveErr = "The original note is no longer on this device."
-					} else {
-						a.remember(a.note.ID)
-						a.selectedNotebook, a.selectedTag, a.query = "", "", ""
-						a.restoring = true
-						a.reloadNotes()
-						a.restoring = false
-						a.showNote(id)
-						a.remember(id)
+			row.Children(func() {
+				ui.Row(c.Key("editor-meta-context")).MinWidth(0).Shrink(1).Gap(space2).AlignItems(ui.Center).Children(func() {
+					if a.narrow {
+						if iconButton(c, "narrow-back-notes", iconChevronLeft, "Back to notes", "Back to the note list").Clicked() {
+							a.flush()
+							a.narrowEditor = false
+							a.selectedNote = -1
+						}
 					}
-				}
+					nbName := "Unfiled"
+					if nb := a.notebookByID(a.note.ParentID); nb != nil {
+						nbName = clip(nb.Title, 22)
+					}
+					// No Grow: each pill hugs its text instead of splitting the row in
+					// half and leaving a hollow bar.
+					move = metaPill(c, "hdr-move", iconFolder, nbName, "Move note", "Move to another notebook").Shrink(1).MinWidth(0)
+					if move.Clicked() {
+						a.moveFilter = ""
+						a.moveOpen = !a.moveOpen
+						if a.moveOpen {
+							// Pin the note the menu speaks for: the editor may move on.
+							a.moveNoteID = a.note.ID
+						}
+					}
+
+					if len(a.noteTags) == 0 {
+						// The empty tag trigger is the same pill as the filled one:
+						// it just carries the icon alone.
+						tags = metaPill(c, "hdr-tags", iconTag, "", "Note tags", "Add tags to this note")
+					} else {
+						tagLabel := "# " + clip(a.noteTags[0].Title, 18)
+						if len(a.noteTags) == 2 {
+							tagLabel = "# " + clip(a.noteTags[0].Title, 12) + " · " + clip(a.noteTags[1].Title, 12)
+						} else if len(a.noteTags) > 2 {
+							tagLabel = fmt.Sprintf("# %s +%d", clip(a.noteTags[0].Title, 14), len(a.noteTags)-1)
+						}
+						tags = metaPill(c, "hdr-tags", iconTag, tagLabel, "Note tags", "Tags on this note").Shrink(1).MinWidth(0)
+					}
+					if tags.Clicked() {
+						a.tagFilter = ""
+						a.tagMenuOpen = !a.tagMenuOpen
+					}
+
+					// A todo shows its state here and can be checked off in place; the ⋯
+					// menu converts a regular note into one.
+					if a.note.IsTodo != 0 {
+						done := a.note.TodoCompleted != 0
+						todoText := "☐ To-do"
+						if done {
+							todoText = "☑ Done"
+						}
+						pill := metaPillTone(c, "hdr-todo", nil, todoText, "Todo", "Toggle task done", done)
+						if pill.Clicked() {
+							a.setTodoCompleted(a.note.ID, !done)
+						}
+					}
+
+				})
+				ui.Row(c.Key("editor-meta-actions")).Shrink(0).AlignItems(ui.Center).Gap(space2).Justify(ui.End).Children(func() {
+					if !a.narrow && a.panes.editor >= scaledText(c, 480) {
+						words := a.bodyWordCount()
+						wordUnit := "words"
+						if words == 1 {
+							wordUnit = "word"
+						}
+						meta := fmt.Sprintf("%s · %d %s", noteTime(a.note.UpdatedTime), words, wordUnit)
+						if a.railOpen {
+							meta = noteTime(a.note.UpdatedTime)
+						}
+						metaPillText(c, "hdr-meta", meta)
+					}
+
+					modeIcon := iconEdit
+					if a.editing {
+						modeIcon = iconEye
+					}
+					// A pencil alone does not say what the click does. Where the header
+					// has room, the control carries its word; it keeps its slot as the
+					// word swaps between Edit and Preview.
+					modeText := a.modeLabel()
+					if a.panes.editor < scaledText(c, 420) {
+						modeText = ""
+					}
+					mode := metaPill(c, "hdr-mode", modeIcon, modeText, a.modeLabel(), a.modeLabel()+" (Cmd/Ctrl+E)")
+					mode = mode.KeyShortcuts(ui.Cmd, ui.KeyE)
+					if mode.Clicked() {
+						a.toggleEdit()
+					}
+
+					more := metaPill(c, "note-actions", iconMore, "", "Note actions", "More note actions")
+					if more.Clicked() {
+						a.noteMenuOpen = !a.noteMenuOpen
+					}
+					a.menu(c, more, &a.noteMenuOpen, "note-actions", 200, func() { a.noteActionsMenu(c, t) })
+				})
+			})
+
+			// The title sits on the same 48px spine as the row above and the body below.
+			// It is clipped to that spine: a long title scrolls under the caret while
+			// the note is being renamed, and never paints past the reading measure.
+			ui.Row(c).Padding(pad, 0).AlignItems(ui.Center).FillWidth().MinWidth(0).Children(func() {
+				// A fixed box holds the field, so a title longer than the pane is cut at
+				// the reading margin instead of painting across the window.
+				ui.Box(c.Key("title-field")).Grow(1).MinWidth(0).Clip().FocusRingWithin(true).Children(func() {
+					title := ui.TextInput(c.Key("title:"+a.note.ID), &a.title).
+						Placeholder("Untitled").
+						Label("Note title").
+						FontSize(sizeTitle).
+						Font(fontSans).
+						Padding(0).
+						Background(ui.Transparent).
+						Border(0, ui.Transparent).
+						FocusRing(false).
+						FillWidth().
+						MaxWidth(max(120, a.panes.editor-2*pad)).
+						MinWidth(0).
+						Ellipsis("…").
+						Tooltip(a.title)
+					title.Bind(&a.titleFocus)
+					if title.Changed() {
+						a.markDirty()
+					}
+				})
+			})
+
+			if a.note.IsConflict != 0 {
+				ui.Row(c).Padding(4, 0).Wrap().Gap(space2).AlignItems(ui.Center).Children(func() {
+					// The status is a plain label on the title spine, not an outlined
+					// control beside the two action buttons. It keeps their height so
+					// the row stays level.
+					status := ui.Row(c.Key("conflict-status")).Gap(metaPillGap).AlignItems(ui.Center).
+						MinHeight(metaPillHeight).Shrink(0)
+					status.Children(func() {
+						iconOnCap(c, iconAlert, metaPillIcon, sizeSmall, signalRed)
+						ui.Text(c, "Conflict").FontSize(sizeMonoSm).Bold().TextColor(signalRed)
+					})
+					resolve := actionButton(c, "Resolve conflict").
+						Tooltip("Compare versions and resolve this conflict").
+						Padding(space1, space2).MinHeight(28)
+					if resolve.Clicked() {
+						a.openResolveConflict()
+					}
+					if a.note.ConflictOriginalID != "" {
+						view := actionButton(c, "View original").
+							Tooltip("Inspect the original; return with "+historyHint(false)).
+							Padding(space1, space2).MinHeight(28)
+						if view.Clicked() {
+							id := a.note.ConflictOriginalID
+							if original, err := a.svc.GetNote(id); err != nil {
+								a.saveErr = err.Error()
+							} else if original == nil {
+								a.saveErr = "The original note is no longer on this device."
+							} else {
+								a.remember(a.note.ID)
+								a.selectedNotebook, a.selectedTag, a.query = "", "", ""
+								a.restoring = true
+								a.reloadNotes()
+								a.restoring = false
+								a.showNote(id)
+								a.remember(id)
+							}
+						}
+					}
+				})
 			}
 		})
-	}
+	})
 	// These actions may clear a.note. Build them after the last dereference.
 	a.menu(c, move, &a.moveOpen, "move", 240, func() { a.moveMenu(c, t) })
 	choiceMenu(c, tags, &a.tagMenuOpen, "note-tags", "Tags on this note", 240, func(opening bool) { a.tagMenu(c, opening) })

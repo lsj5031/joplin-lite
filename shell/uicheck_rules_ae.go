@@ -49,6 +49,7 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		rulePadScale(res, t, idx, kids)
 		rulePaddingSymmetry(res, t, idx, kids)
 		ruleInsetSymmetry(res, t, idx, kids)
+		ruleVisibleInset(res, t, idx, kids)
 		ruleGutterEqual(res, t, idx, kids)
 		rulePaneInner(res, t, idx, kids)
 		ruleNoteListInset(res, t, idx, kids)
@@ -316,7 +317,7 @@ var uiInsetExempts = []uiInsetExempt{
 		return n.Radius <= radiusControl && n.H <= 40 && n.Pad[0] == n.Pad[2] && n.Pad[0] > 0 &&
 			n.Pad[1] == n.Pad[3] && n.Pad[1] > n.Pad[0]
 	}},
-	{"settings actions", "the right-aligned dialog actions match the cards' right edge and reserve the scrollbar gutter; the buttons carry their own height", func(t uiTree, idx map[uint64]int, n uiNode) bool {
+	{"settings actions", "the right-aligned dialog actions share the form's right edge; the row is right-aligned on purpose and the buttons carry their own height", func(t uiTree, idx map[uint64]int, n uiNode) bool {
 		return n.Key == "settings-actions"
 	}},
 	{"markdown preview blocks", "rendered Markdown blockquotes and code-block headers keep the renderer's 16 DIP typographic inset and tight vertical pad; they are content typography, not app cards", func(t uiTree, idx map[uint64]int, n uiNode) bool {
@@ -396,6 +397,133 @@ func ruleInsetSymmetry(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map
 			uiFail(res, t, "space/inset-symmetry", uiName(*first),
 				fmt.Sprintf("text left %s, container content left %s", uiFmt(first.X), uiFmt(left)),
 				"the container's side inset", &c)
+		}
+	}
+}
+
+// uiPaintsInsetEdge reports whether a node leaves visible ink or a visible
+// frame in the layout tree. Layout-only wrappers are skipped, so a full-width
+// wrapper cannot hide a one-sided gutter.
+func uiPaintsInsetEdge(n uiNode) bool {
+	if !uiShown(n) || n.W <= 0 || n.H <= 0 {
+		return false
+	}
+	if uiText(n) || strings.TrimSpace(n.InkText) != "" || n.Icon || n.Clickable || uiBordered(n) {
+		return true
+	}
+	if n.Background != "" {
+		if _, _, _, a, ok := uiRGBA(n.Background); !ok || a > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// uiEdgeBounds returns the painted (or direct) horizontal bounds of a node's
+// visible children. Painted bounds read the real boxes of the controls and
+// text, not the padding declared on an ancestor wrapper.
+func uiEdgeBounds(t uiTree, kids map[uint64][]int, root uiNode, painted bool) (minX, maxX float32, ok bool) {
+	take := func(n uiNode) {
+		if painted && !uiPaintsInsetEdge(n) {
+			return
+		}
+		if !uiShown(n) || n.W <= 0 || n.H <= 0 {
+			return
+		}
+		if !ok {
+			minX, maxX, ok = n.X, n.X+n.W, true
+			return
+		}
+		minX, maxX = min(minX, n.X), max(maxX, n.X+n.W)
+	}
+	stack := append([]int(nil), kids[root.ID]...)
+	seen := map[uint64]bool{root.ID: true}
+	if !painted {
+		for _, ci := range stack {
+			take(t.Nodes[ci])
+		}
+		return minX, maxX, ok
+	}
+	for len(stack) > 0 {
+		i := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		n := t.Nodes[i]
+		if seen[n.ID] {
+			continue
+		}
+		seen[n.ID] = true
+		take(n)
+		stack = append(stack, kids[n.ID]...)
+	}
+	return minX, maxX, ok
+}
+
+// space/visible-inset compares the true left and right edge gaps of visible
+// content, not the padding declared on a wrapper. A scroll column with a
+// right-only gutter, a right-aligned footer that drifts from the fields, or a
+// reading column stuck to the left of a wide card all fail. Direct-child
+// surfaces check their visible children; the reading columns check the box of
+// the measure itself inside its parent.
+func ruleVisibleInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, key := range []string{"settings-fields", "settings-nav", "note-list"} {
+		parent, ok := uiKeyNode(t, key)
+		if !ok || !uiShown(parent) {
+			continue
+		}
+		minX, maxX, ok := uiEdgeBounds(t, kids, parent, false)
+		if !ok {
+			continue
+		}
+		cx, _, cw, _ := uiContentBox(parent)
+		left := max(float32(0), minX-cx)
+		right := max(float32(0), (cx+cw)-maxX)
+		if float32(math.Abs(float64(left-right))) > 2 {
+			uiFail(res, t, "space/visible-inset", uiName(parent),
+				fmt.Sprintf("visible content left gap %s, right gap %s", uiFmt(left), uiFmt(right)),
+				"2px between the left and right edge gaps", &c)
+		}
+	}
+	if title, ok := uiKeyNode(t, "settings-title"); ok && uiShown(title) {
+		if minX, _, have := uiEdgeBounds(t, kids, title, true); have {
+			cx, _, _, _ := uiContentBox(title)
+			if lead := minX - cx; lead > 2 {
+				uiFail(res, t, "space/visible-inset", "settings-title",
+					fmt.Sprintf("visible content starts %s after the title edge", uiFmt(lead)),
+					"on the dialog content spine", &c)
+			}
+		}
+	}
+	if actions, ok := uiKeyNode(t, "settings-actions"); ok && uiShown(actions) {
+		if _, maxX, have := uiEdgeBounds(t, kids, actions, true); have {
+			cx, _, cw, _ := uiContentBox(actions)
+			if trail := (cx + cw) - maxX; trail > 2 {
+				uiFail(res, t, "space/visible-inset", "settings-actions",
+					fmt.Sprintf("visible content ends %s before the footer edge", uiFmt(trail)),
+					"on the dialog content spine", &c)
+			}
+		}
+	}
+	for _, n := range t.Nodes {
+		if !uiShown(n) || n.W <= 0 {
+			continue
+		}
+		measure := n.Key == "preview-measure" || n.Key == "editor-header-column" ||
+			n.Key == "writing-tools-measure" || strings.HasPrefix(n.Key, "body:")
+		if !measure {
+			continue
+		}
+		pi, ok := idx[n.Parent]
+		if !ok {
+			continue
+		}
+		px, _, pw, _ := uiContentBox(t.Nodes[pi])
+		left := n.X - px
+		right := (px + pw) - (n.X + n.W)
+		if float32(math.Abs(float64(left-right))) > 2 {
+			uiFail(res, t, "space/visible-inset", uiName(n),
+				fmt.Sprintf("reading column left gap %s, right gap %s", uiFmt(left), uiFmt(right)),
+				"2px between the left and right gaps", &c)
 		}
 	}
 }
@@ -2275,9 +2403,9 @@ func ruleSettingsTokenRow(res *uiRuleResult, t uiTree, idx map[uint64]int, kids 
 	}
 }
 
-// layout/settings-scroll-gutter: the settings scroll viewport reserves a
-// clear right gutter for its bar, and the card column starts at its content
-// edge. No filled card reaches into the last 12 DIPs where the bar lives.
+// layout/settings-scroll-gutter: the settings form column fills the scroll
+// viewport with no right-only gutter. The quiet scroll bar paints over the
+// form edge, so fields, title and footer keep one symmetric content edge.
 func ruleSettingsScrollGutter(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
 	scroll, ok := uiKeyNode(t, "settings-fields")
@@ -2292,22 +2420,10 @@ func ruleSettingsScrollGutter(res *uiRuleResult, t uiTree, idx map[uint64]int, k
 	}
 	sx := scroll.X + scroll.Border[3] + scroll.Pad[3]
 	sw := scroll.W - scroll.Border[1] - scroll.Border[3] - scroll.Pad[1] - scroll.Pad[3]
-	if !uiNear(col.X, sx, 0.5) || col.W < 200 || sw-col.W < 12 {
+	if !uiNear(col.X, sx, 0.5) || col.W < 200 || !uiNear(col.W, sw, 0.5) {
 		uiFail(res, t, "layout/settings-scroll-gutter", "settingsCards",
 			fmt.Sprintf("column x %s w %s in scroll x %s w %s, gutter %s", uiFmt(col.X), uiFmt(col.W), uiFmt(sx), uiFmt(sw), uiFmt(sw-col.W)),
-			"the card column at the scroll start with at least 12 DIP gutter", &c)
-	}
-	barZone := scroll.X + scroll.W - scroll.Border[1] - scroll.Pad[1] - 12
-	for _, di := range uiSubtree(t.Nodes, kids, scroll.ID) {
-		n := t.Nodes[di]
-		if !uiShown(n) || n.Background == "" || n.Radius < 6 || n.W < 200 {
-			continue
-		}
-		if n.X+n.W > barZone+0.5 {
-			uiFail(res, t, "layout/settings-scroll-gutter", uiName(n),
-				fmt.Sprintf("card right %s reaches into the scroll bar zone ending %s", uiFmt(n.X+n.W), uiFmt(barZone+12)),
-				"12 DIP clear for the scroll bar", &c)
-		}
+			"the form column at the scroll start filling its width", &c)
 	}
 }
 

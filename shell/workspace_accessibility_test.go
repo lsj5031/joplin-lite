@@ -138,6 +138,70 @@ func TestWorkspaceWritingMeasureAtMinimumAndWideWidths(t *testing.T) {
 	}
 }
 
+// TestWorkspaceReadingColumnCentered checks the note header, title, writing
+// body and rendered preview sit in one 700 DIP column centered in the editor
+// card, so the visible left and right gaps match instead of leaving a wide
+// blank gutter on the right.
+func TestWorkspaceReadingColumnCentered(t *testing.T) {
+	for _, size := range [][2]int{{1280, 800}, {900, 600}} {
+		for _, dark := range []bool{false, true} {
+			app, db := openNativeTestApp(t)
+			app.railOpen = false
+			n := addTestNote(t, service.New(db), "", "Centered fixture", "## Centered heading\n\nA short body.\n")
+			app.showNote(n.ID)
+			app.dark = dark
+			app.narrowEditor = true
+			tt := ui.NewTester(app.view, size[0], size[1])
+			settle(tt)
+			paneW := app.panes.editor
+			paneX := cardGap
+			if !app.narrow {
+				paneX = cardGap + app.listW + cardGap
+			}
+			pad := app.contentPadding()
+			contentX := paneX + 1 + pad
+			contentW := paneW - 2 - 2*pad
+			wantX := contentX + (contentW-contentMeasure)/2
+			wantW := contentMeasure
+			if contentW < contentMeasure {
+				wantX, wantW = contentX, contentW
+			}
+			check := func(name string, r ui.Rect) {
+				t.Helper()
+				if math.Abs(float64(r.X-wantX)) > 1 || math.Abs(float64(r.W-wantW)) > 1 {
+					t.Fatalf("%dx%d dark=%v %s: x %.1f w %.1f, want x %.1f w %.1f", size[0], size[1], dark, name, r.X, r.W, wantX, wantW)
+				}
+				left := r.X - contentX
+				right := contentX + contentW - (r.X + r.W)
+				if math.Abs(float64(left-right)) > 1 {
+					t.Fatalf("%dx%d dark=%v %s: left gap %.1f, right gap %.1f", size[0], size[1], dark, name, left, right)
+				}
+			}
+			title, ok := tt.Find("Note title")
+			if !ok {
+				t.Fatal("note title not in the frame")
+			}
+			check("title", title)
+			app.editing = true
+			tt.Frame()
+			body, ok := tt.Find("Note body")
+			if !ok {
+				t.Fatal("note body not in the frame")
+			}
+			check("writing body", body)
+			app.editing = false
+			tt.Frame()
+			heading, ok := tt.Find("Centered heading")
+			if !ok {
+				t.Fatal("preview heading not in the frame")
+			}
+			if math.Abs(float64(heading.X-wantX)) > 1 {
+				t.Fatalf("%dx%d dark=%v preview heading left %.1f, want measure left %.1f", size[0], size[1], dark, heading.X, wantX)
+			}
+		}
+	}
+}
+
 func TestWorkspaceAnnouncesStatusWithoutStreamingNoise(t *testing.T) {
 	app, db := openNativeTestApp(t)
 	n := addTestNote(t, service.New(db), "", "Status fixture", "Before")
