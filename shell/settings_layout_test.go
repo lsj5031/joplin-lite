@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,59 @@ const settingsToken = "9ae8d6af63d1750dd39406551e0aed940288682edba8f06b"
 
 // settingsHelper is the short status line under the token field.
 const settingsHelper = "Generated on first run."
+
+// TestSettingsDialogFrameFixedAcrossSections checks that General, Sync,
+// Security and Clipper share one identical dialog frame: the title's top edge
+// and the Cancel and Save footer buttons stay at the same place across
+// sections, so switching sections never resizes or moves the modal. Sync uses
+// the tallest S3 form and every page fits the fixed body without scrolling. The
+// frame is checked in both themes at all three review sizes.
+func TestSettingsDialogFrameFixedAcrossSections(t *testing.T) {
+	registerFonts()
+	s3 := desktopSettings{
+		Target: targetS3, APIToken: settingsToken,
+		S3URL: "https://s3.example.invalid", S3Region: "eu-central-1",
+		S3Bucket: "joplin-notes", S3AccessKey: "access-key", S3SecretKey: "secret-key",
+	}
+	for _, size := range [][2]int{{900, 634}, {1280, 800}, {1600, 1000}} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%dx%d/dark=%v", size[0], size[1], dark), func(t *testing.T) {
+				app, _ := openNativeTestApp(t)
+				app.dark = dark
+				app.applySettings = func(s desktopSettings) error { return s.validate() }
+				app.loadSettings = func() desktopSettings { return s3 }
+				app.openSettings()
+				tt := ui.NewTester(app.view, size[0], size[1])
+				settle(tt)
+				type frame struct {
+					title, cancel, save ui.Rect
+				}
+				var ref frame
+				for i, name := range settingsSectionNames {
+					click(t, tt, name)
+					settle(tt)
+					if app.settingsScroll.MaxY > app.settingsScroll.Y+0.5 {
+						t.Fatalf("%s: page scrolls Y=%v MaxY=%v", name, app.settingsScroll.Y, app.settingsScroll.MaxY)
+					}
+					title, okTitle := tt.Find("Settings")
+					cancel, okCancel := tt.AccessByRole(ui.RoleButton, "Cancel settings")
+					save, okSave := tt.AccessByRole(ui.RoleButton, "Save settings")
+					if !okTitle || !okCancel || !okSave {
+						t.Fatalf("%s: frame anchors missing: title=%v cancel=%v save=%v", name, okTitle, okCancel, okSave)
+					}
+					got := frame{title: title, cancel: cancel.Bounds, save: save.Bounds}
+					if i == 0 {
+						ref = got
+						continue
+					}
+					if got != ref {
+						t.Errorf("%s: dialog frame changed from %+v to %+v", name, ref, got)
+					}
+				}
+			})
+		}
+	}
+}
 
 // TestSettingsFieldRowWrapAndCardPadding checks the shared settings layout on
 // every row that can carry buttons and helper text: the token field keeps a

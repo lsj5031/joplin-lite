@@ -690,18 +690,6 @@ func (a *nativeApp) modal(c *ui.Context, key string, open *bool, fn func()) {
 // dialogs take the roomy default; a dense form such as Settings uses space4
 // and space2 so its fields fit the window without losing the footer.
 func (a *nativeApp) modalFrame(c *ui.Context, key string, open *bool, pad, gap float32, fn func()) {
-	a.modalFrameAt(c, key, open, pad, gap, false, fn)
-}
-
-// modalFrameTop is modalFrame with the panel's top edge held at the position
-// of the tallest page, so a dialog whose height follows its content does not
-// jump vertically and shift its rail when the page changes. The footer still
-// sits on the panel's bottom edge.
-func (a *nativeApp) modalFrameTop(c *ui.Context, key string, open *bool, pad, gap float32, fn func()) {
-	a.modalFrameAt(c, key, open, pad, gap, true, fn)
-}
-
-func (a *nativeApp) modalFrameAt(c *ui.Context, key string, open *bool, pad, gap float32, topAnchored bool, fn func()) {
 	if !*open {
 		return
 	}
@@ -713,11 +701,6 @@ func (a *nativeApp) modalFrameAt(c *ui.Context, key string, open *bool, pad, gap
 		v := back.Keyframes("scrim", motionBackdropFrames)
 		back.Background(scrim.Alpha(float32(scrim.A) / 255 * v))
 		panel.Padding(pad).Gap(gap).MaxWidth(width - 2*floatingMargin).MaxHeight(height - 2*floatingMargin)
-		if topAnchored {
-			back.Justify(ui.Start)
-			maxBody := min(settingsSyncBodyHeight, max(float32(180), height-2*floatingMargin-176))
-			panel.MarginTop(max(float32(0), (height-(maxBody+156))/2))
-		}
 		floatingSurface(panel)
 		panelIn(panel)
 		fn()
@@ -1373,18 +1356,25 @@ const (
 	settingsDialogContentWidth = settingsNavWidth + space5 + 1 + space5 + settingsCardWidth
 	settingsBodyWidth          = settingsDialogContentWidth + settingsScrollGutter
 
-	// Each page keeps the smallest calm viewport that holds its content. The
-	// dialog fits the page instead of leaving a large hollow body on General,
-	// Security or Clipper; a long sync form gets the taller scrolling frame.
-	settingsGeneralBodyHeight  = float32(172)
-	settingsStandardBodyHeight = float32(180)
-	settingsSyncBodyHeight     = float32(360) // tallest sync form
-	settingsClipperBodyHeight  = float32(200)
+	// One fixed body height for every section keeps the settings dialog the
+	// same frame from General to Sync: the tallest sync form (S3/WebDAV) sets
+	// it, shorter pages sit at the top of that body, and switching sections
+	// never resizes or moves the dialog. At 900x634 the 360 DIP body fits
+	// without scrolling; only a shorter window shrinks it to stay inside the
+	// floating margin.
+	settingsBodyHeight = float32(360)
 
 	// settingsChoiceWidth is the compact right-hand control width for a
 	// one-row setting (the sync target picker and the appearance choice).
 	settingsChoiceWidth = float32(240)
 )
+
+// settingsBodyHeightAt returns the settings body height for a window height:
+// the same fixed height for every section when the window has room, shrinking
+// only on a short window so the dialog keeps its floating margin.
+func settingsBodyHeightAt(windowH float32) float32 {
+	return min(settingsBodyHeight, max(float32(180), windowH-2*floatingMargin-176))
+}
 
 // settingsNavTheme is the flat section sidebar: rows are plain fills with a
 // hover tint and an ArcMD white chosen fill, with no glass and no border.

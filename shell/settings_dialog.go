@@ -103,7 +103,7 @@ func settingsInlineRow(c *ui.Context, rowKey, label, desc string, control func()
 func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 	wasOpen := a.settingsOpen
 	a.pollDropbox(c)
-	a.modalFrameTop(c, "settings", &a.settingsOpen, space5, space4, func() {
+	a.modalFrame(c, "settings", &a.settingsOpen, space5, space4, func() {
 		// Return saves from a field, as the footer's Save does. A button
 		// keeps Return for its own press.
 		if c.FocusTakesText() && c.KeyDown(ui.KeyEnter) {
@@ -122,21 +122,12 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		})
 
 		_, windowH := c.Size()
-		// Each page takes the height its own content needs, so General,
-		// Security and Clipper do not keep the sync form's tall hollow frame.
-		// Every row still shares the same fixed rail width, divider x and form
-		// left edge, so changing section changes only the dialog height and
-		// the footer stays on its bottom edge.
-		sectionBodyH := settingsGeneralBodyHeight
-		switch a.settingsSection {
-		case settingsSectionSync:
-			sectionBodyH = settingsSyncBodyHeightFor(a.settings.Target)
-		case settingsSectionSecurity:
-			sectionBodyH = settingsStandardBodyHeight
-		case settingsSectionClipper:
-			sectionBodyH = settingsClipperBodyHeight
-		}
-		bodyH := min(sectionBodyH, max(float32(180), float32(windowH)-2*floatingMargin-176))
+		// Every section uses the same fixed body height, set by the tallest
+		// sync form, so changing section never resizes or moves the dialog.
+		// Shorter pages stay top-anchored inside that body with their own
+		// content height, and the rail, divider, form edge and footer keep
+		// their fixed geometry.
+		bodyH := settingsBodyHeightAt(float32(windowH))
 		ui.Row(c.Key("settings-body")).Width(settingsBodyWidth).Height(bodyH).
 			Gap(space5).AlignItems(ui.Stretch).Children(func() {
 			a.settingsSidebar(c)
@@ -155,7 +146,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 								case settingsSectionClipper:
 									a.settingsClipperPage(c, t)
 								default:
-									a.settingsGeneralPage(c, t)
+									a.settingsGeneralPage(c, t, bodyH)
 								}
 							})
 					})
@@ -214,24 +205,6 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 	}
 }
 
-// settingsSyncBodyHeightFor fits the sync page to the fields of each target.
-// The short Off and File system pages keep the rail height, while the longer
-// forms get exactly the room their fields need, up to the tallest S3 form.
-func settingsSyncBodyHeightFor(target int) float32 {
-	switch target {
-	case targetServer, targetWebDAV:
-		return 332
-	case targetNextcloud:
-		return 352
-	case targetDropbox:
-		return 244
-	case targetS3:
-		return 360
-	default:
-		return settingsGeneralBodyHeight
-	}
-}
-
 // settingsSidebar is the section list with one steady icon per section. It
 // is one Tab stop; the arrows choose a section, and the first control of the
 // new page takes the focus.
@@ -263,13 +236,13 @@ func (a *nativeApp) settingsSidebar(c *ui.Context) {
 // settingsGeneralPage is one appearance row: the label left and the
 // Light/Dark choice right. The row label carries the meaning, so no section
 // heading or helper sentence repeats it.
-func (a *nativeApp) settingsGeneralPage(c *ui.Context, t *ui.Theme) {
+func (a *nativeApp) settingsGeneralPage(c *ui.Context, t *ui.Theme, bodyH float32) {
 	choice := 0
 	if a.settings.Dark {
 		choice = 1
 	}
 	changed := false
-	ui.Column(c.Key("settings-general")).Height(settingsGeneralBodyHeight).Padding(space1, 0).Gap(space4).
+	ui.Column(c.Key("settings-general")).Height(bodyH).Padding(space1, 0).Gap(space4).
 		Justify(ui.SpaceBetween).Children(func() {
 		settingsRow(c, "appearance", "Appearance", "", func() {
 			group := ui.RadioGroup(c, func() {

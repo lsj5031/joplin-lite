@@ -9,24 +9,23 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// TestSettingsSyncBodyFitsEachTarget checks the sync page's height follows each
-// target's fields without a hollow gap, and the dialog keeps its rail, footer
-// and bottom edge at both sizes in both themes.
+// TestSettingsSyncBodyFitsEachTarget checks every sync target uses the same
+// fixed settings body, stays top-anchored inside it and fits without scrolling,
+// and that the footer stays on its bottom edge at every size in both themes.
 func TestSettingsSyncBodyFitsEachTarget(t *testing.T) {
 	cases := []struct {
 		name     string
 		settings desktopSettings
-		fit      bool
 	}{
-		{"off", desktopSettings{Target: targetOff}, false},
-		{"folder", desktopSettings{Target: targetFolder, LocalDir: "/tmp/notes"}, false},
-		{"server", desktopSettings{Target: targetServer, ServerURL: "https://sync.example.com", Username: "u", Password: "p"}, true},
-		{"webdav", desktopSettings{Target: targetWebDAV, WebDAVURL: "https://dav.example.com/Joplin", WebDAVUsername: "u", WebDAVPassword: "p"}, true},
-		{"nextcloud", desktopSettings{Target: targetNextcloud, WebDAVURL: "https://cloud.example.com/remote.php/dav/files/you/Joplin", WebDAVUsername: "u", WebDAVPassword: "p"}, true},
-		{"dropbox", desktopSettings{Target: targetDropbox, DropboxAppKey: "key", DropboxAppSecret: "secret"}, true},
-		{"s3", desktopSettings{Target: targetS3, S3URL: "https://s3.example.invalid", S3Region: "eu-central-1", S3Bucket: "notes", S3AccessKey: "a", S3SecretKey: "s"}, true},
+		{"off", desktopSettings{Target: targetOff}},
+		{"folder", desktopSettings{Target: targetFolder, LocalDir: "/tmp/notes"}},
+		{"server", desktopSettings{Target: targetServer, ServerURL: "https://sync.example.com", Username: "u", Password: "p"}},
+		{"webdav", desktopSettings{Target: targetWebDAV, WebDAVURL: "https://dav.example.com/Joplin", WebDAVUsername: "u", WebDAVPassword: "p"}},
+		{"nextcloud", desktopSettings{Target: targetNextcloud, WebDAVURL: "https://cloud.example.com/remote.php/dav/files/you/Joplin", WebDAVUsername: "u", WebDAVPassword: "p"}},
+		{"dropbox", desktopSettings{Target: targetDropbox, DropboxAppKey: "key", DropboxAppSecret: "secret"}},
+		{"s3", desktopSettings{Target: targetS3, S3URL: "https://s3.example.invalid", S3Region: "eu-central-1", S3Bucket: "notes", S3AccessKey: "a", S3SecretKey: "s"}},
 	}
-	for _, size := range [][2]int{{1280, 800}, {900, 634}} {
+	for _, size := range [][2]int{{1600, 1000}, {1280, 800}, {900, 634}} {
 		for _, dark := range []bool{false, true} {
 			for _, tc := range cases {
 				app, _ := openNativeTestApp(t)
@@ -59,8 +58,12 @@ func TestSettingsSyncBodyFitsEachTarget(t *testing.T) {
 				if nav.Scrollbar || nav.OverflowY {
 					t.Errorf("%dx%d dark=%v %s: rail overflows its %v box", size[0], size[1], dark, tc.name, nav.H)
 				}
-				if body.H+0.5 < cards.H || (tc.fit && body.H-cards.H > 4) {
-					t.Errorf("%dx%d dark=%v %s: body %v with cards %v leaves %v", size[0], size[1], dark, tc.name, body.H, cards.H, body.H-cards.H)
+				wantH := settingsBodyHeightAt(float32(size[1]))
+				if body.H != wantH {
+					t.Errorf("%dx%d dark=%v %s: body height %v, want fixed %v", size[0], size[1], dark, tc.name, body.H, wantH)
+				}
+				if cards.Y < body.Y-0.5 || cards.Y+cards.H > body.Y+body.H+0.5 {
+					t.Errorf("%dx%d dark=%v %s: cards %v do not fit inside body %v", size[0], size[1], dark, tc.name, cards, body)
 				}
 				if d := (actions.Y + actions.H) - (panel.Y + panel.H - panel.Pad[2]); d < -1 || d > 1 {
 					t.Errorf("%dx%d dark=%v %s: footer is %v off the dialog bottom edge", size[0], size[1], dark, tc.name, d)
@@ -118,20 +121,20 @@ func TestSettingsGeneralIdentityFillsTallWindow(t *testing.T) {
 		if bottom := identity.Y + identity.H; bottom > body.Y+body.H-space1+1 || bottom < body.Y+body.H-space1-1 {
 			t.Errorf("%dx%d: identity bottom %v, page content bottom %v", size[0], size[1], bottom, body.Y+body.H-space1)
 		}
-		if body.H != settingsGeneralBodyHeight {
-			t.Errorf("%dx%d: General body height %v, want %v", size[0], size[1], body.H, settingsGeneralBodyHeight)
+		if wantH := settingsBodyHeightAt(float32(size[1])); body.H != wantH {
+			t.Errorf("%dx%d: General body height %v, want fixed %v", size[0], size[1], body.H, wantH)
 		}
 	}
 }
 
 // TestSettingsSidebarFixedGeometryAndNoScrollbar covers the Settings geometry
 // contract: the short section rail never paints a scrollbar or overflows, and
-// the dialog left edge, rail width, divider x and form left edge stay locked
-// across every section at both window sizes and in both themes. The dialog
-// height follows each section's content, so the body height may change, while
-// the footer stays on the dialog's bottom edge.
+// the dialog frame (position and size), rail width, divider x, form left edge
+// and footer stay identical across General, Sync, Security and Clipper at all
+// three window sizes in both themes. Shorter pages sit at the top of the fixed
+// body without stretching their content.
 func TestSettingsSidebarFixedGeometryAndNoScrollbar(t *testing.T) {
-	for _, size := range [][2]int{{1280, 800}, {900, 634}} {
+	for _, size := range [][2]int{{1600, 1000}, {1280, 800}, {900, 634}} {
 		for _, dark := range []bool{false, true} {
 			app, _ := openNativeTestApp(t)
 			app.loadSettings = func() desktopSettings {
@@ -142,16 +145,15 @@ func TestSettingsSidebarFixedGeometryAndNoScrollbar(t *testing.T) {
 			tt := ui.NewTester(app.view, size[0], size[1])
 			settle(tt)
 			type geom struct {
-				panelX, panelY, panelW float32
-				bodyX, bodyY, bodyW    float32
-				navX, navY, navW       float32
-				dividerX               float32
-				fieldsX                float32
-				fieldsW                float32
-				cardsX                 float32
+				panelX, panelY, panelW, panelH float32
+				bodyX, bodyY, bodyW, bodyH     float32
+				navX, navY, navW               float32
+				dividerX                       float32
+				fieldsX                        float32
+				fieldsW                        float32
+				cardsX                         float32
 			}
 			var ref *geom
-			heights := map[string]float32{}
 			type identityGeom struct{ x, y, w float32 }
 			var identityAtGeneral, identityReturned identityGeom
 			for _, name := range settingsSectionNames {
@@ -188,13 +190,12 @@ func TestSettingsSidebarFixedGeometryAndNoScrollbar(t *testing.T) {
 				if fields.OverflowY && name != "Sync" {
 					t.Errorf("%dx%d dark=%v %s: short section scrolls its content", size[0], size[1], dark, name)
 				}
-				if body.H+0.5 < cards.H {
-					t.Errorf("%dx%d dark=%v %s: body height %v is shorter than its %v content", size[0], size[1], dark, name, body.H, cards.H)
+				wantH := settingsBodyHeightAt(float32(size[1]))
+				if body.H != wantH {
+					t.Errorf("%dx%d dark=%v %s: body height %v, want fixed %v", size[0], size[1], dark, name, body.H, wantH)
 				}
-				// Every page fits its own rows with at most one 4px grid step of
-				// air; General is floored by the four-row rail height.
-				if name != "General" && body.H-cards.H > 4 {
-					t.Errorf("%dx%d dark=%v %s: body height %v leaves %v blank under %v content", size[0], size[1], dark, name, body.H, body.H-cards.H, cards.H)
+				if cards.Y < body.Y-0.5 || cards.Y+cards.H > body.Y+body.H+0.5 {
+					t.Errorf("%dx%d dark=%v %s: cards %v do not fit inside body %v", size[0], size[1], dark, name, cards, body)
 				}
 				dividerX := float32(-1)
 				for _, n := range nodes {
@@ -206,7 +207,7 @@ func TestSettingsSidebarFixedGeometryAndNoScrollbar(t *testing.T) {
 				if dividerX < 0 {
 					t.Fatalf("%dx%d dark=%v %s: settings divider is missing", size[0], size[1], dark, name)
 				}
-				g := geom{panel.X, panel.Y, panel.W, body.X, body.Y, body.W, nav.X, nav.Y, nav.W, dividerX, fields.X, fields.W, cards.X}
+				g := geom{panel.X, panel.Y, panel.W, panel.H, body.X, body.Y, body.W, body.H, nav.X, nav.Y, nav.W, dividerX, fields.X, fields.W, cards.X}
 				if ref == nil {
 					ref = &g
 					if nav.W != settingsNavWidth {
@@ -223,10 +224,9 @@ func TestSettingsSidebarFixedGeometryAndNoScrollbar(t *testing.T) {
 				if d := footerBottom - panelBottom; d < -1 || d > 1 {
 					t.Errorf("%dx%d dark=%v %s: footer bottom %v, dialog content bottom %v (diff %v)", size[0], size[1], dark, name, footerBottom, panelBottom, d)
 				}
-				heights[name] = body.H
 				if name == "General" {
-					if body.H != settingsGeneralBodyHeight {
-						t.Errorf("%dx%d dark=%v General: body height %v does not fill the identity page %v", size[0], size[1], dark, body.H, settingsGeneralBodyHeight)
+					if body.H != wantH {
+						t.Errorf("%dx%d dark=%v General: body height %v does not fill the identity page %v", size[0], size[1], dark, body.H, wantH)
 					}
 					var identity, version, state ui.DebugNode
 					var hasIdentity, hasVersion, hasState bool
@@ -258,22 +258,15 @@ func TestSettingsSidebarFixedGeometryAndNoScrollbar(t *testing.T) {
 					identityAtGeneral = identityGeom{identity.X, identity.Y, identity.W}
 				}
 			}
-			if syncH := heights["Sync"]; syncH > 0 {
-				for _, name := range []string{"General", "Security", "Clipper"} {
-					if heights[name] >= syncH {
-						t.Errorf("%dx%d dark=%v %s: body height %v is not shorter than Sync %v", size[0], size[1], dark, name, heights[name], syncH)
-					}
-				}
-			}
-			// Switching back to General must land on the same spine too.
+			// Switching back to General must land on the same frame and spine too.
 			click(t, tt, "General")
 			settle(tt)
 			for _, n := range tt.DebugTree() {
 				if n.Key == "settings-nav" && (n.Scrollbar || n.OverflowY) {
 					t.Errorf("%dx%d dark=%v General: sidebar scroll state changed", size[0], size[1], dark)
 				}
-				if n.Key == "settings-body" && n.H != heights["General"] {
-					t.Errorf("%dx%d dark=%v General: returning changed body height from %v to %v", size[0], size[1], dark, heights["General"], n.H)
+				if n.Key == "settings-body" && n.H != settingsBodyHeightAt(float32(size[1])) {
+					t.Errorf("%dx%d dark=%v General: returning changed body height to %v", size[0], size[1], dark, n.H)
 				}
 				if n.Key == "settings-identity" {
 					identityReturned = identityGeom{n.X, n.Y, n.W}
