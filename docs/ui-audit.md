@@ -2134,3 +2134,114 @@ matching the local files:
 
 Code and media commits: `47c57a0`, `96f3a05`, `b37892a`. No release, tag or
 version bump.
+
+## Round 10 — label semantics, conflict status and rail edge (2026-12-16)
+
+Round 10 reviewed the real window again in light and dark across the whole
+app: welcome/empty, the sample notebook, long notes and attachments, preview,
+search, command palette, every Settings tab, sync setup, note history, delete
+confirm, sort menu, note `…` menu, context menu, conflicts notebook, toast,
+and the narrow window (the real minimum clamps to 900×634). Hover, focus,
+selected, pressed, disabled and empty states were checked as well.
+
+### What changed
+
+- Editor meta-bar timestamp: `metaPillText` keeps the 28-DIP geometry,
+padding and alignment, but paints no fill or border. The timestamp no longer
+reads as a button next to `Edit`; it is plain metadata. `align/editor-meta-bar`
+is updated to require `hdr-meta` to be non-clickable with no fill and no
+border.
+- Conflict status: the outlined red chip read like a third button. It is now
+a plain red alert icon and `Conflict` label aligned on the note-title spine,
+with no border or fill. New rule: `align/conflict-status`.
+- Rail labels: the tag `#` now occupies the shared 13-DIP icon slot
+(`rail-flag`), so All notes, Conflicts and tag labels start on one edge.
+Notebook tree rows keep their arrow-gutter indent. New rule:
+`align/rail-labels`.
+- Search focus: the search field border changes to `routeBlue` when focused
+by click or `⌘K`, not only the caret. Verified in real light and dark
+captures.
+- Plain-text attachments: a text file with no named language now gets the
+`text` label in its code-block header beside `Copy`, instead of an empty
+header. Verified visually in light and dark.
+
+### Kept and why
+
+- The conflict mark still uses `inkNavy` when selected: red fails contrast on
+the selected fills (measured: dark red `#F06A63` on strong dark `#505A4A`
+2.39:1, ink `#E8ECDF` 6.03:1; light red `#C8322B` on light strong `#D2D8CC`
+3.66:1, ink 7.28:1). Deliberate.
+- The segmented control keeps no track border; it still reads cleanly through
+the selected pill fill and bold label. Deliberate.
+- Attachment filename link styling, MyGO code-block header height, the welcome
+`Skip` quiet button and the narrow note-list layout were left unchanged.
+- The time metadata remains non-interactive; only its paint changed from a
+filled pill to plain metadata.
+
+### Rules and tests
+
+- Updated `align/editor-meta-bar` and added `align/conflict-status` and
+`align/rail-labels` in `shell/uicheck_rules_ae.go`, registered in
+`shell/uicheck_types.go`.
+- Synthetic drift and mutation tests for meta metadata fill, conflict status
+and rail label drift were added to `shell/uicheck_rules_test.go` and pass with
+`-tags uicheck`.
+
+### Verification
+
+- Root tests `GOTOOLCHAIN=go1.27.3 go test ./...` — exit 0.
+- Shell tests `cd shell && CGO_ENABLED=0 GOTOOLCHAIN=go1.27.3 go test ./...` —
+exit 0.
+- `GOTOOLCHAIN=go1.27.3 bash shell/uicheck.sh` — exit 0,
+`E=0 W=0 I=0 unmeasured=0 trees=198` (33 states × 3 sizes × 2 themes).
+- `bash shell/build.sh` and `bash shell/bundle.sh` — exit 0; real-window
+captures used the rebuilt bundle.
+- Fixed captures verified the plain timestamp, icon-plus-label conflict
+status, aligned rail labels, `routeBlue` search focus border and plain-text
+attachment header in light and dark.
+
+### Homepage media from the Round 10 build
+
+All six files were re-shot because the visible look changed: the old stills,
+poster and demo showed the filled timestamp pill. They now show the plain
+timestamp and the other Round 10 fixes.
+
+The stills were captured from the rebuilt bundle in a real 1280×754 window at
+(0, 33), light theme, with a fresh sample notebook and a real two-entry note
+history on the Welcome note. Raw 2560×1508 captures were resized to 1600×943.
+The poster was captured from the 1280×800 window (2560×1600 raw) and resized to
+1600×1000 to keep the 16:10 frame. The demo was recorded window-only
+(`screencapture -x -o -v -V63 -l`) and encoded from the first 59.000 s at
+1280×800, 30 fps, yuv420p, no audio. The homepage alt text was updated to
+match the real list order and the All notes scene.
+
+| File | Dimensions | Format / frames / duration | Bytes | SHA-256 |
+| --- | --- | --- | ---: | --- |
+| `site/img/workspace.webp` | 1600×943 | WebP | 42,866 | `839ff9fe1e0435b2c5cd3035f831f19af9c46cf3e878b5b516679e388c355989` |
+| `site/img/getting-started.webp` | 1600×943 | WebP | 43,758 | `ae120616cf16a7d02a1fd83b2556393df1741bc46968c42fab2e36c12ab69a6a` |
+| `site/img/note-history.webp` | 1600×943 | WebP | 55,562 | `852ac65a462271b3c95e1d5d825150067ea9c3acbab42736f63d1fa46eafa8fe` |
+| `site/img/demo-poster.webp` | 1600×1000 | WebP | 27,920 | `ee7e21a3f56ad3cc3b9a03fae5051cae198fd5411ef6f36d466313ac8e1a79a8` |
+| `site/demo.mp4` | 1280×800 | H.264 High, 30/1 fps, 1770 decoded frames, 59.000000 s, yuv420p, no audio | 764,841 | `6890d92280d5175c83e459cf6bd579cd9298ccc48a2b287d97a230813f2b49b7` |
+| `site/demo.webm` | 1280×800 | VP9 Profile 0, 30/1 fps, 1770 decoded frames, 59.000000 s, yuv420p, no audio | 811,430 | `292b0cfe64550b89fc042d6bf2dcf5de9aec9e424443932e56de6ca80d4c43ec` |
+
+Encoded checks: `ffprobe -count_frames` reports 1770 decoded frames for both
+videos, both container durations are 59.000000 s, and each has one video
+stream and no audio. The demo shows the real interactions in order: browse the
+six sample notes, open the command palette, write and preview `Sunday plans`,
+search for `waterfront`, show Settings Appearance, and return to the clean
+`Sunday plans` preview; the final frames hold that state.
+
+Live Pages check: the Pages run `49682191722` on `f307005` succeeded.
+`https://lsj5031.github.io/joplin-lite/` returned HTTP 200 with version label
+`v0.8.0` (no version or tag change), and all six files returned HTTP 200 with
+the expected Content-Type, bytes and SHA-256 matching the local files:
+
+- `img/workspace.webp` 42,866 B 1600×943 `image/webp`
+- `img/getting-started.webp` 43,758 B 1600×943 `image/webp`
+- `img/note-history.webp` 55,562 B 1600×943 `image/webp`
+- `img/demo-poster.webp` 27,920 B 1600×1000 `image/webp`
+- `demo.mp4` 764,841 B `video/mp4`
+- `demo.webm` 811,430 B `video/webm`
+
+Code and media commits: `c8a0552`, `f307005`. No release, tag or version
+bump.
