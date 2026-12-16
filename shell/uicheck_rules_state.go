@@ -164,6 +164,36 @@ func rulePagedLive(res *uiRuleResult, probes []uiProbe) {
 	}
 }
 
+// scroll/edge-fade: the reading and writing note views show a top fade only
+// when scrolled below the top, and a bottom fade only when more content is
+// below the visible area. A fade on an edge that cannot scroll is a failure.
+func ruleEdgeFade(res *uiRuleResult, probes []uiProbe) {
+	for _, p := range probes {
+		if p.Edge == nil {
+			continue
+		}
+		for _, c := range p.Edge.Cases {
+			name := c.Theme + " " + c.Mode + " " + c.Position
+			if c.Top && !c.CanTop {
+				uiAdd(res, uiProbeTree(p), "scroll/edge-fade", name,
+					"top fade shown at the top", "no top fade when there is nothing above")
+			}
+			if c.Bottom && !c.CanBottom {
+				uiAdd(res, uiProbeTree(p), "scroll/edge-fade", name,
+					"bottom fade shown at the end", "no bottom fade when there is nothing below")
+			}
+			if c.CanTop && !c.Top {
+				uiAdd(res, uiProbeTree(p), "scroll/edge-fade", name,
+					"top fade missing with content above", "show the top fade while scrolled down")
+			}
+			if c.CanBottom && !c.Bottom {
+				uiAdd(res, uiProbeTree(p), "scroll/edge-fade", name,
+					"bottom fade missing with content below", "show the bottom fade while more continues")
+			}
+		}
+	}
+}
+
 func ruleScrollbar(res *uiRuleResult, trees []uiTree, probes []uiProbe) {
 	for _, p := range probes {
 		for _, b := range p.Bars {
@@ -757,7 +787,7 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 			"state/dialog-modal", "state/dialog-stack", "state/confirm-destructive",
 			"state/confirm-outside", "state/menu-item", "state/menu-anchor",
 			"state/menu-dialog", "state/busy-fighters", "target/hit-area",
-			"scroll/paged-live",
+			"scroll/paged-live", "scroll/edge-fade",
 		} {
 			uiUnmeasured(res, r, "needs the live pass: run bash shell/uicheck.sh without --fast")
 		}
@@ -781,4 +811,5 @@ func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiR
 	ruleMenuDialog(res, probes)
 	ruleHitArea(res, probes)
 	rulePagedLive(res, probes)
+	ruleEdgeFade(res, probes)
 }

@@ -188,6 +188,42 @@ func TestUIPagedRules(t *testing.T) {
 	}
 }
 
+// TestUIEdgeFadeRule proves the note edge fade rule passes when fades match
+// the scrollable edges and fails when a fade shows where nothing can scroll.
+func TestUIEdgeFadeRule(t *testing.T) {
+	good := uiProbe{View: "note-edge-fade", Size: "1280x800", Theme: "light and dark",
+		Edge: &uiEdgeProbe{Cases: []uiEdgeCase{
+			{Theme: "light", Mode: "reading", Position: "short", CanTop: false, CanBottom: false},
+			{Theme: "light", Mode: "reading", Position: "top", CanTop: false, CanBottom: true, Bottom: true},
+			{Theme: "light", Mode: "reading", Position: "mid", CanTop: true, CanBottom: true, Top: true, Bottom: true},
+			{Theme: "dark", Mode: "writing", Position: "end", CanTop: true, CanBottom: false, Top: true},
+		}}}
+	var res uiRuleResult
+	ruleEdgeFade(&res, []uiProbe{good})
+	if len(res.Findings) != 0 {
+		t.Fatalf("scroll/edge-fade should pass matching fades, got %+v", res.Findings)
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(*uiEdgeCase)
+	}{
+		{"top at top", func(c *uiEdgeCase) { c.Top, c.CanTop = true, false }},
+		{"bottom at end", func(c *uiEdgeCase) { c.Bottom, c.CanBottom = true, false }},
+		{"missing top", func(c *uiEdgeCase) { c.Top, c.CanTop = false, true }},
+		{"missing bottom", func(c *uiEdgeCase) { c.Bottom, c.CanBottom = false, true }},
+	} {
+		c := good.Edge.Cases[1]
+		tc.edit(&c)
+		p := uiProbe{View: "note-edge-fade", Size: "1280x800", Theme: "light and dark",
+			Edge: &uiEdgeProbe{Cases: []uiEdgeCase{c}}}
+		res = uiRuleResult{}
+		ruleEdgeFade(&res, []uiProbe{p})
+		if len(res.Findings) == 0 {
+			t.Errorf("scroll/edge-fade did not fail on %s", tc.name)
+		}
+	}
+}
+
 // TestUISharedRecipeRulesFireOnDrift builds one correct frame for the shared
 // note-list inset, editor meta pill and menu recipes, proves the rules pass on
 // it, then breaks one value at a time and proves each rule fails.

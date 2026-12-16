@@ -769,6 +769,112 @@ func uiRunAppProbes(t *testing.T) []uiProbe {
 		_ = db.Close()
 	}
 
+	// scroll/edge-fade: reading and writing note views show fades only on
+	// edges that can scroll, in light and dark themes.
+	{
+		app, db := openNativeTestApp(t)
+		svc := service.New(db)
+		work, _, _ := seedCaptures(t, svc)
+		shortNote := addTestNote(t, svc, work.ID, "Short note", "One short line.")
+		var body strings.Builder
+		for i := 0; i < 120; i++ {
+			fmt.Fprintf(&body, "%d. Checklist item %d with enough text to wrap onto a line.\n", i+1, i+1)
+		}
+		mediumNote := addTestNote(t, svc, work.ID, "Medium note", body.String())
+		var chunkedBody strings.Builder
+		for i := 0; i < 320; i++ {
+			fmt.Fprintf(&chunkedBody, "Paragraph %03d with enough ordinary words to wrap onto a line and keep the preview scrolling.\n\n", i+1)
+		}
+		longNote := addTestNote(t, svc, work.ID, "Long note", chunkedBody.String())
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.selectedNotebook = work.ID
+		app.reloadNotes()
+		tt := ui.NewTesterWith(app.view, 1280, 800, ui.TesterOptions{Now: uiProbeNow()})
+		edge := &uiEdgeProbe{}
+		record := func(theme, mode, pos string, st *ui.ScrollState, topKey, bottomKey string) {
+			tt.Frame()
+			tt.Frame()
+			nodes := uiNodes(t, tt)
+			shown := func(key string) bool {
+				for _, n := range nodes {
+					if n.Key == key && uiShown(n) {
+						return true
+					}
+				}
+				return false
+			}
+			edge.Cases = append(edge.Cases, uiEdgeCase{
+				Theme: theme, Mode: mode, Position: pos,
+				Top: shown(topKey), Bottom: shown(bottomKey),
+				CanTop: st.Y > 0.5, CanBottom: st.MaxY > 0.5 && st.Y < st.MaxY-0.5,
+			})
+		}
+		recordReading := func(theme, label, id string) {
+			app.showNote(id)
+			app.editing = false
+			tt.Frame()
+			tt.Frame()
+			scroll := &app.previewScroll
+			if len(app.previewChunks) > 0 {
+				scroll = &app.previewListScroll
+			}
+			if label == "chunked" && len(app.previewChunks) == 0 {
+				t.Fatalf("chunked preview fixture is not virtualized: %d runes", len([]rune(app.previewBody)))
+			}
+			if label == "single" && len(app.previewChunks) > 0 {
+				t.Fatalf("single-block preview fixture unexpectedly made %d chunks", len(app.previewChunks))
+			}
+			if len(app.previewChunks) > 0 {
+				app.previewList.ScrollTo(0, ui.Start)
+			} else {
+				app.previewScroll.Y = 0
+			}
+			record(theme, "reading", label+"-top", scroll, "preview-edge-top", "preview-edge-bottom")
+			if len(app.previewChunks) > 0 {
+				app.previewList.ScrollTo(len(app.previewChunks)/2, ui.Start)
+			} else {
+				app.previewScroll.Y = app.previewScroll.MaxY / 2
+			}
+			record(theme, "reading", label+"-mid", scroll, "preview-edge-top", "preview-edge-bottom")
+			if len(app.previewChunks) > 0 {
+				app.previewList.ScrollToEnd()
+			} else {
+				app.previewScroll.Y = app.previewScroll.MaxY
+			}
+			record(theme, "reading", label+"-end", scroll, "preview-edge-top", "preview-edge-bottom")
+		}
+		for _, dark := range []bool{false, true} {
+			app.dark = dark
+			applyPalette(dark)
+			theme := "light"
+			if dark {
+				theme = "dark"
+			}
+			app.showNote(shortNote.ID)
+			app.editing = false
+			record(theme, "reading", "short", &app.previewScroll, "preview-edge-top", "preview-edge-bottom")
+			recordReading(theme, "single", mediumNote.ID)
+			recordReading(theme, "chunked", longNote.ID)
+
+			app.showNote(shortNote.ID)
+			app.toggleEdit()
+			record(theme, "writing", "short", &app.writingScroll, "writing-edge-top", "writing-edge-bottom")
+
+			app.showNote(longNote.ID)
+			app.toggleEdit()
+			record(theme, "writing", "top", &app.writingScroll, "writing-edge-top", "writing-edge-bottom")
+			app.writingScroll.Y = app.writingScroll.MaxY / 2
+			record(theme, "writing", "mid", &app.writingScroll, "writing-edge-top", "writing-edge-bottom")
+			app.writingScroll.Y = app.writingScroll.MaxY
+			record(theme, "writing", "end", &app.writingScroll, "writing-edge-top", "writing-edge-bottom")
+		}
+		app.dark = false
+		applyPalette(false)
+		out = append(out, uiProbe{View: "note-edge-fade", Size: "1280x800", Theme: "light and dark", Edge: edge})
+		_ = db.Close()
+	}
+
 	// state/persist: the theme is changed, the vault closed and opened again.
 	{
 		path := filepath.Join(t.TempDir(), "vault")

@@ -334,6 +334,20 @@ type uiProbe struct {
 	Menu              *uiMenuProbe
 	Hit               *uiHitProbe
 	Scroll            *uiScrollProbe
+	Edge              *uiEdgeProbe
+}
+
+// uiEdgeProbe is a note view scrolled short, at the top, mid-way and at the
+// end in reading and writing modes: whether each edge fade shows, and whether
+// that edge can scroll at all.
+type uiEdgeProbe struct {
+	Cases []uiEdgeCase
+}
+
+type uiEdgeCase struct {
+	Theme, Mode, Position string
+	Top, Bottom           bool
+	CanTop, CanBottom     bool
 }
 
 // uiScrollProbe is the paged note list driven through one append: the preload
@@ -389,6 +403,7 @@ var uiRules = []uiRule{
 	{"align/note-list-inset", "E", "search field, header controls, list rows/pills, footer dot or text off the shared inset; shortcut badge outside the field"},
 	{"scroll/paged-no-button", "E", "a Load more button or loading row in the paged note list"},
 	{"scroll/paged-live", "E", "the next page does not preload about two screens early, a button or loading row appears, the top row moves on append, or the extent shrinks"},
+	{"scroll/edge-fade", "E", "a note edge fade shows at an edge that cannot scroll, or is missing when there is hidden content on that side"},
 	{"space/rail-choice-inset", "E", "a rail chosen or hovered tint closer than 12 DIP to its edge or icon"},
 	{"layout/settings-scroll-gutter", "E", "the settings scroll bar overlaps a card or the card column drifts from the scroll start"},
 	{"border/nested-surface", "E", "a filled settings card inside the bordered dialog paints a second border"},

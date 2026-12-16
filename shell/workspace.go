@@ -2154,13 +2154,21 @@ func (a *nativeApp) editorPane(c *ui.Context, t *ui.Theme) {
 			a.writingTools(c)
 			// The native text field belongs to the note. The fade belongs to
 			// the mode, so stepping through notes never fades the editor.
-			paneBody(c, "writing").Children(func() { a.writingBody(c) })
+			paneBody(c, "writing").Children(func() {
+				a.writingBody(c)
+				noteScrollEdge(c, "writing-edge-top", editorSurface(), &a.writingScroll, false)
+				noteScrollEdge(c, "writing-edge-bottom", editorSurface(), &a.writingScroll, true)
+			})
 			return
 		}
 		paneBody(c, "preview-box").Children(func() {
 			a.previewContent(c)
-			ui.Box(c.Key("preview-edge")).Absolute().Top(0).Left(0).Right(0).Height(18).PassThrough().
-				Material(glass.ScrollEdge{Background: editorSurface()})
+			scroll := &a.previewScroll
+			if len(a.previewChunks) > 0 {
+				scroll = &a.previewListScroll
+			}
+			noteScrollEdge(c, "preview-edge-top", editorSurface(), scroll, false)
+			noteScrollEdge(c, "preview-edge-bottom", editorSurface(), scroll, true)
 		})
 	})
 }
@@ -2210,7 +2218,7 @@ func (a *nativeApp) writingBody(c *ui.Context) {
 		Grow(1).
 		// A document should read as one unbroken sheet: the scroll thumb that
 		// hovered the writing column drew a hairline seam inside the card.
-		Scrollbars(false)
+		Scrollbars(false).TrackScroll(&a.writingScroll)
 	editor.OnPaste(func(text string) bool {
 		if text != "" {
 			return false

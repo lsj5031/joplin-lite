@@ -784,6 +784,52 @@ func listEdgeFade(c *ui.Context, key string, background ui.Color) ui.Element {
 		Material(glass.ScrollEdge{Background: background, Bottom: true})
 }
 
+// scrollEdgeVisible says whether a scrollable note view hides content past an
+// edge: above only when scrolled down from the top, below only when the
+// content continues past the viewport. The fade is painted from the scroll
+// state at paint time, after layout has measured the content.
+func scrollEdgeVisible(st *ui.ScrollState, bottom bool) bool {
+	if st == nil {
+		return false
+	}
+	if bottom {
+		return st.MaxY > 0.5 && st.Y < st.MaxY-0.5
+	}
+	return st.Y > 0.5
+}
+
+type scrollEdgeFade struct {
+	background ui.Color
+	bottom     bool
+	scroll     *ui.ScrollState
+}
+
+func (f scrollEdgeFade) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
+	if !scrollEdgeVisible(f.scroll, f.bottom) {
+		return
+	}
+	glass.ScrollEdge{Background: f.background, Bottom: f.bottom}.PaintMaterial(p, box, radii)
+}
+
+// noteScrollEdge lays a fade over one edge of a note view. The element stays
+// in the tree so a scroll step, a resize or a shorter note changes the fade at
+// paint time; the key is present only while the fade is shown, so the check
+// harness can verify that an edge which cannot scroll has no fade.
+func noteScrollEdge(c *ui.Context, key string, background ui.Color, st *ui.ScrollState, bottom bool) {
+	ctx := c
+	if scrollEdgeVisible(st, bottom) {
+		ctx = c.Key(key)
+	}
+	box := ui.Box(ctx).Absolute().Left(0).Right(0).Height(18).
+		PassThrough().IgnoreInput(true).AccessHidden(true).
+		Material(scrollEdgeFade{background: background, bottom: bottom, scroll: st})
+	if bottom {
+		box.Bottom(0)
+	} else {
+		box.Top(0)
+	}
+}
+
 // metaPillFrame is the one geometry of the editor meta bar's pills: every
 // control (and the timestamp) is a 28 DIP pill with the same inset, radius,
 // gap and centered content.

@@ -38,7 +38,7 @@ func (a *nativeApp) previewContent(c *ui.Context) {
 					a.previewMarkdown(c, a.previewChunks[row], a.previewChunkStarts[row], top)
 				})
 			})
-		}).Fill().Gap(0).Padding(0).Label("Note preview").Role(ui.RoleGroup)
+		}).TrackScroll(&a.previewListScroll).Fill().Gap(0).Padding(0).Label("Note preview").Role(ui.RoleGroup)
 		return
 	}
 	ui.Scroll(c).Fill().TrackScroll(&a.previewScroll).Padding(0).Children(func() {

@@ -383,7 +383,11 @@ type nativeApp struct {
 	previewRaw      string
 	previewBody     string
 	// previewScroll is the short preview's place, so a find can move it.
-	previewScroll       ui.ScrollState
+	previewScroll ui.ScrollState
+	// previewListScroll and writingScroll track the long preview's list and
+	// the writing surface, so their edge fades follow the visible content.
+	previewListScroll   ui.ScrollState
+	writingScroll       ui.ScrollState
 	previewChunks       []string
 	previewChunkStarts  []int
 	previewChunkTops    []float32
@@ -1086,6 +1090,9 @@ func (a *nativeApp) showNote(id string) {
 	a.pdfRevision = 0
 	a.previewRaw = ""
 	a.previewBody = ""
+	a.previewScroll = ui.ScrollState{}
+	a.previewListScroll = ui.ScrollState{}
+	a.writingScroll = ui.ScrollState{}
 	a.previewChunks = nil
 	a.previewChunkStarts = nil
 	a.previewChunkTops = nil
@@ -3642,6 +3649,7 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 		}
 		if a.previewPreserveBody == "" || a.previewPreserveBody != a.body {
 			a.previewList = ui.ListState{EstimatedRowHeight: previewEstimatedRowHeight}
+			a.previewListScroll = ui.ScrollState{}
 		}
 		a.previewPreserveBody = ""
 		a.previewReady = true
