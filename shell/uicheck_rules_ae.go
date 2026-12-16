@@ -69,6 +69,7 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		ruleRailSection(res, t, idx, kids)
 		ruleControlFace(res, t, idx, kids)
 		ruleSettingsDuplicateCopy(res, t, idx, kids)
+		ruleSettingsQuietCopy(res, t, idx, kids)
 		ruleTooltipRepeats(res, t, idx, kids)
 		ruleConflictStatus(res, t, idx, kids)
 		ruleRailLabels(res, t, idx, kids)
@@ -2028,6 +2029,81 @@ func ruleSettingsDuplicateCopy(res *uiRuleResult, t uiTree, idx map[uint64]int, 
 		}
 		seen[key]++
 	}
+}
+
+// copy/settings-quiet: the Settings footer carries only its status and actions,
+// and General's identity block carries only the name, version and one state
+// line. Leftover helper copy and a "Connection" label are not allowed back.
+func ruleSettingsQuietCopy(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	if actions, ok := uiKeyNode(t, "settings-actions"); ok {
+		for _, di := range uiSubtree(t.Nodes, kids, actions.ID) {
+			n := t.Nodes[di]
+			if !uiShown(n) || !uiText(n) {
+				continue
+			}
+			txt := strings.TrimSpace(n.Text)
+			switch txt {
+			case "Connection":
+				uiFail(res, t, "copy/settings-quiet", uiName(n), "redundant footer label \"Connection\"", "the status and action alone", &c)
+			case "Nothing leaves this device.", "Save to apply changes.":
+				uiFail(res, t, "copy/settings-quiet", uiName(n), "helper copy \""+txt+"\"", "the footer status and action alone", &c)
+			}
+		}
+	}
+	ident, ok := uiKeyNode(t, "settings-identity")
+	if !ok {
+		return
+	}
+	name, version, state, extra := false, false, false, ""
+	n := 0
+	for _, di := range uiSubtree(t.Nodes, kids, ident.ID) {
+		node := t.Nodes[di]
+		if !uiShown(node) || !uiText(node) {
+			continue
+		}
+		txt := strings.TrimSpace(node.Text)
+		if txt == "" {
+			continue
+		}
+		n++
+		switch {
+		case txt == "Joplin Lite":
+			name = true
+		case node.Key == "settings-identity-version":
+			version = uiVersionText(txt)
+		case node.Key == "settings-identity-state":
+			state = strings.HasPrefix(txt, "Sync ") && strings.Contains(txt, " · E2EE ")
+		default:
+			if extra == "" {
+				extra = txt
+			}
+		}
+	}
+	if extra != "" {
+		uiFail(res, t, "copy/settings-quiet", uiName(ident), "extra identity copy \""+extra+"\"", "name, version and one state line", &c)
+	} else if !name || !version || !state || n != 3 {
+		uiFail(res, t, "copy/settings-quiet", uiName(ident),
+			fmt.Sprintf("identity text name=%v version=%v state=%v count=%d", name, version, state, n),
+			"name, version and one state line", &c)
+	}
+}
+
+func uiVersionText(s string) bool {
+	if s == "" {
+		return false
+	}
+	dots := 0
+	for _, r := range s {
+		switch {
+		case r >= '0' && r <= '9':
+		case r == '.':
+			dots++
+		default:
+			return false
+		}
+	}
+	return dots == 2
 }
 
 // copy/tooltip-repeats: a tooltip never just repeats visible, untruncated text.

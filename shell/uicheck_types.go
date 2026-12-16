@@ -440,6 +440,7 @@ var uiRules = []uiRule{
 	{"border/rail-section", "W", "a drawn 1 px divider between rail sections"},
 	{"effect/control-face", "E", "a control paints a border line or lacks the soft face fill and shadow"},
 	{"copy/settings-duplicate", "W", "the same helper copy or label repeats in one Settings page"},
+	{"copy/settings-quiet", "W", "helper copy or redundant labels return in the Settings footer or General identity"},
 	{"copy/tooltip-repeats", "W", "a tooltip repeats visible, untruncated text"},
 	{"align/editor-meta-bar", "E", "meta bar off the title start, a pill off the shared recipe, bare text outside a pill, or metadata painted as a control pill"},
 	{"align/conflict-status", "E", "the conflict status painted as a control, or off the title spine"},

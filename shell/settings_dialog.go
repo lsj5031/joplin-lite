@@ -547,15 +547,12 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 // settingsConnectionStatus is the non-Dropbox connection state in the fixed
 // footer. It stays visible while long pages scroll, beside Cancel and Save.
 func (a *nativeApp) settingsConnectionStatus(c *ui.Context) {
-	status, detail := "Local only", "Nothing leaves this device."
+	status := "Local only"
 	if a.settings.Target != targetOff {
 		status = "Configured for " + targetLabel(a.settings.Target)
-		detail = "Save to apply changes."
 	}
 	iconOnCap(c, iconCheck, 13, sizeSmall, routeBlue)
-	ui.Text(c, "Connection").FontSize(sizeSmall).FontWeight(600).TextColor(inkNavy)
 	ui.Text(c, status).FontSize(sizeSmall).TextColor(inkNavy).SingleLine().Ellipsis("…")
-	ui.Text(c, detail).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
 }
 
 // dropboxConnectionStatus is the Dropbox connection state and its Connect or
@@ -564,7 +561,6 @@ func (a *nativeApp) settingsConnectionStatus(c *ui.Context) {
 func (a *nativeApp) dropboxConnectionStatus(c *ui.Context) {
 	switch {
 	case a.settingsDropboxBusy:
-		ui.Text(c, "Connection").FontSize(sizeSmall).FontWeight(600).TextColor(inkNavy)
 		ui.Text(c, "Waiting for Dropbox sign-in…").FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
 	case a.settingsDropboxConnected:
 		name := a.settingsDropboxAccount
@@ -573,7 +569,6 @@ func (a *nativeApp) dropboxConnectionStatus(c *ui.Context) {
 		}
 		status := "Connected as " + name
 		iconOnCap(c, iconCheck, 13, sizeSmall, routeBlue)
-		ui.Text(c, "Connection").FontSize(sizeSmall).FontWeight(600).TextColor(inkNavy)
 		line := ui.Text(c, status).FontSize(sizeSmall).TextColor(inkNavy).SingleLine().Ellipsis("…")
 		if line.Truncated() {
 			line.Tooltip(status)
@@ -582,7 +577,6 @@ func (a *nativeApp) dropboxConnectionStatus(c *ui.Context) {
 			a.disconnectDropbox()
 		}
 	default:
-		ui.Text(c, "Connection").FontSize(sizeSmall).FontWeight(600).TextColor(inkNavy)
 		ui.Text(c, "Not connected").FontSize(sizeSmall).TextColor(inkSoft)
 		if actionButton(c, "Connect").Label("Connect Dropbox").Clicked() {
 			a.connectDropbox()

@@ -474,9 +474,21 @@ Measured table kept by `space/surface-padding`:
 The judgement pass raised the note title to 28 DIP (title ink 18 to 21
 pixels high), lifted the light window base and tints so the rendered editor
 card moves `#F4F7F0` to `#F7FAF6`, list `#E4ECDD` to `#E7EEE2` and rail
-`#D4E1CB` to `#D7E3D0` while keeping the sage hue, darkened the dark panes
-(card `#3A483A` to `#353D37`, list `#313931` to `#2E332E`), strengthened
-quiet and strong row selection, and used the shared 8 DIP row radius. The new
+`#D4E1CB` to `#D7E3D0` while keeping the sage hue, strengthened quiet and
+strong row selection, and used the shared 8 DIP row radius. The new
 `space/surface-padding` rule and the extended Settings geometry test keep
-these values from drifting; the full sweep runs 234 trees with 0 errors, 0
-warnings and 0 informational findings.
+these values from drifting.
+
+The dark tone pass moved the dark glass panes toward neutral kero charcoal
+without changing light panes: the dark palette uses neutral fills and shadows
+and Clarity 0.85 (light stays 0.35) so the glass shader's dark lift lands on
+target. Rendered dark values moved from window base `#101410` to `#07070A`,
+rail `#2C322C` to `#202023`, list `#313631` to `#212125`, editor card
+`#353D37` to `#292A2F`, search field `#3B3E3A` to `#333438`, settings sheet
+`#49554A` to `#313335`, and field `#5F6A60` to `#454649`; light panes stayed
+`#E7ECE4` base, `#D7E3D0` rail, `#E7EEE2` list, `#F7FAF6` card, `#F8FAF6`
+search, `#F8F9F7` sheet and `#FCFCF8` field. The Settings footer now carries
+only its status and action, and General's identity block carries only the
+name, version and one state line; the new `copy/settings-quiet` rule rejects
+returning helper copy or a redundant `Connection` label. The full sweep runs
+234 trees with 0 errors, 0 warnings and 0 informational findings.

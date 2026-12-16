@@ -8,6 +8,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const (
+	// glassSeparationMin is the summed RGB distance that keeps the note list
+	// apart from the card and the search field in both themes.
+	glassSeparationMin = 24
+	// Dark pane fills stay near kero's charcoal and neutral: the pane ceiling
+	// and the field ceiling keep the glass shader's lift from turning them
+	// gray-green again, and greenExcess caps any leftover green cast.
+	darkPaneMaxChannel = 0x34
+	darkFieldMaxChannel = 0x3A
+	glassGreenExcess   = 2
+)
+
 func colorAtPoint(tt *ui.Tester, x, y float32) [3]uint8 {
 	img := tt.Image()
 	scale := float32(img.Bounds().Dx()) / 1280
@@ -116,11 +128,29 @@ func TestGlassSurfacesShareOneRecipe(t *testing.T) {
 		listPx := colorAtPoint(tt, 150, 500)
 		cardPx := colorAtPoint(tt, 900, 400)
 		searchPx := colorAtPoint(tt, 200, 75)
-		if d := colorDistance(listPx, cardPx); d < 24 {
+		if d := colorDistance(listPx, cardPx); d < glassSeparationMin {
 			t.Errorf("dark=%v: list %v and card %v are too close (distance %d)", dark, listPx, cardPx, d)
 		}
-		if d := colorDistance(listPx, searchPx); d < 24 {
+		if d := colorDistance(listPx, searchPx); d < glassSeparationMin {
 			t.Errorf("dark=%v: list %v and search field %v are too close (distance %d)", dark, listPx, searchPx, d)
+		}
+		if dark {
+			for _, p := range []struct {
+				name string
+				c    [3]uint8
+				max  uint8
+			}{
+				{"list", listPx, darkPaneMaxChannel},
+				{"card", cardPx, darkPaneMaxChannel},
+				{"search field", searchPx, darkFieldMaxChannel},
+			} {
+				if p.c[0] > p.max || p.c[1] > p.max || p.c[2] > p.max {
+					t.Errorf("dark: %s %v is lighter than the kero charcoal ceiling %#x", p.name, p.c, p.max)
+				}
+				if int(p.c[1])-max(int(p.c[0]), int(p.c[2])) > glassGreenExcess {
+					t.Errorf("dark: %s %v is still green (G over R/B by more than %d)", p.name, p.c, glassGreenExcess)
+				}
+			}
 		}
 	}
 	applyPalette(false)

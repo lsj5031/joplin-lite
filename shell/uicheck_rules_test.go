@@ -990,8 +990,8 @@ func TestUISettingsRedesignRules(t *testing.T) {
 	}
 	good := uiTree{View: "settings", Width: 1280, Height: 800, Nodes: []uiNode{
 		{ID: 1, Role: "dialog", X: 100, Y: 50, W: 773, H: 484, Pad: [4]float32{24, 24, 24, 24}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
-		{ID: 2, Parent: 1, Key: "settings-title", X: 125, Y: 75, W: 713, H: 20},
-		{ID: 3, Parent: 1, Key: "settings-body", X: 125, Y: 111, W: 725, H: 320},
+		{ID: 2, Parent: 1, Key: "settings-title", X: 125, Y: 75, W: 711, H: 20},
+		{ID: 3, Parent: 1, Key: "settings-body", X: 125, Y: 111, W: 723, H: 320},
 		{ID: 4, Parent: 3, Key: "settings-nav", X: 125, Y: 111, W: 184, H: 320, Pad: [4]float32{8, 8, 8, 8}},
 		{ID: 5, Parent: 4, Checked: true, X: 133, Y: 119, W: 168, H: 36, Background: "#34423812", Radius: 6},
 		{ID: 6, Parent: 3, Key: "settings-fields", Scroll: true, X: 358, Y: 111, W: 492, H: 320},
@@ -999,7 +999,7 @@ func TestUISettingsRedesignRules(t *testing.T) {
 		{ID: 8, Parent: 7, Key: "settings-token", X: 358, Y: 120, W: 480, H: 32, Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, Radius: 6},
 		{ID: 9, Parent: 7, Key: "settings-token-copy", X: 358, Y: 160, W: 65, H: 33},
 		{ID: 10, Parent: 7, Key: "settings-token-regenerate", X: 431, Y: 160, W: 103, H: 33},
-		{ID: 11, Parent: 1, Key: "settings-actions", X: 125, Y: 475, W: 713, H: 33},
+		{ID: 11, Parent: 1, Key: "settings-actions", X: 125, Y: 475, W: 711, H: 33},
 		{ID: 13, Parent: 3, X: 125, Y: 454, W: 713, H: 1, Background: "#3442381F"},
 	}}
 	checks := []struct {
@@ -1295,6 +1295,50 @@ func TestUIPolishRulesFireOnDrift(t *testing.T) {
 	tip.Nodes[0].Truncated = true
 	if got := run(tip, ruleTooltipRepeats); len(got) != 0 {
 		t.Errorf("tooltip rule rejected a truncated label: %v", got)
+	}
+}
+
+// TestUISettingsQuietCopyRule proves the Settings footer and General identity
+// reject redundant labels or helper copy, and accept the quiet version.
+func TestUISettingsQuietCopyRule(t *testing.T) {
+	good := uiTree{View: "settings", Size: "1280x800", Theme: "light", Nodes: []uiNode{
+		{ID: 1, Key: "settings-actions"},
+		{ID: 2, Parent: 1, Role: "text", Text: "Local only", FontSize: 12},
+		{ID: 3, Parent: 1, Role: "button", Label: "Save settings", Text: "Save", FontSize: 13},
+		{ID: 4, Key: "settings-identity"},
+		{ID: 5, Parent: 4, Role: "text", Text: "Joplin Lite", FontSize: 13},
+		{ID: 6, Parent: 4, Key: "settings-identity-version", Role: "text", Text: "0.8.0", FontSize: 12},
+		{ID: 7, Parent: 4, Key: "settings-identity-state", Role: "text", Text: "Sync off · E2EE off", FontSize: 12},
+	}}
+	run := func(tr uiTree) []uiFinding {
+		var res uiRuleResult
+		ruleSettingsQuietCopy(&res, tr, uiIndex(tr.Nodes), uiKids(tr.Nodes))
+		return res.Findings
+	}
+	if got := run(good); len(got) != 0 {
+		t.Fatalf("quiet copy rule rejected the quiet settings: %+v", got)
+	}
+	bad := good
+	bad.Nodes = append(append([]uiNode{}, good.Nodes...),
+		uiNode{ID: 8, Parent: 1, Role: "text", Text: "Connection", FontSize: 12},
+		uiNode{ID: 9, Parent: 1, Role: "text", Text: "Nothing leaves this device.", FontSize: 12},
+		uiNode{ID: 10, Parent: 4, Role: "text", Text: "Your notes, your device.", FontSize: 12},
+	)
+	got := run(bad)
+	if len(got) != 3 {
+		t.Fatalf("quiet copy rule missed redundant footer/identity copy: %+v", got)
+	}
+	for _, f := range got {
+		if f.Rule != "copy/settings-quiet" {
+			t.Errorf("rule = %q, want copy/settings-quiet", f.Rule)
+		}
+	}
+	missing := uiTree{View: "settings", Size: "1280x800", Theme: "light", Nodes: []uiNode{
+		{ID: 1, Key: "settings-identity"},
+		{ID: 2, Parent: 1, Role: "text", Text: "Joplin Lite", FontSize: 13},
+	}}
+	if got := run(missing); len(got) == 0 {
+		t.Error("quiet copy rule accepted an incomplete identity block")
 	}
 }
 

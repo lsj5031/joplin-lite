@@ -1348,8 +1348,11 @@ func TestNativeTargetPickerOffHidesFields(t *testing.T) {
 			t.Fatalf("%s still shows with Off", label)
 		}
 	}
-	if !tt.HasText("Nothing leaves this device.") || !tt.HasText("Local only") {
+	if !tt.HasText("Local only") {
 		t.Fatal("Off does not say the notes stay on this device")
+	}
+	if tt.HasText("Nothing leaves this device.") || tt.HasText("Connection") {
+		t.Fatalf("the sync footer repeats helper copy or labels: %v", tt.Texts())
 	}
 }
 

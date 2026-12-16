@@ -485,7 +485,10 @@ caption controls, menus and Cmd/Ctrl conventions remain native.
 The pinned MyGO accessibility backport carries Reduce Transparency from platform
 preferences to UI/Painter and makes glass opaque theme Surface, with a theme Border
 under High Contrast; blur/scroll edges use opaque theme Background. Custom cards and
-the window base are opaque fills. The existing macOS and Windows backends read the
+the window base are opaque fills. Dark glass panes use Clarity 0.85 (light 0.35) so
+the shader's dark lift lands on neutral charcoal; the Settings footer keeps only its
+status and action, and General's identity block keeps only name, version and one
+state line (`copy/settings-quiet`). The existing macOS and Windows backends read the
 preference; Linux does not populate it. CPU material pixel tests cover light/dark
 fills and backdrop independence. Live OS toggling and actual native Mica/vibrancy
 behavior remain unverified; the native backdrop requests are unchanged. See

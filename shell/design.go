@@ -28,6 +28,11 @@ var overpassMonoTTF []byte
 var (
 	darkPalette = false
 
+	// glassPaneClarity is the large-pane frost: light panes keep the soft 0.35
+	// frost, while dark panes use a clearer pane so the shader's dark lift
+	// cannot turn near-black fills gray.
+	glassPaneClarity = float32(0.35)
+
 	windowBase  = ui.Hex("#DEE6D8") // the flat window base the cards sit on
 	paper       = ui.Hex("#F9FAF5") // warm paper
 	paperSunken = ui.Hex("#E9EEE3") // sage binding and code/table wells
@@ -68,7 +73,6 @@ var (
 	// plugin's lit rim is their edge. Large panes use Clarity so their frost
 	// lets more of the window base read through instead of turning solid.
 	glassTintAmount   = float32(0.24)
-	glassPaneClarity  = float32(0.35)
 	glassEdge         = ui.RGBA(15, 29, 20, 0.13)             // legacy edge token, not painted on glass
 	fieldFill         = glassFieldTint.Alpha(glassTintAmount) // search field fill, light
 	fieldEdge         = glassEdge
@@ -152,53 +156,54 @@ var (
 func applyPalette(dark bool) {
 	darkPalette = dark
 	if dark {
-		paper = ui.Hex("#20271F")
-		paperSunken = ui.Hex("#151B14")
-		windowBase = ui.Hex("#101410")
-		paperRaised = ui.Hex("#20271F")
-		paperCard = ui.Hex("#262E26")
-		glassRailTone = ui.Hex("#20261F")
-		glassRailTint = ui.Hex("#010D01")
-		glassListTone = ui.Hex("#283129")
-		glassListTint = ui.Hex("#152117")
-		glassCardTone = ui.Hex("#333C33")
-		glassCardTint = ui.Hex("#3A5042")
-		glassRaisedTone = ui.Hex("#303930")
-		glassRaisedTint = ui.Hex("#5B845B")
-		glassWellTint = ui.Hex("#1B2E1B")
-		glassFieldTint = ui.Hex("#60625B")
+		paper = ui.Hex("#1A1B1E")
+		paperSunken = ui.Hex("#111214")
+		windowBase = ui.Hex("#07070A")
+		paperRaised = ui.Hex("#1C1D20")
+		paperCard = ui.Hex("#202225")
+		glassRailTone = ui.Hex("#0F1013")
+		glassRailTint = ui.Hex("#010102")
+		glassListTone = ui.Hex("#141518")
+		glassListTint = ui.Hex("#060709")
+		glassCardTone = ui.Hex("#1E2024")
+		glassCardTint = ui.Hex("#2E3138")
+		glassRaisedTone = ui.Hex("#08080A")
+		glassRaisedTint = ui.Hex("#060708")
+		glassWellTint = ui.Hex("#060708")
+		glassFieldTint = ui.Hex("#52555D")
 		codeFunction = ui.Hex("#D2A8FF")
-		inkNavy = ui.Hex("#EEF1E5")
-		inkSoft = ui.Hex("#AFBAA5")
-		hairline = ui.Hex("#364130")
-		hairlineStrong = ui.Hex("#67765C")
-		outlineControl = ui.Hex("#71826A")
-		outlineControlHover = ui.Hex("#8F9D87")
+		inkNavy = ui.Hex("#EEF0F4")
+		inkSoft = ui.Hex("#B0B4BC")
+		hairline = ui.Hex("#2C2E33")
+		hairlineStrong = ui.Hex("#5C6068")
+		outlineControl = ui.Hex("#6E737C")
+		outlineControlHover = ui.Hex("#8C919A")
 		glassTintAmount = float32(0.24)
-		glassEdge = ui.RGBA(232, 236, 223, 0.14)
+		glassPaneClarity = float32(0.85)
+		glassEdge = ui.RGBA(232, 236, 240, 0.14)
 		fieldFill = glassFieldTint.Alpha(glassTintAmount)
 		fieldEdge = glassEdge
-		tintHover = ui.RGBA(232, 236, 223, 0.05)
-		tintPressed = ui.RGBA(5, 10, 7, 0.18)
-		tintChosen = ui.RGBA(255, 255, 255, 0.09)
-		tintChosenHover = ui.RGBA(255, 255, 255, 0.14)
-		tintChosenPressed = ui.RGBA(255, 255, 255, 0.06)
-		rowSelected = ui.RGBA(255, 255, 255, 0.13)
-		rowSelectedHover = ui.RGBA(255, 255, 255, 0.18)
-		rowSelectedPressed = ui.RGBA(255, 255, 255, 0.09)
-		chosenRingShadow = ui.RGBA(3, 8, 4, 0.20)
-		chosenDropShadow = ui.RGBA(3, 8, 4, 0.20)
-		chosenDarkShadow = ui.RGBA(3, 8, 4, 0.20)
-		chosenDarkDeep = ui.RGBA(3, 8, 4, 0.24)
-		faceDropShadow = ui.RGBA(15, 29, 20, 0.13)
-		faceRingShadow = ui.RGBA(15, 29, 20, 0.05)
+		tintHover = ui.RGBA(232, 236, 240, 0.06)
+		tintPressed = ui.RGBA(4, 5, 8, 0.20)
+		tintChosen = ui.RGBA(255, 255, 255, 0.07)
+		tintChosenHover = ui.RGBA(255, 255, 255, 0.11)
+		tintChosenPressed = ui.RGBA(255, 255, 255, 0.05)
+		rowSelected = ui.RGBA(255, 255, 255, 0.10)
+		rowSelectedHover = ui.RGBA(255, 255, 255, 0.15)
+		rowSelectedPressed = ui.RGBA(255, 255, 255, 0.07)
+		chosenRingShadow = ui.RGBA(4, 5, 8, 0.22)
+		chosenDropShadow = ui.RGBA(4, 5, 8, 0.22)
+		chosenDarkShadow = ui.RGBA(4, 5, 8, 0.22)
+		chosenDarkDeep = ui.RGBA(4, 5, 8, 0.28)
+		faceDropShadow = ui.RGBA(4, 5, 8, 0.16)
+		faceRingShadow = ui.RGBA(4, 5, 8, 0.08)
 		facePlaceholder = inkNavy.Mix(inkSoft, 0.35)
 		glassRimHi = ui.RGBA(255, 255, 255, 0.96)
-		glassRimDim = ui.RGBA(238, 241, 229, 0.10)
+		glassRimDim = ui.RGBA(238, 240, 244, 0.10)
 		glassRimLo = ui.RGBA(255, 255, 255, 0.76)
 		sheenTop = ui.RGBA(255, 255, 255, 0.10)
 		sheenBot = ui.RGBA(255, 255, 255, 0.03)
-		glassShadow = ui.RGBA(3, 8, 4, 0.45)
+		glassShadow = ui.RGBA(4, 5, 8, 0.48)
 		navyDeep = paperRaised
 		navyLine = hairline
 		navyText = inkSoft
@@ -224,10 +229,10 @@ func applyPalette(dark bool) {
 		selectionEdge = violet.Alpha(0.62)
 		selectionEdgeHover = violet.Alpha(0.78)
 		selectionEdgePressed = violet.Alpha(0.70)
-		shadowRaised = ui.RGBA(5, 10, 7, 0.28)
-		shadowFloating = ui.RGBA(5, 10, 7, 0.40)
+		shadowRaised = ui.RGBA(4, 5, 8, 0.32)
+		shadowFloating = ui.RGBA(4, 5, 8, 0.42)
 		elevatedEdge = glassEdge
-		scrim = ui.RGBA(5, 10, 7, 0.58)
+		scrim = ui.RGBA(4, 5, 8, 0.58)
 		return
 	}
 	paper = ui.Hex("#F9FAF5")
@@ -253,6 +258,7 @@ func applyPalette(dark bool) {
 	outlineControl = ui.Hex("#748569")
 	outlineControlHover = ui.Hex("#64745D")
 	glassTintAmount = float32(0.24)
+	glassPaneClarity = float32(0.35)
 	glassEdge = ui.RGBA(15, 29, 20, 0.13)
 	fieldFill = glassFieldTint.Alpha(glassTintAmount)
 	fieldEdge = glassEdge

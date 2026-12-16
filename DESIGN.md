@@ -10,19 +10,23 @@ also step the edge strength.
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Window base | `#DEE6D8` | `#101410` |
-| Paper | `#F9FAF5` | `#20271F` |
-| Editor panel | `#FCFCF8` | `#262E26` |
-| Binding / navigation | `#E9EEE3` | `#151B14` |
-| Ink | `#344238` | `#E8ECDF` |
-| Secondary ink | `#566450` | `#AFBAA5` |
-| Hairline | `#DCE3D6` | `#364130` |
-| Strong hairline | `#A8B69F` | `#67765C` |
+| Window base | `#DEE6D8` | `#07070A` |
+| Paper | `#F9FAF5` | `#1A1B1E` |
+| Editor panel | `#FCFCF8` | `#202225` |
+| Binding / navigation | `#E9EEE3` | `#111214` |
+| Ink | `#344238` | `#EEF0F4` |
+| Secondary ink | `#566450` | `#B0B4BC` |
+| Hairline | `#DCE3D6` | `#2C2E33` |
+| Strong hairline | `#A8B69F` | `#5C6068` |
 | Accent / focus | `#566C4A` | `#C1D2AD` |
 
 Selection uses a light sage tint and a clear edge. Red remains reserved for destructive
 actions, conflicts, and errors; amber indicates warnings. Status always includes text.
-The native shell supports the light and dark palettes.
+The native shell supports the light and dark palettes. Dark glass panes use
+Clarity 0.85 (light keeps 0.35) so the shader's dark lift does not turn the
+near-black fills gray; the rendered dark panes stay neutral charcoal: window
+base `#07070A`, rail `#202023`, list `#212125`, editor card `#292A2F`, search
+field `#333438`, settings/palette sheet `#313335`, and field `#454649`.
 
 Secondary ink is `#566450` so 12 DIP metadata clears AA where it is most often read:
 5.2:1 on the navigation tint and 6.0:1 on paper. The dark token is unchanged.
