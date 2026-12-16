@@ -55,6 +55,29 @@ func settingsRowKey(c *ui.Context, rowKey, label, desc string, control func()) u
 	return row
 }
 
+// settingsInlineRow is a compact settings row: the label and its one-line
+// description share one line, and the control keeps the form's right edge.
+// It is for a switch row inside a dense form, where saving a whole text line
+// keeps every field above the fold.
+func settingsInlineRow(c *ui.Context, rowKey, label, desc string, control func()) ui.Element {
+	row := ui.Row(c.Key(rowKey)).Width(settingsCardWidth).Gap(space4).AlignItems(ui.Center)
+	row.Children(func() {
+		left := ui.Row(c).Grow(1).MinWidth(0).Gap(space2).AlignItems(ui.Center)
+		left.Children(func() {
+			ui.Text(c, label).FontSize(sizeUI).FontWeight(600).TextColor(inkNavy).Shrink(0)
+			if desc != "" {
+				d := ui.Text(c, desc).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…").MinWidth(0)
+				if d.Truncated() {
+					d.Tooltip(desc)
+				}
+			}
+		})
+		right := ui.Row(c).Shrink(0).AlignItems(ui.Center)
+		right.Children(control)
+	})
+	return row
+}
+
 // settingsDialog is the native settings form: a fixed title, a quiet section
 // sidebar with one steady icon per section, one short page of setting rows
 // and full-width fields, and a footer separated by a hairline instead of a
@@ -90,23 +113,26 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 			Gap(space5).AlignItems(ui.Stretch).Children(func() {
 			a.settingsSidebar(c)
 			ui.Box(c).Width(1).Background(hairline).Shrink(0)
-			ui.Scroll(c.Key("settings-fields")).TrackScroll(&a.settingsScroll).KeepScrollbars(true).
-				ScrollbarStyle(settingsScrollStyle()).Width(settingsScrollWidth).Grow(1).MinHeight(0).
-				Children(func() {
-					ui.Column(c.Key("settingsCards")).Width(settingsCardWidth).Gap(space4).Shrink(0).
-						Children(func() {
-							switch a.settingsSection {
-							case settingsSectionSync:
-								a.settingsSyncPage(c, t)
-							case settingsSectionSecurity:
-								a.settingsSecurityPage(c, t)
-							case settingsSectionClipper:
-								a.settingsClipperPage(c, t)
-							default:
-								a.settingsGeneralPage(c, t)
-							}
-						})
-				})
+			ui.Column(c.Key("settings-fields-wrap")).Width(settingsScrollWidth).Grow(1).MinHeight(0).Children(func() {
+				ui.Scroll(c.Key("settings-fields")).TrackScroll(&a.settingsScroll).KeepScrollbars(true).
+					ScrollbarStyle(settingsScrollStyle()).Width(settingsScrollWidth).Grow(1).MinHeight(0).
+					Children(func() {
+						ui.Column(c.Key("settingsCards")).Width(settingsCardWidth).Gap(space4).Shrink(0).
+							Children(func() {
+								switch a.settingsSection {
+								case settingsSectionSync:
+									a.settingsSyncPage(c, t)
+								case settingsSectionSecurity:
+									a.settingsSecurityPage(c, t)
+								case settingsSectionClipper:
+									a.settingsClipperPage(c, t)
+								default:
+									a.settingsGeneralPage(c, t)
+								}
+							})
+					})
+				noteScrollEdge(c, "settings-edge", glassRaisedTone, &a.settingsScroll, true)
+			})
 		})
 
 		if a.settingsErr != "" {
@@ -115,23 +141,37 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		}
 		hairlineRule(c)
 		ui.Row(c.Key("settings-actions")).Width(settingsDialogContentWidth).Gap(space3).
-			Justify(ui.End).Shrink(0).Children(func() {
-			if actionButton(c, "Cancel").Label("Cancel settings").MinWidth(80).Clicked() {
-				a.cancelDropbox()
-				a.dark = a.savedDark
-				a.settings.Dark = a.savedDark
-				a.settingsOpen = false
+			AlignItems(ui.Center).Shrink(0).Children(func() {
+			if a.settingsSection == settingsSectionSync {
+				ui.Row(c.Key("sync-footer-status")).Grow(1).MinWidth(0).
+					Gap(space2).AlignItems(ui.Center).Children(func() {
+					if a.settings.Target == targetDropbox {
+						a.dropboxConnectionStatus(c)
+					} else {
+						a.settingsConnectionStatus(c)
+					}
+				})
+			} else {
+				ui.Spacer(c)
 			}
-			saveLabel := "Save"
-			if a.syncBusy() {
-				saveLabel = "Saving…"
-			}
-			save := dialogPrimary(c, saveLabel, actionTheme).Label("Save settings").MinWidth(80)
-			if a.syncBusy() {
-				save = save.Disabled(true).Tooltip("Wait for the sync to finish")
-			} else if save.Clicked() {
-				a.submitSettings()
-			}
+			ui.Row(c.Key("settings-action-buttons")).Gap(space3).AlignItems(ui.Center).Shrink(0).Children(func() {
+				if actionButton(c, "Cancel").Label("Cancel settings").MinWidth(80).Clicked() {
+					a.cancelDropbox()
+					a.dark = a.savedDark
+					a.settings.Dark = a.savedDark
+					a.settingsOpen = false
+				}
+				saveLabel := "Save"
+				if a.syncBusy() {
+					saveLabel = "Saving…"
+				}
+				save := dialogPrimary(c, saveLabel, actionTheme).Label("Save settings").MinWidth(80)
+				if a.syncBusy() {
+					save = save.Disabled(true).Tooltip("Wait for the sync to finish")
+				} else if save.Clicked() {
+					a.submitSettings()
+				}
+			})
 		})
 	})
 	if wasOpen && !a.settingsOpen {
@@ -218,15 +258,18 @@ func (a *nativeApp) settingsGeneralPage(c *ui.Context, t *ui.Theme) {
 // URL: the label and its one-line description sit above the control, and the
 // control spans the full form spine.
 func (a *nativeApp) settingsField(c *ui.Context, label, desc string, field func()) ui.Element {
-	col := ui.Column(c).Width(settingsCardContent).Gap(space2).Children(func() {
-		head := ui.Column(c).Width(settingsCardContent).Gap(space1).Children(func() {
-			settingsFieldLabel(c, label)
-			if desc != "" {
-				d := ui.Text(c, desc).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
-				if d.Truncated() {
-					d.Tooltip(desc)
-				}
-			}
+	return a.settingsFieldWidth(c, settingsCardContent, label, desc, field)
+}
+
+// settingsFieldWidth is settingsField at a caller's width: a full form row or
+// one half of a paired row.
+func (a *nativeApp) settingsFieldWidth(c *ui.Context, width float32, label, desc string, field func()) ui.Element {
+	col := ui.Column(c).Width(width).Gap(space2).Children(func() {
+		head := ui.Column(c).Width(width).Gap(space1).Children(func() {
+			ui.Row(c).Width(width).MinHeight(settingsLabelRowHeight).AlignItems(ui.Center).Children(func() {
+				settingsFieldLabel(c, label)
+			})
+			settingsFieldDesc(c, desc, width)
 		})
 		_ = head
 		field()
@@ -234,33 +277,78 @@ func (a *nativeApp) settingsField(c *ui.Context, label, desc string, field func(
 	return col
 }
 
+// settingsFieldDesc is the quiet helper line under a field label. A line that
+// has to cut short carries the full sentence on hover.
+func settingsFieldDesc(c *ui.Context, desc string, width float32) {
+	if desc == "" {
+		return
+	}
+	d := ui.Text(c, desc).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
+	if width > 0 {
+		d.Width(width)
+	}
+	if d.Truncated() {
+		d.Tooltip(desc)
+	}
+}
+
 // settingsSecretField is a full-width secret field whose label row carries
 // its Show switch on the right, beside the label and description.
 func (a *nativeApp) settingsSecretField(c *ui.Context, label, desc, showLabel string, field func()) ui.Element {
-	col := ui.Column(c).Width(settingsCardContent).Gap(space2).Children(func() {
-		ui.Row(c).Width(settingsCardContent).Gap(space3).AlignItems(ui.Center).Children(func() {
-			left := ui.Column(c).Grow(1).MinWidth(0).Gap(space1)
-			left.Children(func() {
-				settingsFieldLabel(c, label)
-				if desc != "" {
-					d := ui.Text(c, desc).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
-					if d.Truncated() {
-						d.Tooltip(desc)
-					}
-				}
+	return a.settingsSecretFieldWidth(c, settingsCardContent, label, desc, showLabel, field)
+}
+
+// settingsSecretFieldWidth keeps the Show switch on a secret field at either
+// width. In a paired row the label and switch share the top line and the
+// helper sentence gets the full half-row below them, so it is not squeezed
+// into what is left beside the switch.
+func (a *nativeApp) settingsSecretFieldWidth(c *ui.Context, width float32, label, desc, showLabel string, field func()) ui.Element {
+	col := ui.Column(c).Width(width).Gap(space2).Children(func() {
+		if width < settingsCardWidth {
+			head := ui.Column(c).Width(width).Gap(space1).Children(func() {
+				ui.Row(c).Width(width).MinHeight(settingsLabelRowHeight).Gap(space2).AlignItems(ui.Center).Children(func() {
+					settingsFieldLabel(c, label)
+					ui.Spacer(c)
+					a.settingsRevealSwitch(c, showLabel)
+				})
+				settingsFieldDesc(c, desc, width)
 			})
-			a.settingsRevealSwitch(c, showLabel)
-		})
+			_ = head
+		} else {
+			ui.Row(c).Width(width).Gap(space3).AlignItems(ui.Center).Children(func() {
+				left := ui.Column(c).Grow(1).MinWidth(0).Gap(space1)
+				left.Children(func() {
+					ui.Row(c).Width(width).MinHeight(settingsLabelRowHeight).AlignItems(ui.Center).Children(func() {
+						settingsFieldLabel(c, label)
+					})
+					settingsFieldDesc(c, desc, 0)
+				})
+				a.settingsRevealSwitch(c, showLabel)
+			})
+		}
 		field()
 	})
 	return col
+}
+
+// settingsFieldPair is one row of two short sync fields. Both columns share
+// the same width and baseline so labels, inputs and the Show switch line up
+// across the pair.
+func settingsFieldPair(c *ui.Context, key string) ui.Element {
+	return ui.Row(c.Key(key)).Width(settingsCardWidth).Gap(space4).AlignItems(ui.Start)
 }
 
 // settingsSyncPage is the target row, its fields, the connection row and the
 // one Connect or Disconnect action. Simple choices are rows; long values such
 // as keys, URLs and passwords take the full column width.
 func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
-	ui.Column(c.Key("settings-sync")).Padding(space1, 0).Gap(space4).Children(func() {
+	// The sync page uses a tighter vertical rhythm than the short pages:
+	// one section heading, the target row, then compact fields. Related short
+	// fields share a two-column row so every field stays above the fold at
+	// 900x634; the connection row lives in the fixed footer and never scrolls
+	// away. The scroll edge fade and the scrollbar gutter stay for long pages
+	// and larger text.
+	ui.Column(c.Key("settings-sync")).Padding(space1, 0).Gap(space2).Children(func() {
 		settingsSectionLabel(c, "Synchronization")
 		settingsRow(c, "target", "Sync target", "Where your notes sync.", func() {
 			a.syncTargetPicker(c).Bind(&a.settingsFocus)
@@ -291,16 +379,12 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 					password.Password()
 				}
 			})
-		case targetWebDAV, targetNextcloud:
+		case targetWebDAV:
 			name := targetLabel(a.settings.Target)
 			a.settingsField(c, "Folder URL", "WebDAV folder address for your notes.", func() {
 				davURL := faceInput(c, "settings-webdav-url", &a.settings.WebDAVURL).
 					Label(name + " folder URL").Width(settingsCardContent)
-				if a.settings.Target == targetNextcloud {
-					davURL.Placeholder("https://cloud.example.com/remote.php/dav/files/you/Joplin")
-				} else {
-					davURL.Placeholder("https://dav.example.com/Joplin")
-				}
+				davURL.Placeholder("https://dav.example.com/Joplin")
 			})
 			a.settingsField(c, "Username", "Account name for this server.", func() {
 				faceInput(c, "settings-webdav-user", &a.settings.WebDAVUsername).
@@ -313,10 +397,29 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 				if !a.settingsReveal {
 					password.Password()
 				}
-				if a.settings.Target == targetNextcloud {
-					ui.Text(c, "An app password from Nextcloud ▸ Settings ▸ Security is the one to use here.").
-						FontSize(sizeSmall).TextColor(inkSoft).Width(settingsCardContent)
+			})
+		case targetNextcloud:
+			// Nextcloud keeps its password hint on the full-width field: the
+			// wrapped app-password sentence needs the whole spine to read.
+			name := targetLabel(a.settings.Target)
+			a.settingsField(c, "Folder URL", "WebDAV folder address for your notes.", func() {
+				davURL := faceInput(c, "settings-webdav-url", &a.settings.WebDAVURL).
+					Label(name + " folder URL").Width(settingsCardContent)
+				davURL.Placeholder("https://cloud.example.com/remote.php/dav/files/you/Joplin")
+			})
+			a.settingsField(c, "Username", "Account name for this server.", func() {
+				faceInput(c, "settings-webdav-user", &a.settings.WebDAVUsername).
+					Label(name + " username").Width(settingsCardContent)
+			})
+			a.settingsSecretField(c, "Password", "Leave empty to keep the saved password.", "Show "+name+" password", func() {
+				password := faceInput(c, "settings-webdav-pass", &a.settings.WebDAVPassword).
+					Placeholder("Leave empty to keep the saved password").
+					Label(name + " password").Width(settingsCardContent)
+				if !a.settingsReveal {
+					password.Password()
 				}
+				ui.Text(c, "An app password from Nextcloud ▸ Settings ▸ Security is the one to use here.").
+					FontSize(sizeSmall).TextColor(inkSoft).Width(settingsCardContent)
 			})
 		case targetDropbox:
 			a.settingsField(c, "App key", "App key from your Dropbox app console.", func() {
@@ -331,62 +434,94 @@ func (a *nativeApp) settingsSyncPage(c *ui.Context, t *ui.Theme) {
 					secret.Password()
 				}
 			})
-			a.dropboxSignIn(c, t)
+			if a.settingsDropboxErr != "" {
+				ui.Text(c, a.settingsDropboxErr).FontSize(sizeSmall).TextColor(errorInk).Width(settingsCardContent)
+			}
 		case targetS3:
 			a.settingsField(c, "Endpoint", "Optional endpoint URL; AWS uses its own.", func() {
 				faceInput(c, "settings-s3-url", &a.settings.S3URL).
 					Placeholder("https://s3.example.com").
 					Label("S3 endpoint").Width(settingsCardContent)
 			})
-			a.settingsField(c, "Region", "Region where your bucket lives.", func() {
-				faceInput(c, "settings-s3-region", &a.settings.S3Region).
-					Placeholder("us-east-1").
-					Label("S3 region").Width(settingsCardContent)
+			settingsFieldPair(c, "settings-pair-s3-location").Children(func() {
+				a.settingsFieldWidth(c, settingsFieldPairWidth, "Region", "Region where your bucket lives.", func() {
+					faceInput(c, "settings-s3-region", &a.settings.S3Region).
+						Placeholder("us-east-1").
+						Label("S3 region").Width(settingsFieldPairWidth)
+				})
+				a.settingsFieldWidth(c, settingsFieldPairWidth, "Bucket", "Bucket that stores the notes.", func() {
+					faceInput(c, "settings-s3-bucket", &a.settings.S3Bucket).
+						Label("S3 bucket").Width(settingsFieldPairWidth)
+				})
 			})
-			a.settingsField(c, "Bucket", "Bucket that stores the notes.", func() {
-				faceInput(c, "settings-s3-bucket", &a.settings.S3Bucket).
-					Label("S3 bucket").Width(settingsCardContent)
+			settingsFieldPair(c, "settings-pair-s3-keys").Children(func() {
+				a.settingsFieldWidth(c, settingsFieldPairWidth, "Access key", "Access key ID for the bucket.", func() {
+					faceInput(c, "settings-s3-key", &a.settings.S3AccessKey).
+						Label("S3 access key").Width(settingsFieldPairWidth)
+				})
+				a.settingsSecretFieldWidth(c, settingsFieldPairWidth, "Secret key", "Leave empty to keep the saved secret.", "Show S3 secret key", func() {
+					secret := faceInput(c, "settings-s3-secret", &a.settings.S3SecretKey).
+						Placeholder("Leave empty to keep the saved secret").
+						Label("S3 secret key").Width(settingsFieldPairWidth)
+					if !a.settingsReveal {
+						secret.Password()
+					}
+				})
 			})
-			a.settingsField(c, "Access key", "Access key ID for the bucket.", func() {
-				faceInput(c, "settings-s3-key", &a.settings.S3AccessKey).
-					Label("S3 access key").Width(settingsCardContent)
-			})
-			a.settingsSecretField(c, "Secret key", "Leave empty to keep the saved secret.", "Show S3 secret key", func() {
-				secret := faceInput(c, "settings-s3-secret", &a.settings.S3SecretKey).
-					Placeholder("Leave empty to keep the saved secret").
-					Label("S3 secret key").Width(settingsCardContent)
-				if !a.settingsReveal {
-					secret.Password()
-				}
-			})
-			settingsRow(c, "path-style", "Path-style addressing", "Use the bucket path instead of a subdomain.", func() {
+			settingsInlineRow(c, "settings-row-path-style", "Path-style addressing", "Use the bucket path instead of a subdomain.", func() {
 				ui.Switch(c, &a.settings.S3ForcePathStyle).Label("Path-style addressing").Radius(9)
 			})
 		case targetOff:
-			// The Connection row below already says local only with its
-			// reason; no second sentence repeats it.
-		}
-
-		if a.settings.Target != targetDropbox {
-			a.settingsConnectionRow(c)
+			// The fixed footer already says local only with its reason; no
+			// second sentence repeats it.
 		}
 	})
 }
 
-// settingsConnectionRow is the state row for a non-Dropbox target: the label
-// and one-line description left, the state icon and text on the right.
-func (a *nativeApp) settingsConnectionRow(c *ui.Context) {
+// settingsConnectionStatus is the non-Dropbox connection state in the fixed
+// footer. It stays visible while long pages scroll, beside Cancel and Save.
+func (a *nativeApp) settingsConnectionStatus(c *ui.Context) {
 	status, detail := "Local only", "Nothing leaves this device."
 	if a.settings.Target != targetOff {
 		status = "Configured for " + targetLabel(a.settings.Target)
 		detail = "Save to apply changes."
 	}
-	settingsRowKey(c, "settings-status-connection", "Connection", detail, func() {
-		ui.Row(c).Gap(space1).AlignItems(ui.Center).Children(func() {
-			iconOnCap(c, iconCheck, 13, sizeSmall, routeBlue)
-			ui.Text(c, status).FontSize(sizeSmall).TextColor(inkNavy)
-		})
-	})
+	iconOnCap(c, iconCheck, 13, sizeSmall, routeBlue)
+	ui.Text(c, "Connection").FontSize(sizeSmall).FontWeight(600).TextColor(inkNavy)
+	ui.Text(c, status).FontSize(sizeSmall).TextColor(inkNavy).SingleLine().Ellipsis("…")
+	ui.Text(c, detail).FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
+}
+
+// dropboxConnectionStatus is the Dropbox connection state and its Connect or
+// Disconnect action in the fixed footer, so the primary account action never
+// scrolls below the fold.
+func (a *nativeApp) dropboxConnectionStatus(c *ui.Context) {
+	switch {
+	case a.settingsDropboxBusy:
+		ui.Text(c, "Connection").FontSize(sizeSmall).FontWeight(600).TextColor(inkNavy)
+		ui.Text(c, "Waiting for Dropbox sign-in…").FontSize(sizeSmall).TextColor(inkSoft).SingleLine().Ellipsis("…")
+	case a.settingsDropboxConnected:
+		name := a.settingsDropboxAccount
+		if name == "" {
+			name = "your account"
+		}
+		status := "Connected as " + name
+		iconOnCap(c, iconCheck, 13, sizeSmall, routeBlue)
+		ui.Text(c, "Connection").FontSize(sizeSmall).FontWeight(600).TextColor(inkNavy)
+		line := ui.Text(c, status).FontSize(sizeSmall).TextColor(inkNavy).SingleLine().Ellipsis("…")
+		if line.Truncated() {
+			line.Tooltip(status)
+		}
+		if actionButton(c, "Disconnect").Label("Disconnect Dropbox").Clicked() {
+			a.disconnectDropbox()
+		}
+	default:
+		ui.Text(c, "Connection").FontSize(sizeSmall).FontWeight(600).TextColor(inkNavy)
+		ui.Text(c, "Not connected").FontSize(sizeSmall).TextColor(inkSoft)
+		if actionButton(c, "Connect").Label("Connect Dropbox").Clicked() {
+			a.connectDropbox()
+		}
+	}
 }
 
 // settingsSecurityPage is the master password field and the visible E2EE

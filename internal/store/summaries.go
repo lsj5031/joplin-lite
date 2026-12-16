@@ -178,7 +178,7 @@ func (db *DB) ftsHasOver(index, expr string, threshold int) (bool, error) {
 // order (newest first by default) and pages by keyset. A query switches the
 // list to offset paging over the top searchResultCap matches. Indexed terms
 // use BM25 with a higher title weight. Only a 320-character prefix and the
-// optional 96-character passage reach Go.
+// optional 96-character passage and its wider hover context reach Go.
 func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*models.NoteSummary, bool, string, error) {
 	if limit <= 0 {
 		limit = 50
@@ -189,6 +189,7 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 
 	table := "notes n"
 	matchSnippet := `''`
+	matchContext := `''`
 	where := make([]string, 0, 6)
 	selectArgs := make([]any, 0, 2)
 	whereArgs := make([]any, 0, 8)
@@ -218,7 +219,9 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 		rank = strings.Join(plan.ranks, " + ")
 		if len(plan.passages) > 0 {
 			matchSnippet = "CASE " + strings.Join(plan.passages, " ") + " ELSE '' END"
-			selectArgs = plan.passageArgs
+			matchContext = "CASE " + strings.Join(plan.passageContexts, " ") + " ELSE '' END"
+			selectArgs = append(selectArgs, plan.passageArgs...)
+			selectArgs = append(selectArgs, plan.passageContextArgs...)
 		}
 	}
 	if q.ConflictOnly {
@@ -325,7 +328,7 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 		order = fmt.Sprintf(" ORDER BY %s %s, n.id %s", orderCol, dir, dir)
 	}
 
-	sql := `SELECT n.id, n.parent_id, n.title, substr(n.body, 1, 320), ` + matchSnippet + `, n.created_time, n.updated_time,
+	sql := `SELECT n.id, n.parent_id, n.title, substr(n.body, 1, 320), ` + matchSnippet + `, ` + matchContext + `, n.created_time, n.updated_time,
 		n.is_conflict, n.is_todo, n.todo_due, n.todo_completed, n.conflict_original_id,
 		COALESCE((SELECT group_concat(nt.tag_id, ',') FROM note_tags nt WHERE nt.note_id = n.id), '')
 		FROM ` + table
@@ -361,7 +364,7 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 		s := &models.NoteSummary{}
 		var tagIDs string
 		if err := rows.Scan(
-			&s.ID, &s.ParentID, &s.Title, &s.Excerpt, &s.MatchSnippet, &s.CreatedTime, &s.UpdatedTime,
+			&s.ID, &s.ParentID, &s.Title, &s.Excerpt, &s.MatchSnippet, &s.MatchContext, &s.CreatedTime, &s.UpdatedTime,
 			&s.IsConflict, &s.IsTodo, &s.TodoDue, &s.TodoCompleted, &s.ConflictOriginalID,
 			&tagIDs,
 		); err != nil {
@@ -371,6 +374,9 @@ func (db *DB) ListNoteSummaries(q NoteQuery, limit int, cursor string) ([]*model
 		s.Excerpt = noteExcerpt(s.Excerpt)
 		if s.MatchSnippet != "" {
 			s.MatchSnippet = noteSnippet(s.MatchSnippet, rawExcerpt)
+		}
+		if s.MatchContext != "" {
+			s.MatchContext = notePassage(s.MatchContext, rawExcerpt, 240)
 		}
 		if tagIDs != "" {
 			s.TagIDs = strings.Split(tagIDs, ",")
@@ -434,6 +440,13 @@ var (
 // its text, a word cut at either edge is dropped, and an ellipsis marks a
 // passage that continues outside the window.
 func noteSnippet(raw, bodyPrefix string) string {
+	return notePassage(raw, bodyPrefix, 96)
+}
+
+// notePassage cleans a raw SQL passage and elides a window that ran off the
+// body. detail is the longer hover context; snippetWidth keeps the row text
+// short while the tooltip can show the wider surrounding text.
+func notePassage(raw, bodyPrefix string, maxRunes int) string {
 	raw = strings.TrimRight(raw, "\r\n")
 	if strings.TrimSpace(raw) == "" {
 		return ""
@@ -473,7 +486,7 @@ func noteSnippet(raw, bodyPrefix string) string {
 	if truncatedEnd && !strings.HasSuffix(s, "…") {
 		s += "…"
 	}
-	return truncateRunes(s, 96)
+	return truncateRunes(s, maxRunes)
 }
 
 // trimPartialEdgeToken removes the first token when a snippet starts inside a

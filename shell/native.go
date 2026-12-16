@@ -2569,45 +2569,6 @@ func (a *nativeApp) pollDropbox(c *ui.Context) {
 	}
 }
 
-// dropboxSignIn is the Dropbox card's last row: the browser sign-in, or the
-// account it authorized with the way to forget it.
-func (a *nativeApp) dropboxSignIn(c *ui.Context, t *ui.Theme) {
-	switch {
-	case a.settingsDropboxBusy:
-		settingsRow(c, "connection", "Connection", "Waiting for Dropbox sign-in…", func() {
-			ui.Text(c, "Waiting for Dropbox…").FontSize(sizeSmall).TextColor(t.TextMuted)
-		})
-	case a.settingsDropboxConnected:
-		name := a.settingsDropboxAccount
-		if name == "" {
-			name = "your account"
-		}
-		status := "Connected as " + name
-		settingsRow(c, "connection", "Connection", "Connected to your Dropbox account.", func() {
-			ui.Row(c).Gap(space2).AlignItems(ui.Center).Children(func() {
-				iconOnCap(c, iconCheck, 13, sizeSmall, routeBlue)
-				ui.Text(c, status).FontSize(sizeSmall).TextColor(inkNavy).
-					MaxWidth(132).SingleLine().Ellipsis("…").Tooltip(status)
-				if actionButton(c, "Disconnect").Label("Disconnect Dropbox").Clicked() {
-					a.disconnectDropbox()
-				}
-			})
-		})
-	default:
-		settingsRow(c, "connection", "Connection", "Connect this app to your Dropbox account.", func() {
-			ui.Row(c).Gap(space2).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "Not connected").FontSize(sizeSmall).TextColor(t.TextMuted)
-				if actionButton(c, "Connect").Label("Connect Dropbox").Clicked() {
-					a.connectDropbox()
-				}
-			})
-		})
-	}
-	if a.settingsDropboxErr != "" {
-		ui.Text(c, a.settingsDropboxErr).FontSize(sizeSmall).TextColor(t.Danger).Width(settingsCardContent)
-	}
-}
-
 // disconnectDropbox forgets the stored authorization, not the app key.
 func (a *nativeApp) disconnectDropbox() {
 	if a.dropbox == nil {

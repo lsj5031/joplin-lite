@@ -350,6 +350,34 @@ func TestReopenRebuildsMissingSearchIndex(t *testing.T) {
 	wantIDs(t, searchIDs(t, reopened, NoteQuery{Query: "周末笔"}, 10), "note")
 }
 
+func TestSearchSnippetHoverContext(t *testing.T) {
+	db := testDB(t)
+	body := strings.Repeat("Filler note content here. ", 20) +
+		"They chose the harbour site for the ferry. " + strings.Repeat("More trailing context here. ", 12)
+	searchTestNote(t, db, "long", "", "Weekly", body, 100)
+	searchTestNote(t, db, "title", "", "Harbour", "body", 200)
+	notes, _, _, err := db.ListNoteSummaries(NoteQuery{Query: "harbour", WithMatchSnippet: true}, 10, "")
+	if err != nil || len(notes) != 2 {
+		t.Fatalf("rows %d: %v", len(notes), err)
+	}
+	for _, n := range notes {
+		switch n.ID {
+		case "title":
+			if n.MatchSnippet != "" || n.MatchContext != "" {
+				t.Fatalf("title-only match carried passages %q / %q", n.MatchSnippet, n.MatchContext)
+			}
+		case "long":
+			if !strings.Contains(n.MatchSnippet, "the harbour site") || len([]rune(n.MatchSnippet)) > 96 {
+				t.Fatalf("snippet = %q", n.MatchSnippet)
+			}
+			if len([]rune(n.MatchContext)) <= len([]rune(n.MatchSnippet)) || len([]rune(n.MatchContext)) > 240 ||
+				!strings.Contains(n.MatchContext, "the harbour site") || !strings.Contains(n.MatchContext, "ferry") {
+				t.Fatalf("hover context = %q (%d runes)", n.MatchContext, len([]rune(n.MatchContext)))
+			}
+		}
+	}
+}
+
 func TestUpsertKeepsSearchIndexesInSync(t *testing.T) {
 	db := testDB(t)
 	searchTestNote(t, db, "note", "", "Old 周末笔记", "", 100)

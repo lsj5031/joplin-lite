@@ -62,6 +62,7 @@ type NoteSummary struct {
 	Title              string   `json:"title"`
 	Excerpt            string   `json:"excerpt"`
 	MatchSnippet       string   `json:"-"` // Search context for a body-only match in the native list.
+	MatchContext       string   `json:"-"` // Longer passage behind MatchSnippet for its hover tooltip.
 	CreatedTime        int64    `json:"created_time"`
 	UpdatedTime        int64    `json:"updated_time"`
 	IsConflict         int      `json:"is_conflict"`

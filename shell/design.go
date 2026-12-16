@@ -93,8 +93,8 @@ var (
 
 	// kero control face: soft white fill with a tiny drop and faint ring in
 	// light; a lighter fill inside a lit edge with tight shadows in dark.
-	faceDropShadow = ui.RGBA(15, 29, 20, 0.13)
-	faceRingShadow = ui.RGBA(15, 29, 20, 0.05)
+	faceDropShadow  = ui.RGBA(15, 29, 20, 0.13)
+	faceRingShadow  = ui.RGBA(15, 29, 20, 0.05)
 	facePlaceholder = inkNavy.Mix(inkSoft, 0.35)
 
 	// ArcMD glass: one lit rim, one diagonal sheen and one soft shadow.
@@ -1309,6 +1309,12 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 const (
 	settingsCardWidth   = float32(480)
 	settingsCardContent = settingsCardWidth
+	// Two short sync fields can share one row: each gets half the form
+	// spine, so the dense WebDAV and S3 forms keep every field above the
+	// fold and the connection row stays in the fixed footer.
+	settingsFieldPairWidth = (settingsCardWidth - space4) / 2
+	// One fixed header line height keeps plain and secret fields aligned.
+	settingsLabelRowHeight = float32(20)
 
 	settingsNavWidth = float32(184)
 
@@ -1321,7 +1327,7 @@ const (
 	// the scrollbar gutter at its right, inside the dialog padding; the
 	// scrollbar lives in that lane and never paints over a field.
 	settingsDialogContentWidth = settingsNavWidth + space5 + 1 + space5 + settingsCardWidth
-	settingsBodyWidth           = settingsDialogContentWidth + settingsScrollGutter
+	settingsBodyWidth          = settingsDialogContentWidth + settingsScrollGutter
 
 	// Each page keeps the smallest calm viewport that holds its content. The
 	// dialog fits the page instead of leaving a large hollow body on General,

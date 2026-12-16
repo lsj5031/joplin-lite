@@ -53,6 +53,28 @@ func TestSearchShowsLateBodyMatch(t *testing.T) {
 	}
 }
 
+// snippetTooltip gives the hover text for a body search passage. The row
+// passage is capped at 96 runes, so it can end in an ellipsis while still
+// fitting the row at 900x634; hover then shows the wider context behind it,
+// not the same short string again. A passage that fits and is not capped has
+// no tooltip, so a tooltip never repeats visible text.
+func TestSearchSnippetTooltip(t *testing.T) {
+	long := "…This is the other device's version of the note, with a changed first paragraph and an…"
+	context := long + " extra line for comparison and more of the passage."
+	if tip, ok := snippetTooltip(long, context, false); !ok || tip != context {
+		t.Fatalf("capped snippet tooltip = %q, %v; want the wider context", tip, ok)
+	}
+	if tip, ok := snippetTooltip("A short note", "A short note", false); ok {
+		t.Fatalf("short snippet got a repeating tooltip %q", tip)
+	}
+	if tip, ok := snippetTooltip("…fits…", "…fits…", false); ok {
+		t.Fatalf("elided snippet with no wider context got a repeating tooltip %q", tip)
+	}
+	if tip, ok := snippetTooltip("Cut row text", "", true); !ok || tip != "Cut row text" {
+		t.Fatalf("layout-truncated tooltip = %q, %v; want the passage", tip, ok)
+	}
+}
+
 // TestSearchQueryChangeShowsResultsFromTop keeps a new result set at its
 // first row even when the open note ranks lower in the search order. Scrolling
 // to that note hides the top result under the sticky list header and leaves a

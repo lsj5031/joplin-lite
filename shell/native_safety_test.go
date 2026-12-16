@@ -600,6 +600,88 @@ func TestNativeSettingsSyncCardsFitTheWindow(t *testing.T) {
 	}
 }
 
+// TestNativeSettingsSyncFormsCompactAt900 keeps all three sync forms above the
+// fold at 900x634 in both themes: short fields share a paired row, the
+// connection state and Connect action live in the fixed footer beside Cancel
+// and Save, and a validation error does not push the footer off the window.
+func TestNativeSettingsSyncFormsCompactAt900(t *testing.T) {
+	cases := []struct {
+		name, target, status, action string
+		settings                     desktopSettings
+	}{
+		{"webdav", "WebDAV", "Configured for WebDAV", "", desktopSettings{
+			Target: targetWebDAV, WebDAVURL: "https://dav.example.com/notes", WebDAVUsername: "leo", WebDAVPassword: "secret",
+		}},
+		{"dropbox", "Dropbox", "Not connected", "Connect Dropbox", desktopSettings{
+			Target: targetDropbox, DropboxAppKey: "app-key", DropboxAppSecret: "app-secret",
+		}},
+		{"s3", "S3", "Configured for S3", "", desktopSettings{
+			Target: targetS3, S3URL: "https://s3.example.invalid", S3Region: "eu-central-1",
+			S3Bucket: "joplin-notes", S3AccessKey: "access-key", S3SecretKey: "secret-key",
+		}},
+	}
+	for _, size := range [][2]int{{900, 634}, {1280, 800}} {
+		for _, dark := range []bool{false, true} {
+			for _, tc := range cases {
+				name := fmt.Sprintf("%s/%dx%d/dark=%v", tc.name, size[0], size[1], dark)
+				app, _ := openNativeTestApp(t)
+				app.dark = dark
+				app.applySettings = func(s desktopSettings) error { return s.validate() }
+				app.loadSettings = func() desktopSettings { return tc.settings }
+				app.openSettings()
+				app.settingsSection = settingsSectionSync
+				tt := ui.NewTester(app.view, size[0], size[1])
+				tsettle := func() {
+					tt.Frame()
+					tt.Advance(220 * time.Millisecond)
+					tt.Frame()
+					tt.Advance(220 * time.Millisecond)
+					tt.Frame()
+				}
+				tsettle()
+				if app.settingsScroll.MaxY > app.settingsScroll.Y+0.5 {
+					t.Fatalf("%s: sync form scrolls Y=%v MaxY=%v", name, app.settingsScroll.Y, app.settingsScroll.MaxY)
+				}
+				labels := []string{tc.status, "Save settings", "Cancel settings"}
+				switch tc.settings.Target {
+				case targetWebDAV:
+					labels = append(labels, "WebDAV folder URL", "WebDAV username", "WebDAV password")
+				case targetDropbox:
+					labels = append(labels, "Dropbox app key", "Dropbox app secret")
+				case targetS3:
+					labels = append(labels, "S3 endpoint", "S3 region", "S3 bucket", "S3 access key", "S3 secret key", "Path-style addressing")
+				}
+				if tc.action != "" {
+					labels = append(labels, tc.action)
+				}
+				for _, label := range labels {
+					r, ok := tt.Find(label)
+					if !ok || r.H < 12 || r.Y < 0 || r.Y+r.H > float32(size[1]) {
+						t.Fatalf("%s: %q not visible: %#v found=%v", name, label, r, ok)
+					}
+				}
+				// The footer state shares a row with Save and Cancel.
+				status, _ := tt.Find(tc.status)
+				save, _ := tt.Find("Save settings")
+				if diff := status.Y + status.H/2 - (save.Y + save.H/2); diff < -12 || diff > 12 {
+					t.Fatalf("%s: footer status y=%v does not align with Save y=%v", name, status.Y, save.Y)
+				}
+
+				// A validation error line stays above the footer without
+				// pushing either button off the window.
+				app.settingsErr = "Enter a valid address."
+				tsettle()
+				for _, label := range []string{"Enter a valid address.", "Save settings", "Cancel settings"} {
+					r, ok := tt.Find(label)
+					if !ok || r.H < 10 || r.Y < 0 || r.Y+r.H > float32(size[1]) {
+						t.Fatalf("%s: %q clipped with error: %#v found=%v", name, label, r, ok)
+					}
+				}
+			}
+		}
+	}
+}
+
 // TestNativeSettingsFitsLeoLaptopHeight checks the Dropbox form with a long
 // clipper token at the real window height (~745 px content): the form fits
 // without scrolling, so the bar never paints over a card, and the footer and

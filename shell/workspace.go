@@ -1824,15 +1824,15 @@ func highlightSpans(title, q string) []ui.Span {
 		if r.start > at {
 			spans = append(spans, ui.Span{Text: title[at:r.start]})
 		}
-							// One quiet tint marks the match: no second underline on top of
-					// it, so the title reads as a clean chip, not a double mark.
-					spans = append(spans, ui.Span{
-						Text:       title[r.start:r.end],
-						Weight:     600,
-						Color:      inkNavy,
-						Background: violet.Alpha(0.24),
-						Radius:     3,
-					})
+		// One quiet tint marks the match: no second underline on top of
+		// it, so the title reads as a clean chip, not a double mark.
+		spans = append(spans, ui.Span{
+			Text:       title[r.start:r.end],
+			Weight:     600,
+			Color:      inkNavy,
+			Background: violet.Alpha(0.24),
+			Radius:     3,
+		})
 		at = r.end
 	}
 	if at < len(title) {
@@ -2067,8 +2067,8 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 					}
 					snip := ui.RichText(c, highlightSpans(snippet, a.searchHighlight)...).
 						FontSize(sizeSmall).TextColor(snippetColor).SingleLine().MinWidth(0).Ellipsis("…")
-					if snip.Truncated() {
-						snip.Tooltip(snippet)
+					if tip, ok := snippetTooltip(snippet, n.MatchContext, snip.Truncated()); ok {
+						snip.Tooltip(tip)
 					}
 				}
 			})
@@ -2868,6 +2868,19 @@ type paletteEntry struct {
 	shortcut string
 	icon     *ui.SVG
 	run      func()
+}
+
+// snippetTooltip decides when a body search row carries hover text and what it
+// shows: the snippet's wider context when the row passage was capped or cut,
+// and nothing when the visible passage already holds all of its text.
+func snippetTooltip(snippet, detail string, truncated bool) (string, bool) {
+	if detail == "" {
+		detail = snippet
+	}
+	if truncated || (strings.HasSuffix(snippet, "…") && detail != snippet) {
+		return detail, true
+	}
+	return "", false
 }
 
 // commandPalette renders the Spotlight/Kero-style quick switcher and command
