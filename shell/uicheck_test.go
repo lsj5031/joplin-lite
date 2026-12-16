@@ -394,6 +394,14 @@ var uiStates = []uiState{
 		app.reloadNotes()
 		tt.Frame()
 	}},
+	{name: "search-highlight", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
+		seedCaptures(t, svc)
+		app.reloadNotebooks()
+		app.reloadTags()
+		app.query = "the"
+		app.reloadNotes()
+		tt.Frame()
+	}},
 	{name: "empty-search", build: func(t *testing.T, app *nativeApp, svc *service.Service, tt *ui.Tester) {
 		seedCaptures(t, svc)
 		app.reloadNotebooks()
@@ -685,12 +693,13 @@ func uiThemeTokens(t *testing.T) uiTokens {
 	tk.States = map[string]uiStateTokens{}
 	tk.Rings = map[string]uiRingToken{}
 	tk.Elevations = map[string][]uiElevationToken{}
+	tk.Errors = map[string]uiErrorTokens{}
 	for _, dark := range []bool{false, true} {
 		applyPalette(dark)
 		for _, c := range []ui.Color{
 			windowBase, paper, paperSunken, paperRaised, paperCard, inkNavy, inkSoft,
 			hairline, hairlineStrong, outlineControl, outlineControlHover, routeBlue, routeBlueDeep, routeBlueDown,
-			moss, signalRed, signalRedHover, signalRedPressed, signalRedText, amberInk, violet,
+			moss, signalRed, signalRedHover, signalRedPressed, signalRedText, errorInk, errorSurface, amberInk, violet,
 			shadowRaised, shadowFloating, elevatedEdge, scrim,
 			glassEdge, fieldFill, fieldEdge,
 			glassRailTone, glassRailTint, glassListTone, glassListTint,
@@ -727,6 +736,7 @@ func uiThemeTokens(t *testing.T) uiTokens {
 			RowSelected: uiHex(rowSelected), RowSelectedHover: uiHex(rowSelectedHover), RowSelectedPressed: uiHex(rowSelectedPressed),
 		}
 		tk.Rings[theme] = uiRingToken{Colour: uiHex(th.Focus), Width: th.FocusRingWidth, Offset: th.FocusRingOffset}
+		tk.Errors[theme] = uiErrorTokens{Ink: uiHex(errorInk), Surface: uiHex(errorSurface), Base: uiHex(windowBase)}
 		for _, e := range []struct {
 			level string
 			fn    func() (float32, float32, float32, float32, ui.Color)

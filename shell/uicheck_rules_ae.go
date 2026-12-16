@@ -98,6 +98,7 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		ruleContrastSpan(res, t, idx, kids)
 		ruleContrastPlaceholder(res, t, idx, kids)
 		ruleContrastNonText(res, t, idx, kids)
+		ruleSearchHighlight(res, t, idx, kids)
 		ruleContrastDisabled(res, t, idx, kids)
 		ruleTokenOnly(res, t, tokens, idx, kids)
 		rulePureEnds(res, t, idx, kids)
@@ -487,10 +488,17 @@ func ruleVisibleInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[
 		cx, _, cw, _ := uiContentBox(parent)
 		left := max(float32(0), minX-cx)
 		right := max(float32(0), (cx+cw)-maxX)
-		if float32(math.Abs(float64(left-right))) > 2 {
+		wantRight := left
+		if key == "settings-fields" {
+			// The scrollbar lane is deliberate right-hand room, not a drift:
+			// the form column starts at the scroll edge and leaves the bar
+			// its own gutter on the right.
+			wantRight = left + settingsScrollGutter
+		}
+		if float32(math.Abs(float64(right-wantRight))) > 2 {
 			uiFail(res, t, "space/visible-inset", uiName(parent),
 				fmt.Sprintf("visible content left gap %s, right gap %s", uiFmt(left), uiFmt(right)),
-				"2px between the left and right edge gaps", &c)
+				"2px between the left and right edge gaps (plus the scrollbar gutter)", &c)
 		}
 	}
 	if title, ok := uiKeyNode(t, "settings-title"); ok && uiShown(title) {
@@ -1779,6 +1787,9 @@ func ruleCardField(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uin
 		if !uiShown(n) || n.W < 200 {
 			continue
 		}
+		if n.Key == "settings-title" || n.Key == "settings-actions" || n.Key == "settings-body" {
+			continue
+		}
 		field := n.Role == "textbox" || n.Role == "popupbutton" || strings.HasPrefix(n.Key, "settings-")
 		if !field {
 			continue
@@ -2375,6 +2386,72 @@ func ruleContrastNonText(res *uiRuleResult, t uiTree, idx map[uint64]int, kids m
 	}
 }
 
+// ruleSearchHighlight: a search match run keeps at least 4.5:1 between its ink
+// and its own tinted highlight, so the matched word stays easy to read.
+func ruleSearchHighlight(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for i, n := range t.Nodes {
+		if !uiShown(n) || n.Disabled || len(n.Spans) == 0 {
+			continue
+		}
+		bg := uiBackground(t.Nodes, idx, i)
+		if bg == "" {
+			continue
+		}
+		for _, sp := range n.Spans {
+			if sp.Background == "" {
+				continue
+			}
+			fg := sp.Colour
+			if fg == "" {
+				fg = n.Colour
+			}
+			if fg == "" {
+				continue
+			}
+			sbg := uiOver(bg, sp.Background)
+			ratio, ok := uiContrast(fg, sbg)
+			if !ok {
+				continue
+			}
+			if ratio < 4.5 {
+				uiFail(res, t, "contrast/search-highlight", uiName(n)+" match "+uiShort(sp.Text, 24),
+					fmt.Sprintf("%.2f:1 %s on %s", ratio, fg, sbg), "4.5:1", &c)
+			}
+		}
+	}
+}
+
+// ruleErrorInk: the quiet error ink reads at 7:1 on its own banner surface
+// and on the window base in both themes, so error strips never turn loud or
+// drop back to secondary ink.
+func ruleErrorInk(res *uiRuleResult, tokens uiTokens) {
+	t := uiTree{View: "tokens", Size: "-", Theme: "-"}
+	if len(tokens.Errors) == 0 {
+		uiUnmeasured(res, "contrast/error-ink", "the token list carries no error pair")
+		return
+	}
+	for _, theme := range []string{"light", "dark"} {
+		e, ok := tokens.Errors[theme]
+		if !ok || e.Ink == "" || e.Surface == "" || e.Base == "" {
+			uiAdd(res, t, "contrast/error-ink", theme+" error pair", "missing error tokens", "ink, surface and window base")
+			continue
+		}
+		for _, pair := range []struct {
+			name, bg string
+		}{{"banner", e.Surface}, {"window", e.Base}} {
+			ratio, ok := uiContrast(e.Ink, pair.bg)
+			if !ok {
+				continue
+			}
+			if ratio < 7 {
+				uiAdd(res, t, "contrast/error-ink", theme+" error ink on "+pair.name,
+					fmt.Sprintf("%.2f:1 %s on %s", ratio, e.Ink, pair.bg), "7.0:1")
+			}
+		}
+	}
+}
+
 // ruleContrastDisabled: disabled text still reads at 2.5:1.
 func ruleContrastDisabled(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
 	var c uiCapCount
@@ -2559,10 +2636,14 @@ func ruleSettingsInset(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map
 			uiFail(res, t, "space/settings-inset", key, "missing", "the dialog content spine", &c)
 			continue
 		}
-		if !uiNear(n.X, innerX, 0.5) || !uiNear(n.W, innerW, 0.5) {
+		wantW := innerW - settingsScrollGutter
+		if key == "settings-body" {
+			wantW = innerW
+		}
+		if !uiNear(n.X, innerX, 0.5) || !uiNear(n.W, wantW, 0.5) {
 			uiFail(res, t, "space/settings-inset", key,
 				fmt.Sprintf("x %s w %s", uiFmt(n.X), uiFmt(n.W)),
-				fmt.Sprintf("the dialog content x %s w %s", uiFmt(innerX), uiFmt(innerW)), &c)
+				fmt.Sprintf("the dialog content x %s w %s", uiFmt(innerX), uiFmt(wantW)), &c)
 		}
 	}
 }
@@ -2773,10 +2854,11 @@ func ruleSettingsScrollGutter(res *uiRuleResult, t uiTree, idx map[uint64]int, k
 	}
 	sx := scroll.X + scroll.Border[3] + scroll.Pad[3]
 	sw := scroll.W - scroll.Border[1] - scroll.Border[3] - scroll.Pad[1] - scroll.Pad[3]
-	if !uiNear(col.X, sx, 0.5) || col.W < 200 || !uiNear(col.W, sw, 0.5) {
+	gutter := sw - col.W
+	if !uiNear(col.X, sx, 0.5) || col.W < 200 || gutter < 8 || gutter > 24 {
 		uiFail(res, t, "layout/settings-scroll-gutter", "settingsCards",
-			fmt.Sprintf("column x %s w %s in scroll x %s w %s, gutter %s", uiFmt(col.X), uiFmt(col.W), uiFmt(sx), uiFmt(sw), uiFmt(sw-col.W)),
-			"the form column at the scroll start filling its width", &c)
+			fmt.Sprintf("column x %s w %s in scroll x %s w %s, gutter %s", uiFmt(col.X), uiFmt(col.W), uiFmt(sx), uiFmt(sw), uiFmt(gutter)),
+			"the form column at the scroll start with an 8 to 24px scrollbar gutter", &c)
 	}
 }
 

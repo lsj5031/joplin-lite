@@ -331,8 +331,8 @@ func (a *nativeApp) view(c *ui.Context) {
 		}
 	})
 	if a.saveErr != "" {
-		glassBanner(ui.Text(c, a.statusText()).MinHeight(28).Shrink(0).Padding(space1, space3).
-			TextColor(signalRed).SingleLine().Tooltip(a.statusText()))
+		errorBanner(ui.Text(c, a.statusText()).MinHeight(28).Shrink(0).Padding(space1, space3).
+			TextColor(errorInk).SingleLine().Tooltip(a.statusText()))
 	}
 	if line, tone := a.backupStatus(); line != "" {
 		glassBanner(ui.Text(c, line).MinHeight(28).Shrink(0).Padding(space1, space3).
@@ -695,7 +695,11 @@ func (a *nativeApp) sidebarFooter(c *ui.Context, t *ui.Theme) {
 		row.Children(func() {
 			dot := ui.Box(c.Key("footer-status-dot")).Size(7, 7).Radius(3.5).Shrink(0)
 			dot.Background(dot.AnimateColor("state", statusDotColor(st, notice), motionFade))
-			line := ui.Text(c.Key("footer-status-text"), notice.Line).FontSize(sizeSmall).TextColor(inkSoft).MinWidth(0)
+			lineColor := inkSoft
+			if notice.Err || strings.HasPrefix(notice.Line, "Offline") || strings.HasPrefix(notice.Line, "Sync paused") || strings.HasPrefix(notice.Line, "Dropbox is busy") {
+				lineColor = errorInk
+			}
+			line := ui.Text(c.Key("footer-status-text"), notice.Line).FontSize(sizeSmall).TextColor(lineColor).MinWidth(0)
 			if grow {
 				line.Grow(1).SingleLine()
 			}
@@ -1825,6 +1829,7 @@ func highlightSpans(title, q string) []ui.Span {
 					spans = append(spans, ui.Span{
 						Text:       title[r.start:r.end],
 						Weight:     600,
+						Color:      inkNavy,
 						Background: violet.Alpha(0.24),
 						Radius:     3,
 					})

@@ -86,7 +86,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		// sidebar's four rows fit in this height at every supported window
 		// size, so the rail never scrolls.
 		bodyH := min(settingsSyncBodyHeight, max(float32(180), float32(windowH)-2*floatingMargin-176))
-		ui.Row(c.Key("settings-body")).Width(settingsDialogContentWidth).Height(bodyH).
+		ui.Row(c.Key("settings-body")).Width(settingsBodyWidth).Height(bodyH).
 			Gap(space5).AlignItems(ui.Stretch).Children(func() {
 			a.settingsSidebar(c)
 			ui.Box(c).Width(1).Background(hairline).Shrink(0)
@@ -110,7 +110,7 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 		})
 
 		if a.settingsErr != "" {
-			ui.Text(c, a.settingsErr).FontSize(sizeSmall).TextColor(t.Danger).
+			ui.Text(c, a.settingsErr).FontSize(sizeSmall).TextColor(errorInk).
 				Role(ui.RoleAlert).Width(settingsDialogContentWidth)
 		}
 		hairlineRule(c)
@@ -122,7 +122,11 @@ func (a *nativeApp) settingsDialog(c *ui.Context, t *ui.Theme) {
 				a.settings.Dark = a.savedDark
 				a.settingsOpen = false
 			}
-			save := dialogPrimary(c, "Save", actionTheme).Label("Save settings").MinWidth(80)
+			saveLabel := "Save"
+			if a.syncBusy() {
+				saveLabel = "Saving…"
+			}
+			save := dialogPrimary(c, saveLabel, actionTheme).Label("Save settings").MinWidth(80)
 			if a.syncBusy() {
 				save = save.Disabled(true).Tooltip("Wait for the sync to finish")
 			} else if save.Clicked() {

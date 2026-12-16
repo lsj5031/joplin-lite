@@ -147,6 +147,12 @@ type uiRingToken struct {
 	Offset float32
 }
 
+// uiErrorTokens are the quiet error ink and its banner surface in one
+// palette, plus the window base the footer text sits near.
+type uiErrorTokens struct {
+	Ink, Surface, Base string
+}
+
 // uiElevationToken is one allowed elevation recipe of one palette.
 type uiElevationToken struct {
 	Level              string
@@ -174,6 +180,7 @@ type uiTokens struct {
 	States     map[string]uiStateTokens
 	Rings      map[string]uiRingToken
 	Elevations map[string][]uiElevationToken
+	Errors     map[string]uiErrorTokens
 }
 
 // uiFinding is one failed check, in the report's shape:
@@ -448,6 +455,8 @@ var uiRules = []uiRule{
 	{"contrast/text", "E", "below threshold"},
 	{"contrast/span", "E", "below threshold"},
 	{"contrast/placeholder", "E", "below threshold"},
+	{"contrast/error-ink", "E", "error ink below 7:1 on its surface or the window base"},
+	{"contrast/search-highlight", "E", "matched text below 4.5:1 on its highlight tint"},
 	{"contrast/nontext", "E", "below threshold"},
 	{"contrast/disabled-exempt", "I", "below 2.5:1"},
 	{"color/token-only", "E", "a literal colour outside the theme file"},

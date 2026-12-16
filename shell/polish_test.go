@@ -252,6 +252,9 @@ func TestSyncBusyGoesQuiet(t *testing.T) {
 	if save, ok := tt.AccessByRole(ui.RoleButton, "Save settings"); !ok || !save.Disabled {
 		t.Fatalf("Save settings stays live during a sync: %+v", save)
 	}
+	if !tt.HasText("Saving…") {
+		t.Fatalf("the busy Save button does not say Saving…: texts = %q", tt.Texts())
+	}
 	// The fields still take input: the point of the disabled button is that
 	// the rest of the form is not locked.
 	app.settings.Target = targetServer

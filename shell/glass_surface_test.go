@@ -51,6 +51,8 @@ func TestGlassSurfacesShareOneRecipe(t *testing.T) {
 		"p.Shadow(0, 14, 34, -6, glassShadow)",
 		"func glassBanner(p ui.Element) ui.Element",
 		"glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusControl).NoShadow()",
+		"func errorBanner(p ui.Element) ui.Element",
+		"glassSurface(p, errorSurface, errorSurface).Radius(radiusControl).NoShadow()",
 		"func arcGlassFinish(p ui.Element, radius float32) ui.Element",
 		"BorderLinearGradient(glassRimGradient())",
 		"painter.FillGradient(r, glassSheenGradient(), radius)",

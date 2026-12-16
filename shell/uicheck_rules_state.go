@@ -842,6 +842,7 @@ func ruleSearchFocusEdge(res *uiRuleResult, tokens uiTokens, probes []uiProbe) {
 func runUIRulesState(trees []uiTree, tokens uiTokens, probes []uiProbe, res *uiRuleResult) {
 	ruleSectionRhythm(res, trees)
 	ruleThemeParity(res, tokens)
+	ruleErrorInk(res, tokens)
 	ruleElevationScale(res, trees, tokens)
 	ruleShadowClip(res, trees)
 	ruleHoverScale(res, tokens)

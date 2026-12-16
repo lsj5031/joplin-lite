@@ -909,7 +909,8 @@ func (a *nativeApp) reloadNotes() {
 		a.searchApplied = previous
 		return
 	}
-	if previous != a.searchApplied {
+	queryChanged := previous != a.searchApplied
+	if queryChanged {
 		a.searchHighlight = store.SearchHighlightTerms(a.searchApplied)
 	}
 	idx := a.rowOf(a.selectedID)
@@ -921,7 +922,10 @@ func (a *nativeApp) reloadNotes() {
 		idx = 0
 	}
 	a.selectedNote = idx
-	if idx == 0 {
+	// A new query is a new result set: start at its first row, even when
+	// the open note sits lower in the ranking. Scrolling to the chosen row
+	// would hide the top result behind the list header.
+	if queryChanged || idx == 0 {
 		a.list.ScrollTo(0, ui.Start)
 	} else if idx > 0 {
 		a.list.ScrollIntoView(idx)

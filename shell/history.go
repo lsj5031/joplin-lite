@@ -346,10 +346,10 @@ func (a *nativeApp) historyDialog(c *ui.Context, t *ui.Theme) {
 		ui.Text(c, "A copy is kept here before a save, move, delete, restore or sync changes the note. Copies stay on this device and never sync.").
 			MaxWidth(readWidth).TextColor(inkSoft)
 		if a.historyErr != "" {
-			ui.Text(c, a.historyErr).MaxWidth(readWidth).FontSize(sizeSmall).TextColor(signalRed)
+			ui.Text(c, a.historyErr).MaxWidth(readWidth).FontSize(sizeSmall).TextColor(errorInk)
 		} else if a.historyChanged() {
 			ui.Text(c, "This note changed since this dialog opened.").
-				MaxWidth(readWidth).FontSize(sizeSmall).TextColor(signalRed)
+				MaxWidth(readWidth).FontSize(sizeSmall).TextColor(errorInk)
 		}
 
 		ui.Row(c).Width(readWidth).Gap(space3).AlignItems(ui.Stretch).Children(func() {

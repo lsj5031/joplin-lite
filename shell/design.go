@@ -122,6 +122,10 @@ var (
 	signalRedHover   = ui.Hex("#9B231E")
 	signalRedPressed = ui.Hex("#841D18")
 	signalRedText    = paperRaised
+	// Error ink and its quiet banner surface: readable on the window base
+	// and inside the raised glass without turning the banner into a red block.
+	errorInk     = ui.Hex("#8A231E")
+	errorSurface = ui.Hex("#F6E8E4")
 
 	amberInk    = ui.Hex("#8A5A12") // degraded, locked, waiting
 	amberBright = amberInk
@@ -209,6 +213,8 @@ func applyPalette(dark bool) {
 		signalRedHover = ui.Hex("#FFA6A0")
 		signalRedPressed = ui.Hex("#F57D76")
 		signalRedText = paperSunken
+		errorInk = ui.Hex("#FFB3AD")
+		errorSurface = ui.Hex("#3B2927")
 		amberInk = ui.Hex("#E5A94C")
 		amberBright = amberInk
 		violet = routeBlue
@@ -285,6 +291,8 @@ func applyPalette(dark bool) {
 	signalRedHover = ui.Hex("#9B231E")
 	signalRedPressed = ui.Hex("#841D18")
 	signalRedText = paperRaised
+	errorInk = ui.Hex("#8A231E")
+	errorSurface = ui.Hex("#F6E8E4")
 	amberInk = ui.Hex("#8A5A12")
 	amberBright = amberInk
 	violet = routeBlue
@@ -522,7 +530,7 @@ func designTheme() *ui.Theme {
 		t.AccentText = paperSunken
 	}
 	t.Dark = darkPalette
-	t.Danger = signalRed
+	t.Danger = errorInk
 	t.Warning = amberInk
 	t.Success = moss
 	t.Selection = violet.Alpha(0.25)
@@ -931,6 +939,12 @@ func glassBanner(p ui.Element) ui.Element {
 	return glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusControl).NoShadow()
 }
 
+// errorBanner is the quiet error strip: the same glass recipe, on errorSurface
+// with errorInk text, so it separates from the window without a loud red fill.
+func errorBanner(p ui.Element) ui.Element {
+	return glassSurface(p, errorSurface, errorSurface).Radius(radiusControl).NoShadow()
+}
+
 // cardShell is the one card shape: the shared 12 DIP corner and a clip, so a
 // pane's content never paints into the gap around it.
 func cardShell(p ui.Element) ui.Element {
@@ -1298,9 +1312,16 @@ const (
 
 	settingsNavWidth = float32(184)
 
-	settingsScrollWidth = settingsCardWidth
+	// The scroll viewport is wider than the form card by one gutter so the
+	// scrollbar never paints over the right edge of a field.
+	settingsScrollGutter = space3
+	settingsScrollWidth  = settingsCardWidth + settingsScrollGutter
 
-	settingsDialogContentWidth = settingsNavWidth + space5 + 1 + space5 + settingsScrollWidth
+	// The form spine is the title, fields and footer edge. The body row adds
+	// the scrollbar gutter at its right, inside the dialog padding; the
+	// scrollbar lives in that lane and never paints over a field.
+	settingsDialogContentWidth = settingsNavWidth + space5 + 1 + space5 + settingsCardWidth
+	settingsBodyWidth           = settingsDialogContentWidth + settingsScrollGutter
 
 	// Each page keeps the smallest calm viewport that holds its content. The
 	// dialog fits the page instead of leaving a large hollow body on General,

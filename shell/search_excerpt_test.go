@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -49,6 +50,46 @@ func TestSearchShowsLateBodyMatch(t *testing.T) {
 	snippet := app.notes[0].MatchSnippet
 	if !strings.Contains(snippet, "the harbour site") || strings.Contains(snippet, "\n") || len([]rune(snippet)) > 96 || !tt.HasText(snippet) {
 		t.Fatalf("unexpected body match %q in %v", snippet, tt.Texts())
+	}
+}
+
+// TestSearchQueryChangeShowsResultsFromTop keeps a new result set at its
+// first row even when the open note ranks lower in the search order. Scrolling
+// to that note hides the top result under the sticky list header and leaves a
+// clipped row above the chosen one.
+func TestSearchQueryChangeShowsResultsFromTop(t *testing.T) {
+	app, _ := openNativeTestApp(t)
+	addTestNote(t, app.svc, "", "Tax receipts", "Keep the originals in the folder.")
+	body := "# Release checklist\n\nThis is the other device's version of the note, with a changed first paragraph and an extra line for comparison."
+	for i := 0; i < 8; i++ {
+		body += "\n\nThis is the other device's version of the note, with a changed first paragraph and an extra line for comparison."
+	}
+	addTestNote(t, app.svc, "", "Long title for the note list", "Body text.")
+	for i := 0; i < 12; i++ {
+		addTestNote(t, app.svc, "", fmt.Sprintf("Personal note %02d", i), "A short note in the personal notebook with the same words.")
+	}
+	open := addTestNote(t, app.svc, "", "Release checklist (conflict)", body)
+	app.reloadNotebooks()
+	app.reloadNotes()
+	app.showNote(open.ID)
+	tt := ui.NewTester(app.view, 900, 634)
+	tt.Frame()
+	app.query = "the"
+	app.reloadNotes()
+	tt.Frame()
+	tt.Frame()
+	if len(app.notes) < 10 {
+		t.Fatalf("search returned %d rows, want the matching set", len(app.notes))
+	}
+	if app.selectedNote <= 0 {
+		t.Fatalf("search order should rank the open note below first, got index %d", app.selectedNote)
+	}
+	firstVisible, _ := app.list.Visible()
+	if app.listScroll.Y != 0 || firstVisible != 0 {
+		t.Fatalf("search scroll should start at row 0, got y=%v visible from %d", app.listScroll.Y, firstVisible)
+	}
+	if app.notes[0].ID == open.ID {
+		t.Fatalf("fixture no longer ranks the open note away from the top; selectedNote=%d", app.selectedNote)
 	}
 }
 

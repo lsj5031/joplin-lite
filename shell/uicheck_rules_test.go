@@ -987,12 +987,12 @@ func TestUISettingsRedesignRules(t *testing.T) {
 		return res.Findings
 	}
 	good := uiTree{View: "settings", Width: 1280, Height: 800, Nodes: []uiNode{
-		{ID: 1, Role: "dialog", X: 100, Y: 50, W: 763, H: 484, Pad: [4]float32{24, 24, 24, 24}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
+		{ID: 1, Role: "dialog", X: 100, Y: 50, W: 773, H: 484, Pad: [4]float32{24, 24, 24, 24}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
 		{ID: 2, Parent: 1, Key: "settings-title", X: 125, Y: 75, W: 713, H: 20},
-		{ID: 3, Parent: 1, Key: "settings-body", X: 125, Y: 111, W: 713, H: 320},
+		{ID: 3, Parent: 1, Key: "settings-body", X: 125, Y: 111, W: 725, H: 320},
 		{ID: 4, Parent: 3, Key: "settings-nav", X: 125, Y: 111, W: 184, H: 320, Pad: [4]float32{8, 8, 8, 8}},
 		{ID: 5, Parent: 4, Checked: true, X: 133, Y: 119, W: 168, H: 36, Background: "#34423812", Radius: 6},
-		{ID: 6, Parent: 3, Key: "settings-fields", Scroll: true, X: 358, Y: 111, W: 480, H: 320},
+		{ID: 6, Parent: 3, Key: "settings-fields", Scroll: true, X: 358, Y: 111, W: 492, H: 320},
 		{ID: 7, Parent: 6, Key: "settingsCards", X: 358, Y: 111, W: 480, H: 320},
 		{ID: 8, Parent: 7, Key: "settings-token", X: 358, Y: 120, W: 480, H: 32, Background: "#F9FAF5", Border: [4]float32{1, 1, 1, 1}, Radius: 6},
 		{ID: 9, Parent: 7, Key: "settings-token-copy", X: 358, Y: 160, W: 65, H: 33},
@@ -1087,7 +1087,7 @@ func TestUINewLayoutRulesFireOnDrift(t *testing.T) {
 		Width: 1280, Height: 800,
 		Nodes: []uiNode{
 			{ID: 1, Role: "dialog", X: 50, Y: 20, W: 530, H: 700, Pad: [4]float32{24, 24, 24, 24}, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5", Radius: 9},
-			{ID: 2, Parent: 1, Key: "settings-fields", Scroll: true, X: 75, Y: 60, W: 480, H: 560},
+			{ID: 2, Parent: 1, Key: "settings-fields", Scroll: true, X: 75, Y: 60, W: 492, H: 560},
 			{ID: 3, Parent: 2, Key: "settingsCards", X: 75, Y: 60, W: 480, H: 560},
 			{ID: 4, Parent: 3, X: 75, Y: 60, W: 480, H: 120, Pad: [4]float32{8, 8, 8, 8}, Radius: 6, Background: "#E9EEE3"},
 			{ID: 5, Key: "settings-dropbox-secret", Label: "Dropbox app secret", X: 83, Y: 68, W: 464, H: 32, Placeholder: true, InkText: "Leave empty to keep the saved secret"},
@@ -1110,9 +1110,16 @@ func TestUINewLayoutRulesFireOnDrift(t *testing.T) {
 
 	badGutter := settings
 	badGutter.Nodes = append([]uiNode(nil), settings.Nodes...)
-	badGutter.Nodes[2].W = 464
+	badGutter.Nodes[2].W = 492
+	badGutter.Nodes[2].X = 83
 	if got := run(badGutter, ruleSettingsScrollGutter); len(got) == 0 {
-		t.Error("layout/settings-scroll-gutter accepted a one-sided gutter")
+		t.Error("layout/settings-scroll-gutter accepted a column off the scroll start")
+	}
+	noGutter := settings
+	noGutter.Nodes = append([]uiNode(nil), settings.Nodes...)
+	noGutter.Nodes[1].W = 480
+	if got := run(noGutter, ruleSettingsScrollGutter); len(got) == 0 {
+		t.Error("layout/settings-scroll-gutter accepted a scrollbar with no gutter")
 	}
 	badSurface := settings
 	badSurface.Nodes = append([]uiNode(nil), settings.Nodes...)
@@ -1158,7 +1165,7 @@ func TestUIVisibleInsetRule(t *testing.T) {
 		{ID: 3, Parent: 1, Role: "text", Text: "Settings", X: 149, Y: 80, W: 70, H: 16},
 		{ID: 4, Key: "settings-nav", X: 125, Y: 111, W: 184, H: 320, Pad: [4]float32{8, 0, 8, 0}},
 		{ID: 5, Parent: 4, Checked: true, X: 125, Y: 119, W: 184, H: 36, Background: "#34423812"},
-		{ID: 6, Key: "settings-fields", Scroll: true, X: 358, Y: 111, W: 480, H: 320},
+		{ID: 6, Key: "settings-fields", Scroll: true, X: 358, Y: 111, W: 492, H: 320},
 		{ID: 7, Parent: 6, Key: "settingsCards", X: 358, Y: 111, W: 480, H: 320},
 		{ID: 8, Parent: 7, Key: "settings-dropbox-key", Role: "textbox", X: 358, Y: 130, W: 480, H: 32, Border: [4]float32{1, 1, 1, 1}, Background: "#F9FAF5"},
 		{ID: 9, Key: "settings-actions", X: 125, Y: 445, W: 713, H: 33},
@@ -1179,6 +1186,7 @@ func TestUIVisibleInsetRule(t *testing.T) {
 		edit func([]uiNode)
 	}{
 		{"scroll gutter", func(ns []uiNode) { ns[6].W, ns[7].W = 464, 464 }},
+		{"scroll content starts late", func(ns []uiNode) { ns[6].X, ns[7].X, ns[8].X = 366, 366, 366 }},
 		{"title off spine", func(ns []uiNode) { ns[1].X, ns[2].X = 129, 153 }},
 		{"footer off spine", func(ns []uiNode) { ns[10].X = 754 }},
 		{"preview left aligned", func(ns []uiNode) { ns[12].X = 365 }},
@@ -1312,4 +1320,45 @@ func TestUISelectionContrast(t *testing.T) {
 		}
 	}
 	applyPalette(false)
+}
+
+// TestUIErrorInkAndHighlightRules proves the quiet error pair clears 7:1 on
+// its banner surface and the window base in both themes, and a search match
+// run keeps 4.5:1 on its own tint while a low-contrast run fails.
+func TestUIErrorInkAndHighlightRules(t *testing.T) {
+	tokens := uiTokens{Errors: map[string]uiErrorTokens{
+		"light": {Ink: "#8A231E", Surface: "#F6E8E4", Base: "#DEE6D8"},
+		"dark":  {Ink: "#FFB3AD", Surface: "#3B2927", Base: "#101410"},
+	}}
+	var res uiRuleResult
+	ruleErrorInk(&res, tokens)
+	if len(res.Findings) != 0 {
+		t.Fatalf("contrast/error-ink rejected the shipping pair: %+v", res.Findings)
+	}
+	bad := tokens
+	bad.Errors = map[string]uiErrorTokens{
+		"light": tokens.Errors["light"],
+		"dark":  {Ink: "#AFBAA5", Surface: "#3B2927", Base: "#101410"},
+	}
+	res = uiRuleResult{}
+	ruleErrorInk(&res, bad)
+	if len(res.Findings) == 0 || res.Findings[0].Rule != "contrast/error-ink" {
+		t.Fatalf("contrast/error-ink accepted secondary ink on the error surface: %+v", res.Findings)
+	}
+
+	node := uiNode{ID: 1, Key: "note-title", Role: "text", Text: "the note", Colour: "#344238", X: 10, Y: 10, W: 200, H: 24,
+		Spans: []uiSpan{{Text: "the", Colour: "#344238", Background: "#566C4A3D"}}}
+	tree := uiTree{Width: 400, Height: 200, Nodes: []uiNode{node}}
+	res = uiRuleResult{}
+	ruleSearchHighlight(&res, tree, nil, nil)
+	if len(res.Findings) != 0 {
+		t.Fatalf("contrast/search-highlight rejected primary ink on the tint: %+v", res.Findings)
+	}
+	tree.Nodes[0].Spans[0].Colour = ""
+	tree.Nodes[0].Colour = "#566450"
+	res = uiRuleResult{}
+	ruleSearchHighlight(&res, tree, nil, nil)
+	if len(res.Findings) == 0 || res.Findings[0].Rule != "contrast/search-highlight" {
+		t.Fatalf("contrast/search-highlight accepted secondary ink on the tint: %+v", res.Findings)
+	}
 }
