@@ -11,7 +11,7 @@ cd shell
 # icon and version block come from rsrc_windows_amd64.syso, which go build
 # embeds automatically; regenerate it with shell/winres.sh after changing the
 # icon or the version.
-VERSION="${VERSION:-0.8.0}"
+VERSION="${VERSION:-0.9.0}"
 LDFLAGS="-s -w -X github.com/egoist/mygo.production=1 -X main.appVersion=$VERSION"
 if [ "$(go env GOOS)" = "windows" ]; then
   LDFLAGS="-H=windowsgui $LDFLAGS"

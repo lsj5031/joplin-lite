@@ -16,7 +16,7 @@ import (
 
 // appVersion is stamped into the binary by shell/build.sh from the bundle
 // VERSION; the fallback matches the current bundle.
-var appVersion = "0.8.0"
+var appVersion = "0.9.0"
 
 var (
 	cfgPath  = flag.String("config", "", "config file (otherwise remembered launch settings, then normal config defaults)")

@@ -1307,7 +1307,7 @@ func TestUISettingsQuietCopyRule(t *testing.T) {
 		{ID: 3, Parent: 1, Role: "button", Label: "Save settings", Text: "Save", FontSize: 13},
 		{ID: 4, Key: "settings-identity"},
 		{ID: 5, Parent: 4, Role: "text", Text: "Joplin Lite", FontSize: 13},
-		{ID: 6, Parent: 4, Key: "settings-identity-version", Role: "text", Text: "0.8.0", FontSize: 12},
+		{ID: 6, Parent: 4, Key: "settings-identity-version", Role: "text", Text: "0.9.0", FontSize: 12},
 		{ID: 7, Parent: 4, Key: "settings-identity-state", Role: "text", Text: "Sync off · E2EE off", FontSize: 12},
 	}}
 	run := func(tr uiTree) []uiFinding {

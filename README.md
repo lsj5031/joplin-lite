@@ -4,7 +4,7 @@
 
 Joplin Lite is a small desktop app for your Joplin notes. It shows your notebooks, notes, tags and attachments in one window, and it keeps them in sync with the sync target you already use: a WebDAV or Nextcloud folder, Dropbox, S3, a Joplin Server, or a folder on this computer.
 
-**[Download v0.8.0](https://github.com/lsj5031/joplin-lite/releases/latest)** — Windows (portable) and macOS (Apple silicon).
+**[Download v0.9.0](https://github.com/lsj5031/joplin-lite/releases/latest)** — Windows (portable) and macOS (Apple silicon).
 
 **[Homepage](https://lsj5031.github.io/joplin-lite/)** — screenshots, the first-run steps and the honest list of what the app does not do.
 
@@ -19,8 +19,8 @@ Joplin Lite is a small desktop app for your Joplin notes. It shows your notebook
 
 | Platform | Download | Notes folder |
 | --- | --- | --- |
-| **Windows 10 or 11**, 64-bit | `Joplin-Lite-0.8.0-windows-amd64.zip`, 17 MB (about 42 MB unpacked) | `%USERPROFILE%\.local\share\gojoplin` |
-| **macOS 13 or later**, Apple silicon | `Joplin-Lite-0.8.0-macos-arm64.zip`, 16 MB | `~/.local/share/gojoplin` |
+| **Windows 10 or 11**, 64-bit | `Joplin-Lite-0.9.0-windows-amd64.zip`, 17 MB (about 42 MB unpacked) | `%USERPROFILE%\.local\share\gojoplin` |
+| **macOS 13 or later**, Apple silicon | `Joplin-Lite-0.9.0-macos-arm64.zip`, 16 MB | `~/.local/share/gojoplin` |
 | **Linux**, 64-bit | No released package; build it from source | `~/.local/share/gojoplin` |
 
 The release page has the Windows and macOS packages. Linux has no released package.
@@ -33,14 +33,14 @@ On a new install the window shows a welcome card with three ways in: **Connect a
 
 ### Windows
 
-1. Open the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)** and download `Joplin-Lite-0.8.0-windows-amd64.zip`.
+1. Open the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)** and download `Joplin-Lite-0.9.0-windows-amd64.zip`.
 2. Extract the whole folder and keep `Joplin Lite.exe` together with the files beside it.
 3. Start **Joplin Lite.exe**. Windows may show "Windows protected your PC" because the app is not publisher-signed: click **More info**, then **Run anyway**.
 4. The window opens with an empty note list, and the footer at the bottom left says **Local only**. Go on with [Connect a sync target](#connect-a-sync-target).
 
 ### macOS
 
-1. Download `Joplin-Lite-0.8.0-macos-arm64.zip` from the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)**, unzip it, and drag **Joplin Lite.app** to **Applications**.
+1. Download `Joplin-Lite-0.9.0-macos-arm64.zip` from the **[releases page](https://github.com/lsj5031/joplin-lite/releases/latest)**, unzip it, and drag **Joplin Lite.app** to **Applications**.
 2. Open **Joplin Lite**. macOS does not know the developer, so it may refuse the first start: open **System Settings ▸ Privacy & Security**, click **Open Anyway**, and confirm.
 3. The window opens with an empty note list, and the footer says **Local only**. Go on with [Connect a sync target](#connect-a-sync-target).
 
@@ -207,16 +207,16 @@ go test ./... && (cd shell && go test ./...)
 
 See [`shell/README.md`](shell/README.md) for Windows packaging, macOS bundling and the capture tools.
 
-## What changed in 0.8.0
+## What changed in 0.9.0
 
-The 0.8.0 download has all of this. The full list is in [CHANGELOG.md](CHANGELOG.md).
+The 0.9.0 download has all of this. The full list is in [CHANGELOG.md](CHANGELOG.md).
 
-- **The sample notebook can be removed.** **File ▸ Remove Sample Notebook…** deletes it and its notes. Before, a removed sample could come back, and a note you wrote in it could go with it.
-- **Restoring an old version is safe.** A restored note no longer loses newer text that arrived before the restore, and the version it replaces is kept.
-- **Dropbox Disconnect stays off.** After **Disconnect**, the app starts local-only instead of finding the old sign-in again. The footer says **Not synced yet**, not an old failure.
-- **Old sync settings do not stop the app.** Settings written by an earlier build no longer keep the window from opening.
-- **Markdown import keeps more of the file.** An indented code block is no longer read as a title, a document that starts with a horizontal rule keeps the text before it, and a folder imported twice does not make a second copy of a note whose title only differs in how the accents are encoded.
-- **Dialogs keep the menu quiet.** While note history, the Markdown import result or the Quick Tour is open, a menu item such as Delete note or Import does nothing and the app plays the alert sound.
+- **A new look in both themes.** Rows are flat, the header and menus use glass pills, and the dark theme is a neutral charcoal that is easier on the eyes. The note list, editor and sidebar now share one spacing scale.
+- **Settings has four clear pages.** General, Sync, Security and Clipper sit in a fixed sidebar. Each page shows only what it needs, so the sync form and its buttons stay on screen.
+- **Encryption state is clear.** The Security page says when encryption is off, when it is on, and when the master password comes from Joplin's keychain.
+- **The note list loads as you scroll.** More notes appear before you reach the end. The Load more button is gone.
+- **Search is easier to read.** Matched words are highlighted in the note list, and a result snippet that ends in an ellipsis shows the full matched passage when you hover over it.
+- **Note history and first-run help are included.** Keep earlier versions of a note and restore one at any time. A new install shows the welcome card and the Quick Tour, and **File ▸ Remove Sample Notebook…** removes the sample notes.
 
 ## License
 

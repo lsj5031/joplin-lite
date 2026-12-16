@@ -13,7 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-0.8.0}"
+VERSION="${VERSION:-0.9.0}"
 ART="$PWD/assets/icons/app-icon-512.png"
 ICO="$PWD/assets/icons/app-icon.ico"
 # Pinned so regenerating the checked-in .syso does not pick up a new tool.

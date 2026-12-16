@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-0.8.0}"
+VERSION="${VERSION:-0.9.0}"
 NAME="Joplin-Lite-$VERSION-windows-amd64"
 PACKAGE_DIR="tmp/$NAME"
 BIN="${OUT:-../tmp/Joplin Lite.exe}"
