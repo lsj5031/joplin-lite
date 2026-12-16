@@ -6,7 +6,7 @@ cache and applies `mygo-list-estimate.patch`, `mygo-tooltip-modal.patch`,
 `mygo-linked-images.patch`, `mygo-link-underline.patch`,
 `mygo-outline-prefix-item.patch`, `mygo-uicheck-debug.patch`,
 `mygo-token-scale.patch`, `mygo-label-ink-align.patch`, the Round 5
-preview-group patch and `mygo-scroll-append.patch`.
+preview-group patch, `mygo-scroll-append.patch` and `mygo-glass-chrome.patch`.
 `shell/build.sh` runs this step before building.
 
 The directory is a derived copy, not a checkout: do not edit it, and do not
@@ -22,6 +22,15 @@ Transparency and High Contrast handling in `plugins/glass`. Those are upstream.
 The remaining patches add two APIs and a preview fix that upstream does not
 have. v0.11.1 added `Options.LinkColor`; `mygo-linked-images.patch` is rebased
 onto it and preserves the coloring.
+
+### `mygo-glass-chrome.patch`
+
+Adds `MenuMaterial`, `TooltipMaterial` and `SidebarItemMaterial` to `ui.Theme`
+so popup menus, tooltips and the chosen settings sidebar row paint the shared
+glass material over their existing background tone, border and shadow. Keeps
+sidebar icons on muted ink instead of low-alpha accent, and exports the painted
+material's string in the uicheck debug tree so the glass surface rule can read
+it.
 
 ### `mygo-scroll-append.patch`
 

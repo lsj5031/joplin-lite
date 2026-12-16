@@ -559,6 +559,59 @@ func TestUIStateRulesIgnoreBackgroundDecoys(t *testing.T) {
 	}
 }
 
+// TestUIGlassSurfaceRule proves the glass surface rule passes one shared glass
+// recipe and fails a flat pane, a different edge, a diverging raised shadow and
+// a shadowed panel that is not glass.
+func TestUIGlassSurfaceRule(t *testing.T) {
+	shadow := uiShadow{X: 0, Y: 2, Blur: 6, Spread: 0, Colour: "#0F1D141A"}
+	const edge, glass = "#0F1D1421", "glass tint(#F9FAF53D)"
+	base := func(mutate func(nodes []uiNode) []uiNode) uiTree {
+		nodes := []uiNode{
+			{ID: 1, Key: "notes-pane", X: 20, Y: 20, W: 300, H: 400, Material: glass, BorderColour: edge, Shadows: []uiShadow{shadow}},
+			{ID: 2, Key: "editor-pane", X: 330, Y: 20, W: 600, H: 400, Material: glass, BorderColour: edge, Shadows: []uiShadow{shadow}},
+			{ID: 3, Key: "search-field", X: 30, Y: 30, W: 200, H: 34, Material: glass, BorderColour: edge},
+			{ID: 4, Key: "dialog-panel", Role: "dialog", X: 300, Y: 100, W: 300, H: 200, Material: glass, Shadows: []uiShadow{{X: 0, Y: 8, Blur: 22, Colour: "#0F1D142E"}}},
+		}
+		if mutate != nil {
+			nodes = mutate(nodes)
+		}
+		return uiTree{View: "synthetic-glass", Size: "1280x800", Theme: "light", Width: 1280, Height: 800, Nodes: nodes}
+	}
+	run := func(tree uiTree) int {
+		var res uiRuleResult
+		ruleSurfaceGlass(&res, tree, uiIndex(tree.Nodes), uiKids(tree.Nodes))
+		n := 0
+		for _, f := range res.Findings {
+			if f.Rule == "effect/surface-glass" {
+				n++
+			}
+		}
+		return n
+	}
+	if got := run(base(nil)); got != 0 {
+		t.Fatalf("glass rule rejected the shared recipe: %d findings", got)
+	}
+	cases := []struct {
+		name   string
+		mutate func([]uiNode) []uiNode
+		want   int
+	}{
+		{"flat pane", func(n []uiNode) []uiNode { n[0].Material = ""; return n }, 2},
+		{"clear style", func(n []uiNode) []uiNode { n[1].Material = "glass clear"; return n }, 1},
+		{"different edge", func(n []uiNode) []uiNode { n[2].BorderColour = "#34423833"; return n }, 1},
+		{"diverging shadow", func(n []uiNode) []uiNode {
+			n[1].Shadows = []uiShadow{{X: 0, Y: 4, Blur: 8, Colour: "#0F1D141A"}}
+			return n
+		}, 1},
+		{"plain shadowed panel", func(n []uiNode) []uiNode { n[3].Material = ""; return n }, 1},
+	}
+	for _, tc := range cases {
+		if got := run(base(tc.mutate)); got != tc.want {
+			t.Errorf("%s: %d findings, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
 func uiSeverityOf(rule string) string {
 	for _, r := range uiRules {
 		if r.ID == rule {

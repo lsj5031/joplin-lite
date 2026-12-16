@@ -147,15 +147,30 @@ func TestSettingsVisibleEdges(t *testing.T) {
 			if !okSave {
 				t.Fatalf("%dx%d dark=%v: Save is missing", size[0], size[1], dark)
 			}
-			for _, fieldLabel := range []string{"Sync target", "Dropbox app key", "Dropbox app secret"} {
+			picker, ok := tt.AccessByRole(ui.RolePopUpButton, "Sync target")
+			if !ok {
+				t.Fatalf("%dx%d dark=%v: Sync target picker is missing", size[0], size[1], dark)
+			}
+			checks := []struct {
+				label string
+				right float32
+			}{
+				{"Sync target", picker.Bounds.X + picker.Bounds.W},
+			}
+			for _, fieldLabel := range []string{"Dropbox app key", "Dropbox app secret"} {
 				field, ok := tt.Find(fieldLabel)
 				if !ok {
 					t.Fatalf("%dx%d dark=%v: field %q is missing", size[0], size[1], dark, fieldLabel)
 				}
+				checks = append(checks, struct {
+					label string
+					right float32
+				}{fieldLabel, field.X + field.W})
+			}
+			for _, c := range checks {
 				wantRight := save.Bounds.X + save.Bounds.W
-				gotRight := field.X + field.W
-				if absFloat(gotRight-wantRight) > 1 {
-					t.Errorf("%dx%d dark=%v %s: field right %.1f, Save right %.1f", size[0], size[1], dark, fieldLabel, gotRight, wantRight)
+				if absFloat(c.right-wantRight) > 1 {
+					t.Errorf("%dx%d dark=%v %s: control right %.1f, Save right %.1f", size[0], size[1], dark, c.label, c.right, wantRight)
 				}
 			}
 			app.settingsSection = settingsSectionClipper

@@ -69,6 +69,7 @@ type uiNode struct {
 
 	Colour       string     `json:"Colour"`
 	Background   string     `json:"Background"`
+	Material     string     `json:"Material,omitempty"`
 	BorderColour string     `json:"BorderColour"`
 	Radius       float32    `json:"Radius"`
 	Shadows      []uiShadow `json:"Shadows,omitempty"`
@@ -419,6 +420,7 @@ var uiRules = []uiRule{
 	{"state/settings-sidebar-flat", "E", "a chosen settings section paints a border or card instead of the flat rail tint"},
 	{"layout/settings-fixed-footer", "E", "the settings title or actions scroll with the section page"},
 	{"layout/settings-token-row", "E", "Copy and Regenerate do not share one row under the token field"},
+	{"layout/settings-rows", "E", "a settings row lacks a one-line description or a right-aligned control"},
 	{"border/nested-surface", "E", "a filled settings card inside the bordered dialog paints a second border"},
 	{"border/single-boundary", "E", "a segmented control or inset card paints a second boundary or fill"},
 	{"form/secret-placeholder", "E", "an empty secret or password field shows no placeholder"},
@@ -447,6 +449,7 @@ var uiRules = []uiRule{
 	{"elevation/scale", "E", "a shadow outside the two-level theme scale or pure black"},
 	{"state/hover-scale", "E", "hover contrast is not weaker than selected, or pressed is not darker than hover"},
 	{"state/chosen-flat", "E", "a chosen row stacks a second fill, a visible border or a shadow"},
+	{"effect/surface-glass", "E", "a surface or shadowed panel is not painted with the shared glass, edge or shadow"},
 
 	{"radius/scale", "W", "a radius outside the shared steps"},
 	{"border/width", "W", "a border that is not 1 or 4 DIP"},

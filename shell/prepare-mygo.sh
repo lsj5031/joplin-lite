@@ -21,6 +21,7 @@ patches=(
   "$root/shell/patches/mygo-r9-menu-recipe.patch"
   "$root/shell/patches/mygo-input-inset.patch"
   "$root/shell/patches/mygo-scroll-append.patch"
+  "$root/shell/patches/mygo-glass-chrome.patch"
 )
 dest="$root/tmp/mygo-patched"
 stamp="$version:$(git hash-object "${patches[@]}")"

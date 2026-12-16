@@ -30,9 +30,27 @@ var (
 
 	windowBase  = ui.Hex("#DEE6D8") // the flat window base the cards sit on
 	paper       = ui.Hex("#F9FAF5") // warm paper
-	paperSunken = ui.Hex("#E9EEE3") // sage binding
+	paperSunken = ui.Hex("#E9EEE3") // sage binding and code/table wells
 	paperRaised = ui.Hex("#F9FAF5") // dialog and menu surfaces
 	paperCard   = ui.Hex("#FCFCF8") // the raised editor card
+
+	// Glass surfaces use one material (Regular) and one tint strength
+	// (glassTintAmount). Each surface has its own tone and matching tint: the
+	// tone is the visible background token the checks read, and the tint is
+	// the glass tint that paints it over the window base. Separating the
+	// tones keeps the rail, list and card hierarchy readable instead of
+	// stacking more glass.
+	glassRailTone   = ui.Hex("#D6E2CF")
+	glassRailTint   = ui.Hex("#65934A")
+	glassListTone   = ui.Hex("#E6EEE0")
+	glassListTint   = ui.Hex("#B0C89E")
+	glassCardTone   = ui.Hex("#F6F9F3")
+	glassCardTint   = ui.Hex("#FCFCF8")
+	glassRaisedTone = ui.Hex("#F6F9F3")
+	glassRaisedTint = ui.Hex("#FCFCF8")
+	glassWellTint   = ui.Hex("#B0C89E")
+	glassFieldTint  = ui.Hex("#F9FAF5") // search field glass tint
+	codeFunction    = ui.Hex("#7A43D6") // code function and metadata ink
 	inkNavy     = ui.Hex("#344238") // deep green ink
 	inkSoft     = ui.Hex("#566450") // secondary text: at least 4.5:1 on sage and paper
 
@@ -45,12 +63,14 @@ var (
 	outlineControl      = ui.Hex("#748569")
 	outlineControlHover = ui.Hex("#64745D")
 
-	// The card edges and the tints that used to be written inline.
-	edgeRail          = ui.RGBA(15, 29, 20, 0.06)  // rail card edge, light
-	edgeList          = ui.RGBA(15, 29, 20, 0.07)  // list card edge, light
-	edgeEditor        = ui.RGBA(15, 29, 20, 0.08)  // editor card edge, light
-	fieldFill         = paperRaised.Alpha(0.24)    // search field fill, light
-	fieldEdge         = ui.RGBA(15, 29, 20, 0.13)  // search field edge, light
+	// The one glass surface language: one style, one tint strength and one
+	// edge strength for every raised or floating surface. Shadows follow the
+	// two-level elevation scale below. The surface hues sit apart enough that
+	// the tinted glass keeps a readable rail, list and card hierarchy.
+	glassTintAmount = float32(0.24)
+	glassEdge       = ui.RGBA(15, 29, 20, 0.13) // the one glass edge, light
+	fieldFill       = glassFieldTint.Alpha(glassTintAmount) // search field fill, light
+	fieldEdge       = glassEdge
 	tintHover         = ui.RGBA(15, 29, 20, 0.055) // hover fill, light
 	tintPressed       = ui.RGBA(15, 29, 20, 0.10)  // pressed fill, light
 	tintChosen        = inkNavy.Alpha(0.07)        // quiet selected fill, light
@@ -69,10 +89,10 @@ var (
 	moss       = ui.Hex("#276B43") // synced
 	mossBright = moss
 
-	signalRed        = ui.Hex("#C8322B") // conflict and disruption
+	signalRed        = ui.Hex("#B02822") // conflict and disruption
 	signalRedSoft    = signalRed
-	signalRedHover   = ui.Hex("#AD2A24")
-	signalRedPressed = ui.Hex("#93231E")
+	signalRedHover   = ui.Hex("#9B231E")
+	signalRedPressed = ui.Hex("#841D18")
 	signalRedText    = paperRaised
 
 	amberInk    = ui.Hex("#8A5A12") // degraded, locked, waiting
@@ -92,7 +112,7 @@ var (
 	// shadow is tinted from the Field Notes ink, never pure black.
 	shadowRaised   = ui.RGBA(15, 29, 20, 0.10)
 	shadowFloating = ui.RGBA(15, 29, 20, 0.18)
-	elevatedEdge   = hairline
+	elevatedEdge   = glassEdge
 	scrim          = ui.RGBA(15, 29, 20, 0.30)
 )
 
@@ -105,14 +125,27 @@ func applyPalette(dark bool) {
 		windowBase = ui.Hex("#101410")
 		paperRaised = ui.Hex("#20271F")
 		paperCard = ui.Hex("#262E26")
-		inkNavy = ui.Hex("#E8ECDF")
+		glassRailTone = ui.Hex("#272C27")
+		glassRailTint = ui.Hex("#010D01")
+		glassListTone = ui.Hex("#2E362E")
+		glassListTint = ui.Hex("#233D23")
+		glassCardTone = ui.Hex("#384538")
+		glassCardTint = ui.Hex("#528452")
+		glassRaisedTone = ui.Hex("#3A453A")
+		glassRaisedTint = ui.Hex("#5B845B")
+		glassWellTint = ui.Hex("#1B2E1B")
+		glassFieldTint = ui.Hex("#60625B")
+		codeFunction = ui.Hex("#D2A8FF")
+		inkNavy = ui.Hex("#EEF1E5")
 		inkSoft = ui.Hex("#AFBAA5")
 		hairline = ui.Hex("#364130")
 		hairlineStrong = ui.Hex("#67765C")
 		outlineControl = ui.Hex("#71826A")
 		outlineControlHover = ui.Hex("#8F9D87")
-		fieldFill = ui.RGBA(232, 236, 223, 0.06)
-		fieldEdge = ui.RGBA(232, 236, 223, 0.14)
+		glassTintAmount = float32(0.24)
+		glassEdge = ui.RGBA(232, 236, 223, 0.14)
+		fieldFill = glassFieldTint.Alpha(glassTintAmount)
+		fieldEdge = glassEdge
 		tintHover = ui.RGBA(232, 236, 223, 0.07)
 		tintPressed = ui.RGBA(5, 10, 7, 0.18)
 		tintChosen = ui.RGBA(232, 236, 223, 0.10)
@@ -127,23 +160,23 @@ func applyPalette(dark bool) {
 		routeBlueDown = ui.Hex("#A8BC93")
 		moss = ui.Hex("#6BC48A")
 		mossBright = moss
-		signalRed = ui.Hex("#F06A63")
+		signalRed = ui.Hex("#FF918B")
 		signalRedSoft = signalRed
-		signalRedHover = ui.Hex("#FF8680")
-		signalRedPressed = ui.Hex("#D85750")
+		signalRedHover = ui.Hex("#FFA6A0")
+		signalRedPressed = ui.Hex("#F57D76")
 		signalRedText = paperSunken
 		amberInk = ui.Hex("#E5A94C")
 		amberBright = amberInk
 		violet = routeBlue
-		selectionFill = violet.Alpha(0.30)
-		selectionFillHover = violet.Alpha(0.40)
-		selectionFillPressed = violet.Alpha(0.36)
+		selectionFill = violet.Alpha(0.24)
+		selectionFillHover = violet.Alpha(0.34)
+		selectionFillPressed = violet.Alpha(0.30)
 		selectionEdge = violet.Alpha(0.62)
 		selectionEdgeHover = violet.Alpha(0.78)
 		selectionEdgePressed = violet.Alpha(0.70)
 		shadowRaised = ui.RGBA(5, 10, 7, 0.28)
 		shadowFloating = ui.RGBA(5, 10, 7, 0.40)
-		elevatedEdge = ui.RGBA(232, 236, 223, 0.20)
+		elevatedEdge = glassEdge
 		scrim = ui.RGBA(5, 10, 7, 0.58)
 		return
 	}
@@ -152,14 +185,27 @@ func applyPalette(dark bool) {
 	windowBase = ui.Hex("#DEE6D8")
 	paperRaised = ui.Hex("#F9FAF5")
 	paperCard = ui.Hex("#FCFCF8")
+	glassRailTone = ui.Hex("#D6E2CF")
+	glassRailTint = ui.Hex("#65934A")
+	glassListTone = ui.Hex("#E6EEE0")
+	glassListTint = ui.Hex("#B0C89E")
+	glassCardTone = ui.Hex("#F6F9F3")
+	glassCardTint = ui.Hex("#FCFCF8")
+	glassRaisedTone = ui.Hex("#F6F9F3")
+	glassRaisedTint = ui.Hex("#FCFCF8")
+	glassWellTint = ui.Hex("#B0C89E")
+	glassFieldTint = ui.Hex("#F9FAF5")
+	codeFunction = ui.Hex("#7A43D6")
 	inkNavy = ui.Hex("#344238")
 	inkSoft = ui.Hex("#566450")
 	hairline = ui.Hex("#DCE3D6")
 	hairlineStrong = ui.Hex("#A8B69F")
 	outlineControl = ui.Hex("#748569")
 	outlineControlHover = ui.Hex("#64745D")
-	fieldFill = paperRaised.Alpha(0.24)
-	fieldEdge = ui.RGBA(15, 29, 20, 0.13)
+	glassTintAmount = float32(0.24)
+	glassEdge = ui.RGBA(15, 29, 20, 0.13)
+	fieldFill = glassFieldTint.Alpha(glassTintAmount)
+	fieldEdge = glassEdge
 	tintHover = ui.RGBA(15, 29, 20, 0.055)
 	tintPressed = ui.RGBA(15, 29, 20, 0.10)
 	tintChosen = inkNavy.Alpha(0.07)
@@ -174,10 +220,10 @@ func applyPalette(dark bool) {
 	routeBlueDown = ui.Hex("#3C4E32")
 	moss = ui.Hex("#276B43")
 	mossBright = moss
-	signalRed = ui.Hex("#C8322B")
+	signalRed = ui.Hex("#B02822")
 	signalRedSoft = signalRed
-	signalRedHover = ui.Hex("#AD2A24")
-	signalRedPressed = ui.Hex("#93231E")
+	signalRedHover = ui.Hex("#9B231E")
+	signalRedPressed = ui.Hex("#841D18")
 	signalRedText = paperRaised
 	amberInk = ui.Hex("#8A5A12")
 	amberBright = amberInk
@@ -190,7 +236,7 @@ func applyPalette(dark bool) {
 	selectionEdgePressed = violet.Alpha(0.56)
 	shadowRaised = ui.RGBA(15, 29, 20, 0.10)
 	shadowFloating = ui.RGBA(15, 29, 20, 0.18)
-	elevatedEdge = hairline
+	elevatedEdge = glassEdge
 	scrim = ui.RGBA(15, 29, 20, 0.30)
 }
 
@@ -422,8 +468,10 @@ func designTheme() *ui.Theme {
 	t.FocusRingOffset = 1
 	t.Inverse = inkNavy
 	t.InverseText = paper
-	t.MenuBorder = elevatedEdge
+	t.MenuBorder = glassEdge
 	t.MenuShadow = shadowFloating
+	t.MenuMaterial = glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}
+	t.TooltipMaterial = glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}
 	t.Scrollbar = hairlineStrong
 	t.ScrollbarWidth = 6
 	t.Radius = radiusControl
@@ -514,12 +562,12 @@ func (a *nativeApp) modalFrame(c *ui.Context, key string, open *bool, pad, gap f
 	})
 }
 
-// toastViewport builds the app's toasts with the theme's inverse look, lifted
+// toastViewport builds the app's toasts as floating glass panels, lifted
 // clear of the note-list footer so a transient message never covers its
 // controls. MyGO's default bottom placement sits over the sync actions.
 func (a *nativeApp) toastViewport(c *ui.Context) {
 	t := c.Theme()
-	fill, text := t.Inverse, t.InverseText
+	_, text := paperRaised, inkNavy
 	width, _ := c.Size()
 	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
 		if len(toasts) == 0 {
@@ -529,7 +577,8 @@ func (a *nativeApp) toastViewport(c *ui.Context) {
 		for i, ts := range toasts {
 			p := ui.ToastBase(c, ts)
 			box := p.Root.Row().AlignItems(ui.Center).Gap(space3).Padding(space2).
-				Radius(radiusControl).MaxWidth(width - 2*space5).Background(fill).TextColor(text)
+				Radius(radiusControl).MaxWidth(width - 2*space5).Background(glassRaisedTone).TextColor(text).
+				Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}).Border(1, glassEdge)
 			if i == len(toasts)-1 {
 				// Clear the note-list footer and its sync controls.
 				box.MarginBottom(space5*2 + space1)
@@ -693,18 +742,36 @@ func applyFloatingShadow(p ui.Element) ui.Element {
 	return p.Shadow(x, y, blur, spread, colour)
 }
 
+// glassTint is the one tint strength of the surface language: every surface
+// keeps the same alpha and varies only its palette hue.
+func glassTint(c ui.Color) ui.Color {
+	return c.Alpha(glassTintAmount)
+}
+
+// glassSurface paints one surface with the shared glass material and keeps
+// its visible tone as the element background for contrast and state rules.
+// surface is the visible tone; tint is the matching glass tint.
+func glassSurface(p ui.Element, surface, tint ui.Color) ui.Element {
+	return p.Background(surface).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(tint)})
+}
+
 // floatingSurface is the one floating panel: menus, popovers, the sync target
-// list and every dialog. In the dark the brighter edge carries the lift.
+// list and every dialog. It shares the glass material, edge and floating depth.
 func floatingSurface(p ui.Element) ui.Element {
-	return applyFloatingShadow(p.Background(paperRaised).Radius(radiusPanel).Border(1, elevatedEdge))
+	return applyFloatingShadow(glassSurface(p, glassRaisedTone, glassRaisedTint).Radius(radiusPanel).Border(1, glassEdge))
 }
 
 // wellCard is the one inset card inside a pane or dialog: conflict and
-// history previews, attachment rows and the welcome card. It has one boundary
-// (its hairline) and no extra fill, so a control inside it can show its own
-// surface without stacking a second tonal boundary.
+// history previews, attachment rows and the welcome card. It paints glass
+// without a second background fill, so a control inside it keeps one boundary.
 func wellCard(p ui.Element) ui.Element {
-	return p.Border(1, hairline).Radius(radiusControl)
+	return p.Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassWellTint)}).
+		Border(1, glassEdge).Radius(radiusControl)
+}
+
+// glassBanner is the one inline banner surface for status and error strips.
+func glassBanner(p ui.Element) ui.Element {
+	return glassSurface(p, glassRaisedTone, glassRaisedTint).Border(1, glassEdge).Radius(radiusControl)
 }
 
 // cardShell is the one card shape: the shared 12 DIP corner and a clip, so a
@@ -718,36 +785,19 @@ func cardShell(p ui.Element) ui.Element {
 // the light it stays paper, where the sunken tone is too close to the window base to
 // read as a card.
 func railCard(p ui.Element) ui.Element {
-	if darkPalette {
-		return cardShell(p).Background(railSurface()).Border(1, hairline.Alpha(0.75))
-	}
-	return cardShell(p).Background(listSurface()).Border(1, edgeRail)
+	return applyRaisedShadow(glassSurface(cardShell(p), glassRailTone, glassRailTint).Border(1, glassEdge))
 }
 
-// listCard is the note list: paper, a fine edge and the raised elevation.
-// The dark theme uses a brighter edge and the lighter shadow instead.
+// listCard is the note list: its own glass tone, the shared edge and raised
+// elevation.
 func listCard(p ui.Element) ui.Element {
-	p = cardShell(p).Background(listSurface())
-	if darkPalette {
-		return applyRaisedShadow(p.Border(1, elevatedEdge))
-	}
-	return applyRaisedShadow(p.Border(1, edgeList))
+	return applyRaisedShadow(glassSurface(cardShell(p), glassListTone, glassListTint).Border(1, glassEdge))
 }
 
-// editorCard is the strongest material level: the raised paper and a brighter
-// top-lit edge in the dark, with the same raised elevation as the list so
-// every pane shares the two-level shadow scale.
+// editorCard is the raised card with its own glass tone and the shared edge
+// and elevation, so all three panes speak the same surface language.
 func editorCard(p ui.Element) ui.Element {
-	p = cardShell(p).Background(editorSurface())
-	if darkPalette {
-		p = p.Border(1, hairline).BorderLinearGradient(ui.LinearGradient{
-			From:  inkNavy.Alpha(0.10),
-			To:    hairline.Alpha(0.85),
-			Angle: 180,
-		})
-		return applyRaisedShadow(p)
-	}
-	return applyRaisedShadow(p.Border(1, edgeEditor))
+	return applyRaisedShadow(glassSurface(cardShell(p), glassCardTone, glassCardTint).Border(1, glassEdge))
 }
 
 // Menus use opaque paper so text underneath cannot show through the options.
@@ -755,24 +805,20 @@ func elevateSurface(p ui.Element) ui.Element {
 	return floatingSurface(p)
 }
 
-// Every workspace pane is a card. They share one corner radius and one gap, sit on
-// the flat window base, and edge themselves in one ink whose strength steps with
-// the lift: 6% over the base for the rail, 7% for the list, 8% for the editor, so the
-// nearer surface reads as the firmer one without a heavier border. What differs
-// most is how far each is lifted. The rail rests a step lower (no shadow, a softer
-// edge), the note list is gently raised, and the editor is the strongest because
-// the writing is what the window is for. This follows Kero's elevation set
-// (elevation.go), trimmed to the three levels a notes app needs.
+// Every workspace pane is a card. They share one corner radius, one gap, one
+// glass material, one edge and one raised elevation, so all three sit on the
+// flat window base at the same depth. Their palette hues supply the hierarchy:
+// the sage rail, the warm list and the lighter editor reading surface.
 func railSurface() ui.Color {
-	return paperSunken
+	return glassRailTone
 }
 
 func listSurface() ui.Color {
-	return paper
+	return glassListTone
 }
 
 func editorSurface() ui.Color {
-	return paperCard
+	return glassCardTone
 }
 
 // listEdgeFade lays a short gradient over the last rows of a scrolling pane, so
@@ -861,7 +907,8 @@ func metaPillTone(c *ui.Context, key string, icon *ui.SVG, text, label, tip stri
 	} else if btn.Hovered() {
 		base = hover
 	}
-	btn.Background(btn.AnimateColor("bg", base, motionHover))
+	bg := btn.AnimateColor("bg", base, motionHover)
+	btn.Background(bg).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(bg)})
 	ink := inkSoft
 	if active || btn.Hovered() || btn.Pressed() {
 		ink = inkNavy
@@ -927,8 +974,20 @@ func (g *pillFill) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) {
 		p.After(min(time.Second/60, motionHover.Duration-elapsed))
 	}
 	if g.shown.A > 0 {
-		p.FillRadii(r, radii, g.shown)
+		if p.Preferences().ReduceTransparency {
+			p.FillRadii(r, radii, g.shown)
+			return
+		}
+		glass.Glass{Style: glass.Regular, Tint: g.shown}.PaintMaterial(p, r, radii)
 	}
+}
+
+// String lets the UI check see that a chosen row paints glass.
+func (g *pillFill) String() string {
+	if g.shown.A > 0 {
+		return "glass pill"
+	}
+	return "pill fill"
 }
 
 // chosenPill styles a row that is chosen in its pane. strong is the pane the
@@ -986,7 +1045,8 @@ func segmentedControl(c *ui.Context, groupLabel string, selected *int, labels ..
 	parts := ui.SegmentedBase(c.Key("seg-track:"+groupLabel), selected, len(labels))
 	track := parts.Track.FillWidth().Wrap().AlignItems(ui.Stretch).
 		Padding(space1).Gap(space1).Radius(radiusControl + 2).
-		Background(paperSunken).Label(groupLabel)
+		Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRailTint)}).
+		Background(glassRailTone).Label(groupLabel)
 	track.Children(func() {
 		for i, text := range labels {
 			i, text := i, text
@@ -1046,13 +1106,18 @@ const (
 	// Each page keeps the smallest calm viewport that holds its content. The
 	// dialog fits the page instead of leaving a large hollow body on General,
 	// Security or Clipper; a long sync form gets the taller scrolling frame.
-	settingsGeneralBodyHeight  = float32(180)
+	settingsGeneralBodyHeight  = float32(132)
 	settingsStandardBodyHeight = float32(200)
-	settingsSyncBodyHeight     = float32(304)
+	settingsSyncBodyHeight     = float32(392)
+	settingsClipperBodyHeight  = float32(240)
+
+	// settingsChoiceWidth is the compact right-hand control width for a
+	// one-row setting (the sync target picker and the appearance choice).
+	settingsChoiceWidth = float32(240)
 )
 
 // settingsNavTheme is the flat section sidebar: the chosen row is a quiet
-// tint, the same as the left rail, and no row paints a border or a card.
+// glass pill, the same as the left rail, and no row paints a border or card.
 func settingsNavTheme() *ui.Theme {
 	t := designTheme()
 	t.Surface = ui.Transparent
@@ -1061,6 +1126,7 @@ func settingsNavTheme() *ui.Theme {
 	t.Accent = tintChosen
 	t.AccentText = inkNavy
 	t.Border = ui.Transparent
+	t.SidebarItemMaterial = glass.Glass{Style: glass.Regular, Tint: glassTint(inkNavy)}
 	return t
 }
 

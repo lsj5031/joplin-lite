@@ -2570,36 +2570,37 @@ func (a *nativeApp) pollDropbox(c *ui.Context) {
 func (a *nativeApp) dropboxSignIn(c *ui.Context, t *ui.Theme) {
 	switch {
 	case a.settingsDropboxBusy:
-		ui.Text(c, "Waiting for Dropbox…").FontSize(scaledText(c, 12)).TextColor(t.TextMuted)
+		settingsRow(c, "connection", "Connection", "Waiting for Dropbox sign-in…", func() {
+			ui.Text(c, "Waiting for Dropbox…").FontSize(sizeSmall).TextColor(t.TextMuted)
+		})
 	case a.settingsDropboxConnected:
-		settingsFieldRow(c, func() {
-			name := a.settingsDropboxAccount
-			if name == "" {
-				name = "your account"
-			}
-			status := "Connected as " + name
-			ui.Row(c).Grow(1).MinWidth(0).Gap(space1).AlignItems(ui.Center).Children(func() {
+		name := a.settingsDropboxAccount
+		if name == "" {
+			name = "your account"
+		}
+		status := "Connected as " + name
+		settingsRow(c, "connection", "Connection", "Connected to your Dropbox account.", func() {
+			ui.Row(c).Gap(space2).AlignItems(ui.Center).Children(func() {
 				iconOnCap(c, iconCheck, 13, sizeSmall, routeBlue)
-				ui.Text(c, status).FontSize(scaledText(c, 12)).TextColor(inkNavy).
-					Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(status)
+				ui.Text(c, status).FontSize(sizeSmall).TextColor(inkNavy).
+					MaxWidth(132).SingleLine().Ellipsis("…").Tooltip(status)
+				if actionButton(c, "Disconnect").Label("Disconnect Dropbox").Clicked() {
+					a.disconnectDropbox()
+				}
 			})
-		}, func() {
-			if actionButton(c, "Disconnect").Label("Disconnect Dropbox").Clicked() {
-				a.disconnectDropbox()
-			}
 		})
 	default:
-		settingsFieldRow(c, func() {
-			ui.Text(c, "Not connected").Grow(1).MinWidth(0).FontSize(scaledText(c, 12)).
-				TextColor(t.TextMuted)
-		}, func() {
-			if actionButton(c, "Connect").Label("Connect Dropbox").Clicked() {
-				a.connectDropbox()
-			}
+		settingsRow(c, "connection", "Connection", "Connect this app to your Dropbox account.", func() {
+			ui.Row(c).Gap(space2).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "Not connected").FontSize(sizeSmall).TextColor(t.TextMuted)
+				if actionButton(c, "Connect").Label("Connect Dropbox").Clicked() {
+					a.connectDropbox()
+				}
+			})
 		})
 	}
 	if a.settingsDropboxErr != "" {
-		ui.Text(c, a.settingsDropboxErr).FontSize(scaledText(c, 12)).TextColor(t.Danger)
+		ui.Text(c, a.settingsDropboxErr).FontSize(sizeSmall).TextColor(t.Danger).Width(settingsCardContent)
 	}
 }
 
@@ -2648,7 +2649,7 @@ func (a *nativeApp) disconnectDropbox() {
 // the closed control always reads the choice.
 func (a *nativeApp) syncTargetPicker(c *ui.Context) ui.Element {
 	sel := ui.SelectBase(c.Key("settings-target"), &a.settings.Target)
-	trigger := sel.Trigger.Height(32).Padding(space2, space3).Gap(space2).Width(settingsCardContent).
+	trigger := sel.Trigger.Height(32).Padding(space2, space3).Gap(space2).Width(settingsChoiceWidth).
 		AlignItems(ui.Center).Label("Sync target").Radius(radiusControl).
 		Border(1, outlineControl).Transition(motionPress)
 	triggerBG := paperRaised
@@ -2664,7 +2665,7 @@ func (a *nativeApp) syncTargetPicker(c *ui.Context) ui.Element {
 		iconOnCap(c, iconChevronDown, 12, sizeUI, inkSoft)
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Padding(menuPanelInset).Gap(menuPanelGap).Width(settingsCardContent).
+		panel.Padding(menuPanelInset).Gap(menuPanelGap).Width(settingsChoiceWidth).
 			Role(ui.RoleMenu).Label("Sync target")
 		elevateSurface(panel)
 		for _, target := range allSyncTargets() {
@@ -3344,9 +3345,12 @@ func (a *nativeApp) prepareMarkdownOptions() string {
 	applyPalette(a.dark)
 	if a.mdThemeBodySize != sizeBody || a.mdThemeDark != a.dark {
 		codeColors := editor.DefaultTheme(designTheme())
-		// The default comment grey is 4.05:1 on the light code block; the
-		// muted ink measures 5.62:1 there and 8.24:1 in the dark.
+		// The default comment grey is 4.05:1 on the light code block and the
+		// default function purple 4.45:1 on the glass card; the muted ink and
+		// the deeper function token keep both above 5:1 in the light.
 		codeColors.Tokens[editor.TokenComment].Color = inkSoft
+		codeColors.Tokens[editor.TokenFunction].Color = codeFunction
+		codeColors.Tokens[editor.TokenMeta].Color = codeFunction
 		a.mdTheme = &markdown.Theme{
 			Font:           fontSans,
 			FontSize:       sizeBody,

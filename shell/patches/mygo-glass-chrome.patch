@@ -1,0 +1,118 @@
+--- a/ui/sidebar.go
++++ b/ui/sidebar.go
+@@ -183,16 +183,23 @@
+ 			sb.chosen = item
+ 		}
+ 	}
+-	iconColor := c.accent(t)
++	iconColor := t.TextMuted
+ 	switch {
+ 	case chosen && focused:
+ 		item.checked = 2
+ 		item.Background(t.Accent).TextColor(t.AccentText)
++		if t.SidebarItemMaterial != nil {
++			item.Material(t.SidebarItemMaterial)
++		}
+ 		iconColor = t.AccentText
+ 	case chosen:
+ 		// Chosen in a sidebar without the focus, in gray, as AppKit's.
+ 		item.checked = 2
+ 		item.Background(t.SurfacePressed)
++		if t.SidebarItemMaterial != nil {
++			item.Material(t.SidebarItemMaterial)
++		}
++		iconColor = t.TextMuted
+ 	default:
+ 		item.checked = 1
+ 		item.styleFn = func(item *node) {
+--- a/ui/theme.go
++++ b/ui/theme.go
+@@ -72,6 +72,13 @@
+ 	// (PopoverMenus). Zero values keep the control border and a black shadow.
+ 	MenuBorder Color
+ 	MenuShadow Color
++	// MenuMaterial, when set, paints popup menu panels with a material over
++	// the theme surface; MenuBorder and MenuShadow keep the shared edge and
++	// depth. TooltipMaterial does the same for tooltips and uses Text for
++	// their label.
++	MenuMaterial        Material
++	TooltipMaterial     Material
++	SidebarItemMaterial Material
+ 	// Scrollbar colors scroll bar thumbs, ScrollbarWidth DIPs wide (6 by
+ 	// default; 0 is 6): the defaults of ScrollbarStyle, which overrides
+ 	// them where it sets a field. It styles their tracks, hover and drag
+--- a/ui/popovermenu.go
++++ b/ui/popovermenu.go
+@@ -1160,6 +1160,9 @@
+ 		}
+ 		panel.MinWidth(t.Space(45)).Padding(t.Space(2)).Gap(t.Space(1)).Radius(t.Radius+3).
+ 			Background(t.Surface).Border(1, border)
++		if t.MenuMaterial != nil {
++			panel.Material(t.MenuMaterial)
++		}
+ 		if t.MenuShadow.A != 0 {
+ 			panel.Shadow(0, 8, 22, 0, t.MenuShadow)
+ 		} else {
+--- a/ui/tooltip.go
++++ b/ui/tooltip.go
+@@ -172,13 +172,27 @@
+ 	for _, p := range rt.tips.pending {
+ 		t := p.theme
+ 		fill, text := t.inverse()
++		if t.TooltipMaterial != nil {
++			text = t.Text
++		}
+ 		c.theme, c.inert = t, p.inert
+ 		c.parent = c.root
+ 		c.root.dir = p.dir
+ 		tooltipBase(c, p.anchor, func(tip *node) {
+ 			tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
+ 				Background(fill).TextColor(text).FontSize(t.FontSize - 1)
+-			tip.Shadow(0, 2, 8, 0, RGBA(0, 0, 0, 0.2))
++			if t.TooltipMaterial != nil {
++				tip.Background(t.Surface)
++				tip.Material(t.TooltipMaterial)
++				if t.MenuBorder.A != 0 {
++					tip.Border(1, t.MenuBorder)
++				}
++				if t.MenuShadow.A != 0 {
++					tip.Shadow(0, 8, 22, 0, t.MenuShadow)
++				}
++			} else {
++				tip.Shadow(0, 2, 8, 0, RGBA(0, 0, 0, 0.2))
++			}
+ 			tip.Children(func() { coreText(c, p.text) })
+ 			tip.AttachTo(p.anchor, AnchorTop, AnchorBottom).Margin(0, 0, t.Space(1.5), 0)
+ 		})
+--- a/ui/uicheck_debug.go
++++ b/ui/uicheck_debug.go
+@@ -73,6 +73,7 @@
+ 
+ 	Colour       string
+ 	Background   string
++	Material     string
+ 	BorderColour string
+ 	Radius       float32
+ 	// Shadows are the outer box shadows painted around the node.
+@@ -171,6 +172,7 @@
+ 				LineHeight:   lineHeightDIPs(e),
+ 				Colour:       colorHex(e.ts.color),
+ 				Background:   colorHex(e.bg),
++				Material:     debugMaterial(e.material),
+ 				BorderColour: colorHex(e.borderC),
+ 				Radius:       e.radius[0],
+ 				Ellipsis:     e.ellipsis,
+@@ -339,6 +341,13 @@
+ 	return fmt.Sprint(k)
+ }
+ 
++func debugMaterial(m Material) string {
++	if m == nil {
++		return ""
++	}
++	return fmt.Sprint(m)
++}
++
+ func colorHex(c Color) string {
+ 	if c.A == 0 {
+ 		return ""

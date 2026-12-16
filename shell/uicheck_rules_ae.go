@@ -60,12 +60,14 @@ func runUIRulesAE(trees []uiTree, tokens uiTokens, res *uiRuleResult) {
 		ruleSettingsSidebarFlat(res, t, idx, kids)
 		ruleSettingsFixedFooter(res, t, idx, kids)
 		ruleSettingsTokenRow(res, t, idx, kids)
+		ruleSettingsRows(res, t, idx, kids)
 		ruleInputInset(res, t, idx, kids)
 		ruleEditorMetaBar(res, t, idx, kids)
 		ruleConflictStatus(res, t, idx, kids)
 		ruleRailLabels(res, t, idx, kids)
 		ruleSingleBoundary(res, t, idx, kids)
 		ruleMenuSpacing(res, t, idx, kids)
+		ruleSurfaceGlass(res, t, idx, kids)
 		ruleRowHeight(res, t, idx, kids)
 		ruleControlHeight(res, t, idx, kids)
 
@@ -1828,6 +1830,64 @@ func ruleLineHeight(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[ui
 	}
 }
 
+// effect/surface-glass: the rail, note list, note card and search field use
+// the one glass material and shared edge; every shadowed panel is glass too,
+// and the three workspace panes share one raised shadow.
+func ruleSurfaceGlass(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	required := map[string]bool{"rail-pane": true, "notes-pane": true, "editor-pane": true, "search-field": true}
+	paneEdge, paneShadow, paneShadowKey := "", "", ""
+	for _, n := range t.Nodes {
+		if !uiShown(n) {
+			continue
+		}
+		if required[n.Key] {
+			if !strings.Contains(n.Material, "glass") {
+				uiFail(res, t, "effect/surface-glass", uiName(n),
+					fmt.Sprintf("background %s material %q", n.Background, n.Material), "the shared glass material", &c)
+			} else if strings.Contains(n.Material, "clear") || strings.Contains(n.Material, "clarity") {
+				uiFail(res, t, "effect/surface-glass", uiName(n), n.Material,
+					"glass Regular with the shared tint", &c)
+			}
+			if n.Key == "rail-pane" || n.Key == "notes-pane" || n.Key == "editor-pane" {
+				if n.BorderColour != "" {
+					if paneEdge == "" {
+						paneEdge = n.BorderColour
+					} else if n.BorderColour != paneEdge {
+						uiFail(res, t, "effect/surface-glass", uiName(n),
+							"edge "+n.BorderColour+" differs from "+paneEdge, "the shared glass edge", &c)
+					}
+				}
+				if len(n.Shadows) > 0 && n.Key != "rail-pane" {
+					sh := fmt.Sprintf("%v", n.Shadows)
+					if paneShadow == "" {
+						paneShadow, paneShadowKey = sh, n.Key
+					} else if sh != paneShadow {
+						uiFail(res, t, "effect/surface-glass", uiName(n),
+							"raised shadow differs from "+paneShadowKey, "the shared raised shadow", &c)
+					}
+				}
+			}
+			if n.Key == "search-field" && !n.FocusVisible && n.BorderColour != "" && paneEdge != "" && n.BorderColour != paneEdge {
+				uiFail(res, t, "effect/surface-glass", uiName(n),
+					"edge "+n.BorderColour+" differs from "+paneEdge, "the shared glass edge", &c)
+			}
+		}
+		if len(n.Shadows) > 0 && !strings.Contains(n.Material, "glass") {
+			uiFail(res, t, "effect/surface-glass", uiName(n),
+				fmt.Sprintf("shadowed surface has material %q", n.Material), "the shared glass material", &c)
+		}
+		if n.Checked {
+			for _, id := range settingsSectionIDs {
+				if n.Key == id && !strings.Contains(n.Material, "glass") {
+					uiFail(res, t, "effect/surface-glass", uiName(n),
+						"chosen settings row material "+n.Material, "the shared glass material", &c)
+				}
+			}
+		}
+	}
+}
+
 // type/truncate-not-clip: cut text carries an ellipsis and a full-text
 // affordance.
 func ruleTruncate(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
@@ -2370,6 +2430,70 @@ func ruleSettingsFixedFooter(res *uiRuleResult, t uiTree, idx map[uint64]int, ki
 	if actions.Y < scroll.Y+scroll.H-0.5 {
 		uiFail(res, t, "layout/settings-fixed-footer", "settings-actions",
 			"actions overlap the scroll", "a fixed footer below it", &c)
+	}
+	if actions.Background != "" || len(actions.Shadows) > 0 {
+		uiFail(res, t, "layout/settings-fixed-footer", "settings-actions",
+			"footer paints a box", "a footer separated by a hairline, not a box", &c)
+	}
+	hairline := false
+	for _, n := range t.Nodes {
+		if !uiShown(n) || n.W < actions.W-1 || n.H <= 0 || n.H > 1.5 {
+			continue
+		}
+		if n.Y < scroll.Y+scroll.H-0.5 || n.Y+n.H > actions.Y+0.5 {
+			continue
+		}
+		if n.Background != "" || n.BorderColour != "" {
+			hairline = true
+			break
+		}
+	}
+	if !hairline {
+		uiFail(res, t, "layout/settings-fixed-footer", "settings",
+			"no hairline between the scroll and the footer", "a separate footer with a hairline", &c)
+	}
+}
+
+// layout/settings-rows: one simple setting is one row, with its label and
+// one-line description on the left and its control flush with the form's
+// right edge; full-width fields below use their own field helper.
+func ruleSettingsRows(res *uiRuleResult, t uiTree, idx map[uint64]int, kids map[uint64][]int) {
+	var c uiCapCount
+	for _, n := range t.Nodes {
+		if !uiShown(n) || !strings.HasPrefix(n.Key, "settings-row-") {
+			continue
+		}
+		desc, controlRight := false, float32(-1)
+		for _, di := range uiSubtree(t.Nodes, kids, n.ID) {
+			d := t.Nodes[di]
+			if !uiShown(d) {
+				continue
+			}
+			if uiText(d) && d.Text != "" && d.FontSize > 0 && d.FontSize <= sizeSmall+0.6 {
+				if d.TextLines > 1 {
+					uiFail(res, t, "layout/settings-rows", uiName(n),
+						fmt.Sprintf("description wraps to %d lines", d.TextLines), "one line", &c)
+				} else {
+					desc = true
+				}
+			}
+			switch d.Role {
+			case "popupbutton", "textfield", "textbox", "radio", "checkbox", "switch":
+				controlRight = max(controlRight, d.X+d.W)
+			default:
+				if d.Clickable || d.Label != "" {
+					controlRight = max(controlRight, d.X+d.W)
+				}
+			}
+		}
+		if !desc {
+			uiFail(res, t, "layout/settings-rows", uiName(n),
+				"no one-line description", "a label and description on the left", &c)
+		}
+		if controlRight < n.X+n.W-1 {
+			uiFail(res, t, "layout/settings-rows", uiName(n),
+				fmt.Sprintf("control right %.1f, row right %.1f", controlRight, n.X+n.W), "the control flush right", &c)
+		}
 	}
 }
 

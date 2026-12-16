@@ -323,12 +323,12 @@ func (a *nativeApp) view(c *ui.Context) {
 		}
 	})
 	if a.saveErr != "" {
-		ui.Text(c, a.statusText()).MinHeight(28).Shrink(0).Padding(space1, space3).
-			TextColor(signalRed).Background(paperRaised).SingleLine().Tooltip(a.statusText())
+		glassBanner(ui.Text(c, a.statusText()).MinHeight(28).Shrink(0).Padding(space1, space3).
+			TextColor(signalRed).SingleLine().Tooltip(a.statusText()))
 	}
 	if line, tone := a.backupStatus(); line != "" {
-		ui.Text(c, line).MinHeight(28).Shrink(0).Padding(space1, space3).
-			TextColor(tone).Background(paperRaised).SingleLine().Tooltip(line)
+		glassBanner(ui.Text(c, line).MinHeight(28).Shrink(0).Padding(space1, space3).
+			TextColor(tone).SingleLine().Tooltip(line))
 	}
 	a.toastViewport(c)
 }
@@ -421,7 +421,8 @@ func (a *nativeApp) topBar(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Padding(0).Gap(space1).Children(func() {
 		ui.Row(c.Key("narrow-topbar")).Height(barH).Shrink(0).AlignItems(ui.Center).Gap(space3).
 			Padding(0, space3, 0, leftPad).DragWindow().
-			Background(navyDeep).Children(func() {
+			Background(glassRaisedTone).
+			Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}).Children(func() {
 			if a.narrow {
 				if iconButton(c, "narrow-open-notebooks", iconSidebar, "Open notebooks", "Notebooks and tags").
 					KeyShortcuts(ui.Cmd, ui.KeyBackslash).Clicked() {
@@ -646,7 +647,7 @@ func (a *nativeApp) searchField(c *ui.Context, t *ui.Theme) {
 	})
 	// A focused field keeps a visible edge whether focus came from a click or
 	// the shortcut, where the caret alone is easy to miss on the glass fill.
-	edge := fieldEdge
+	edge := glassEdge
 	if focused {
 		edge = routeBlue
 	}
@@ -778,13 +779,20 @@ func (a *nativeApp) railPane(c *ui.Context, t *ui.Theme) {
 	if w <= 0 || a.narrow {
 		w = railWidth
 	}
-	pane := ui.Column(c).Width(w)
-	if a.narrow {
-		pane.Grow(1)
-	} else {
-		pane.FillHeight().Shrink(0)
-	}
-	railCard(pane)
+				pane := ui.Column(c.Key("rail-pane")).Width(w)
+			if a.narrow {
+				pane.Grow(1)
+			} else {
+				pane.FillHeight().Shrink(0)
+			}
+			if a.narrow {
+				// The drawer sits on the window edge: it shares the glass, tone and
+				// edge but paints no shadow that would be clipped by the window.
+				cardShell(pane)
+				glassSurface(pane, glassRailTone, glassRailTint).Border(1, glassEdge)
+			} else {
+				railCard(pane)
+			}
 	// The rail marks its own choice strongly only while it holds the keyboard;
 	// otherwise the open note in the list is the stronger of the two.
 	a.railFocus = pane.FocusWithin()
@@ -1100,6 +1108,7 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 	}
 	if dropping {
 		row.Background(routeBlue.Alpha(0.20)).
+			Material(glass.Glass{Style: glass.Regular, Tint: glassTint(routeBlue)}).
 			Border(1, routeBlue)
 		// MyGO draws its row copy above all window layers, with the press as
 		// its hotspot. Leave a note row's height clear for off-center presses.
@@ -1107,7 +1116,8 @@ func (a *nativeApp) notebookOutlineRow(c *ui.Context, t *ui.Theme, nb *models.Fo
 			ui.Text(c.Key("drop:"+id), "Move to “"+nb.Title+"”").
 				AttachTo(row, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(rowHeight+4, 0, 0, 0).
 				MaxWidth(row.Bounds().W).Padding(space1, space2).Radius(radiusControl).
-				Background(paperRaised).Border(1, routeBlue).TextColor(routeBlueDeep).FontSize(sizeUI).
+				Background(glassRaisedTone).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}).
+				Border(1, routeBlue).TextColor(routeBlueDeep).FontSize(sizeUI).
 				IgnoreInput(true)
 		})
 	} else {
@@ -1241,6 +1251,7 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 	}
 	if dropping {
 		row.Background(routeBlue.Alpha(0.20)).
+			Material(glass.Glass{Style: glass.Regular, Tint: glassTint(routeBlue)}).
 			Border(1, routeBlue)
 		// MyGO draws its row copy above all window layers, with the press as
 		// its hotspot. Leave a note row's height clear for off-center presses.
@@ -1248,7 +1259,8 @@ func (a *nativeApp) railRow(c *ui.Context, t *ui.Theme, key, id, text, flag stri
 			ui.Text(c.Key("drop:"+id), "Move to “"+text+"”").
 				AttachTo(row, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(rowHeight+4, 0, 0, 0).
 				MaxWidth(row.Bounds().W).Padding(space1, space2).Radius(radiusControl).
-				Background(paperRaised).Border(1, routeBlue).TextColor(routeBlueDeep).FontSize(sizeUI).
+				Background(glassRaisedTone).Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRaisedTint)}).
+				Border(1, routeBlue).TextColor(routeBlueDeep).FontSize(sizeUI).
 				IgnoreInput(true)
 		})
 	} else {
@@ -1447,9 +1459,8 @@ func (a *nativeApp) railOverlay(c *ui.Context, t *ui.Theme) {
 			Background(ui.Transparent).Radius(0)
 		panel.Children(func() {
 			ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-				tint := paperSunken.Alpha(0.84)
-				rail := ui.Column(c).Width(railWidth).Shrink(0).Background(tint).
-					Material(glass.Glass{Style: glass.Regular, Tint: tint}).
+				rail := ui.Column(c).Width(railWidth).Shrink(0).Background(glassRailTone).
+					Material(glass.Glass{Style: glass.Regular, Tint: glassTint(glassRailTint)}).
 					Translate((v-1)*railWidth, 0)
 				rail.Children(func() {
 					a.railPane(c, t)
@@ -1944,7 +1955,8 @@ func (a *nativeApp) noteRow(c *ui.Context, t *ui.Theme, i int, postListAction *f
 		if hovered {
 			fill = tintChosenHover
 		}
-		row.Background(row.AnimateColor("bg", fill, motionHover))
+		row.Background(row.AnimateColor("bg", fill, motionHover)).
+			Material(glass.Glass{Style: glass.Regular, Tint: glassTint(fill)})
 	} else if loadFlash > 0.01 {
 		row.Background(violet.Alpha(0.18 * loadFlash))
 	} else {
