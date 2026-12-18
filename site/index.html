@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Joplin Lite: a small desktop app for your Joplin notes</title>
 <meta name="description" content="Joplin Lite is a small desktop app for your Joplin notes, written in Go, that syncs with the target you already use.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#101410">
+<link rel="canonical" href="https://lsj5031.github.io/joplin-lite/">
+<meta property="og:title" content="Joplin Lite: a small desktop app for your Joplin notes">
+<meta property="og:description" content="A small desktop app for your Joplin notes, written in Go, that syncs with the target you already use.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lsj5031.github.io/joplin-lite/">
+<meta property="og:image" content="https://lsj5031.github.io/joplin-lite/img/workspace.webp">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,11 +25,11 @@
 
   <div class="downloads">
     <div class="download">
-      <a class="button" href="https://github.com/lsj5031/joplin-lite/releases/download/v0.9.0/Joplin-Lite-0.9.0-macos-arm64.zip">Download for macOS</a>
+      <a class="button" data-download="macos" href="https://github.com/lsj5031/joplin-lite/releases/download/v0.9.0/Joplin-Lite-0.9.0-macos-arm64.zip">Download for macOS</a>
       <span>Apple silicon · 16&nbsp;MB · <span data-version>v0.9.0</span></span>
     </div>
     <div class="download">
-      <a class="button" href="https://github.com/lsj5031/joplin-lite/releases/download/v0.9.0/Joplin-Lite-0.9.0-windows-amd64.zip">Download for Windows</a>
+      <a class="button" data-download="windows" href="https://github.com/lsj5031/joplin-lite/releases/download/v0.9.0/Joplin-Lite-0.9.0-windows-amd64.zip">Download for Windows</a>
       <span>64-bit · 17&nbsp;MB · <span data-version>v0.9.0</span></span>
     </div>
   </div>
@@ -199,6 +208,19 @@
       .then(function (release) {
         var tag = release && release.tag_name;
         show(/^v?[0-9][0-9A-Za-z.+-]*$/.test(tag) ? tag : fallback);
+        var links = document.querySelectorAll("[data-download]");
+        var assets = (release && release.assets) || [];
+        for (var j = 0; j < links.length; j++) {
+          var want = links[j].getAttribute("data-download");
+          for (var k = 0; k < assets.length; k++) {
+            var name = String(assets[k].name || "");
+            if ((want === "macos" && /-macos-.*\.zip$/.test(name)) ||
+                (want === "windows" && /-windows-.*\.zip$/.test(name))) {
+              if (assets[k].browser_download_url) links[j].setAttribute("href", assets[k].browser_download_url);
+              break;
+            }
+          }
+        }
       })
       .catch(function () { show(fallback); });
   }
