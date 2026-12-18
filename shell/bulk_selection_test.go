@@ -92,7 +92,9 @@ func TestBulkSelectionKeepsTodosOpen(t *testing.T) {
 
 // bulkRailPixels counts the accent rail pixels in the left edge of the row
 // carrying title. A single chosen row paints none; a multi-row selection
-// paints one on each chosen row.
+// paints one on each chosen row. Only a vertical run of the rail's solid
+// violet counts: subpixel glyph edges from platform text rasterization can
+// have one stray green-ish pixel but never a column of them.
 func bulkRailPixels(tt *ui.Tester, title string) int {
 	r, ok := tt.Find(title)
 	if !ok {
@@ -104,15 +106,28 @@ func bulkRailPixels(tt *ui.Tester, title string) int {
 	sy := float32(b.Dy()) / 800
 	x0, x1 := int((r.X-4)*sx), int((r.X+30)*sx)
 	y0, y1 := int(r.Y*sy), int((r.Y+r.H)*sy)
+	matches := func(x, y int) bool {
+		cr, cg, cb, _ := img.At(x, y).RGBA()
+		rr, gg, bb := int(cr>>8), int(cg>>8), int(cb>>8)
+		return absInt(rr-86) <= 6 && absInt(gg-108) <= 8 && absInt(bb-74) <= 6
+	}
 	count := 0
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			cr, cg, cb, _ := img.At(x, y).RGBA()
-			rr, gg, bb := int(cr>>8), int(cg>>8), int(cb>>8)
-			if rr >= 60 && rr <= 120 && gg >= 85 && gg <= 130 && bb >= 50 && bb <= 105 && gg-rr >= 8 && gg-bb >= 12 {
-				count++
+	for x := x0; x < x1; x++ {
+		run, rail := 0, 0
+		for y := y0; y < y1; y++ {
+			if !matches(x, y) {
+				if run >= 6 {
+					rail += run
+				}
+				run = 0
+				continue
 			}
+			run++
 		}
+		if run >= 6 {
+			rail += run
+		}
+		count += rail
 	}
 	return count
 }

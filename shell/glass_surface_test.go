@@ -127,7 +127,15 @@ func TestGlassSurfacesShareOneRecipe(t *testing.T) {
 		settle(tt)
 		listPx := colorAtPoint(tt, 150, 500)
 		cardPx := colorAtPoint(tt, 900, 400)
-		searchPx := colorAtPoint(tt, 200, 75)
+		// Sample the search field where it actually sits: Windows keeps it in
+		// the integrated title bar while the other platforms put it above the
+		// note list. Stay at its right interior, clear of placeholder text and
+		// the shortcut badge.
+		search, ok := tt.Find("Search notes")
+		if !ok || search.W <= 0 || search.H <= 0 {
+			t.Fatalf("dark=%v: search field is missing: %+v, found=%v", dark, search, ok)
+		}
+		searchPx := colorAtPoint(tt, search.X+search.W-6, search.Y+search.H/2)
 		if d := colorDistance(listPx, cardPx); d < glassSeparationMin {
 			t.Errorf("dark=%v: list %v and card %v are too close (distance %d)", dark, listPx, cardPx, d)
 		}
